@@ -1,0 +1,11 @@
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+firma.properties
+*.jks
+*.keystore
+pc/src-tauri/target/
+pc/src-tauri/gen/
+node_modules/

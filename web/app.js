@@ -1,0 +1,395 @@
+// Nata PDF: la aplicación (pantallas Inicio, Visor y Ajustes). Todo lo que depende del sistema va en plataforma.js.
+"use strict";
+
+const VERSION = "0.1";
+const URL_CODIGO = "https://github.com/De098/nata-pdf";
+const $ = id => document.getElementById(id);
+const eh = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// ---------------------------------------------------------------- iconos (estilo Cartera: contorno gris, relleno blanco, azules)
+const ICO = (() => {
+  const G = "#78858F", C = "#81D4FA", AC = "#29B6F6";
+  const svg48 = c => `<svg class="ic-svg" viewBox="0 0 48 48" aria-hidden="true">${c}</svg>`;
+  const l = (x1, y, x2, c = C, w = 3) => `<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
+  let d = "";
+  for (let k = 0; k < 8; k++) for (const [g, r] of [[-14, 15], [-8, 19.5], [8, 19.5], [14, 15]]) {
+    const a = (k * 45 + g) * Math.PI / 180;
+    d += (d ? " L" : "M") + (24 + r * Math.cos(a)).toFixed(1) + "," + (24 + r * Math.sin(a)).toFixed(1);
+  }
+  return {
+    // los de Cartera
+    doc: svg48(`<path d="M10,9 a4,4 0 0 1 4,-4 H28 L38,15 V39 a4,4 0 0 1 -4,4 H14 a4,4 0 0 1 -4,-4 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.4" stroke-linejoin="round"/>` +
+      `<path d="M28,5 V12 a3,3 0 0 0 3,3 H38" fill="${C}" stroke="${G}" stroke-width="3" stroke-linejoin="round"/>` +
+      l(16, 15, 22) + l(16, 22, 32) + `<rect x="16" y="28" width="9" height="9" rx="1.5" fill="${AC}"/>` + l(29, 30, 32, C, 2.6) + l(29, 35, 32, C, 2.6)),
+    editar: svg48(`<g transform="rotate(45 24 24)"><rect x="19" y="6" width="10" height="27" rx="2" fill="${AC}" stroke="${G}" stroke-width="3"/><path d="M19,33 L24,43 L29,33 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3" stroke-linejoin="round"/><line x1="19" y1="12" x2="29" y2="12" stroke="${G}" stroke-width="3"/></g>`),
+    ver: svg48(`<path d="M5,24 Q24,6 43,24 Q24,42 5,24 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.4" stroke-linejoin="round"/><circle cx="24" cy="24" r="6.5" fill="${C}"/><circle cx="24" cy="24" r="2.8" fill="${AC}"/>`),
+    borrar: svg48(`<path d="M12,14 L14.5,40 a3,3 0 0 0 3,2.7 H30.5 a3,3 0 0 0 3,-2.7 L36,14" fill="#FFFFFF" stroke="${G}" stroke-width="3.4" stroke-linejoin="round"/>` + l(8, 13, 40, G, 3.4) + `<path d="M19,13 V8 H29 V13" fill="none" stroke="${G}" stroke-width="3.2" stroke-linejoin="round"/><g stroke="${C}" stroke-width="2.8" stroke-linecap="round"><line x1="20" y1="20" x2="20.8" y2="35"/><line x1="28" y1="20" x2="27.2" y2="35"/></g>`),
+    rueda: svg48(`<path d="${d} Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.2" stroke-linejoin="round"/><circle cx="24" cy="24" r="6" fill="none" stroke="${C}" stroke-width="3.2"/>`),
+    // nuevos con el mismo estilo
+    lupa: svg48(`<circle cx="21" cy="21" r="12" fill="${C}" fill-opacity=".45" stroke="${G}" stroke-width="3.4"/><line x1="30" y1="30" x2="42" y2="42" stroke="${G}" stroke-width="4.6" stroke-linecap="round"/>`),
+    organizar: svg48(`<rect x="15" y="6" width="26" height="30" rx="4" fill="${C}" stroke="${G}" stroke-width="3.2"/><rect x="7" y="13" width="26" height="30" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(13, 22, 27) + l(13, 29, 27) + l(13, 36, 21, AC, 3)),
+    firmar: svg48(`<rect x="6" y="8" width="36" height="32" rx="5" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(12, 15, 28) + `<path d="M12,31 C16,22 19,22 19,28 C19,33 23,27 25,27 C27,27 28,31 31,29" fill="none" stroke="${AC}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` + l(12, 36, 36, G, 2.6)),
+    convertir: svg48(`<path d="M9,20 A15,15 0 0 1 36,13" fill="none" stroke="${G}" stroke-width="3.4" stroke-linecap="round"/><path d="M37,5 V14 H28" fill="none" stroke="${G}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M39,28 A15,15 0 0 1 12,35" fill="none" stroke="${AC}" stroke-width="3.4" stroke-linecap="round"/><path d="M11,43 V34 H20" fill="none" stroke="${AC}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>`),
+    compartir: svg48(`<circle cx="36" cy="10" r="5.5" fill="${C}" stroke="${G}" stroke-width="3"/><circle cx="12" cy="24" r="5.5" fill="#FFFFFF" stroke="${G}" stroke-width="3"/><circle cx="36" cy="38" r="5.5" fill="${AC}" stroke="${G}" stroke-width="3"/><path d="M17,21.5 L31,12.5 M17,26.5 L31,35.5" stroke="${G}" stroke-width="3" stroke-linecap="round"/>`),
+    pagina: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(16, 14, 32) + l(16, 21, 32) + l(16, 28, 26, AC, 3))
+  };
+})();
+const ic = (nombre, clase = "") => `<span class="ico ${clase}">${ICO[nombre]}</span>`;
+
+// ---------------------------------------------------------------- ajustes (localStorage)
+const AJ_DEF = { idioma: "sistema", tema: "claro", letra: "normal", alAbrir: "inicio", nRecientes: "10", tamAbrir: "ancho", pantalla: false };
+let AJ = { ...AJ_DEF };
+function cargarAjustes() { try { AJ = { ...AJ_DEF, ...JSON.parse(localStorage.getItem("nata.ajustes") || "{}") }; } catch (e) { AJ = { ...AJ_DEF }; } }
+function guardarAjustes() { try { localStorage.setItem("nata.ajustes", JSON.stringify(AJ)); } catch (e) { /* sin almacenamiento */ } }
+const FACTOR_LETRA = { normal: 1, grande: 1.15, muyGrande: 1.3 };
+
+function aplicarAjustes() {
+  ponerIdioma(AJ.idioma);
+  const osc = AJ.tema === "oscuro" || (AJ.tema === "sistema" && matchMedia("(prefers-color-scheme: dark)").matches);
+  if (osc) document.documentElement.dataset.tema = "oscuro"; else delete document.documentElement.dataset.tema;
+  document.documentElement.style.zoom = (FACTOR_LETRA[AJ.letra] || 1) * Math.max(1, Plataforma.escalaLetra());
+  traducirPagina();
+  $("babrir").innerHTML = ic("doc") + `<span>${eh(t("abrir"))}</span>`;
+  $("blupa").innerHTML = ic("lupa"); $("brueda").innerHTML = ic("rueda"); $("vlupa").innerHTML = ic("lupa");
+  $("bunir").innerHTML = ic("organizar") + `<span>${eh(t("unir"))}</span>`;
+  $("bimagenes").innerHTML = ic("ver") + `<span>${eh(t("deImagenes"))}</span>`;
+  pintarGrupos();
+  pintarRecientes();
+  if (!$("ajustes").hidden) pintarAjustes();
+  if (Visor.abierto()) { textoCabecera(); Visor.ajustar(AJ.tamAbrir); }
+  if (!$("visor").hidden) Plataforma.pantallaEncendida(!!AJ.pantalla);
+}
+
+// ---------------------------------------------------------------- avisos y diálogos propios (nunca alert/confirm)
+let tAviso = null;
+function aviso(texto) {
+  const a = $("aviso"); a.textContent = texto; a.hidden = false;
+  clearTimeout(tAviso); tAviso = setTimeout(() => { a.hidden = true; }, 2600);
+}
+
+let cierraDialogo = null;
+/** Diálogo en caja de abajo. o: {titulo, texto, campo:{valor, tipo}, botones:[{texto, valor, clase}]}. Devuelve {boton, valor} (boton=null si se cierra). */
+function dialogo(o) {
+  return new Promise(res => {
+    const caja = $("caja-dialogo");
+    caja.innerHTML = `<h2>${eh(o.titulo)}</h2>` + (o.texto ? `<p class="nota">${eh(o.texto)}</p>` : "") +
+      (o.campo ? `<input class="texto" id="dcampo" type="${o.campo.tipo || "text"}" value="${eh(o.campo.valor || "")}">` : "") +
+      `<div class="botones">${o.botones.map((b, i) => `<button data-i="${i}" class="${b.clase || ""}">${eh(b.texto)}</button>`).join("")}</div>`;
+    const cerrar = (boton) => {
+      const v = o.campo ? $("dcampo").value : null;
+      $("dialogo").hidden = true; cierraDialogo = null; res({ boton, valor: v });
+    };
+    caja.querySelectorAll("button").forEach(b => { b.onclick = () => cerrar(o.botones[+b.dataset.i].valor); });
+    $("dialogo").onclick = e => { if (e.target === $("dialogo")) cerrar(null); };
+    cierraDialogo = () => cerrar(null);
+    $("dialogo").hidden = false;
+    const c = $("dcampo");
+    if (c) { c.focus(); c.select(); c.onkeydown = e => { if (e.key === "Enter") cerrar("ok"); }; }
+  });
+}
+
+// ---------------------------------------------------------------- menú desplegable
+let cierraMenu = null;
+/** Menú junto a un botón. items: [{texto, icono, accion, desactivado, clase}] o "sep". */
+function menu(boton, items) {
+  cerrarMenu();
+  const m = $("menu");
+  m.innerHTML = "";
+  items.forEach(it => {
+    if (it === "sep") { const s = document.createElement("div"); s.className = "sep"; m.appendChild(s); return; }
+    const b = document.createElement("button");
+    b.className = it.clase || ""; b.disabled = !!it.desactivado;
+    b.innerHTML = (it.icono ? ic(it.icono) : "") + `<span>${eh(it.texto)}</span>`;
+    b.onclick = () => { cerrarMenu(); it.accion && it.accion(); };
+    m.appendChild(b);
+  });
+  m.hidden = false;
+  const r = boton.getBoundingClientRect(), z = parseFloat(document.documentElement.style.zoom) || 1;
+  // con el zoom del documento las coordenadas del menú (position: fixed) van en unidades zoomeadas
+  const w = m.offsetWidth, h = m.offsetHeight, W = innerWidth / z, H = innerHeight / z;
+  let x = r.right / z - w, y = r.bottom / z + 4;
+  if (y + h > H - 8) y = Math.max(8, r.top / z - h - 4);
+  m.style.left = Math.max(8, Math.min(x, W - w - 8)) + "px"; m.style.top = y + "px";
+  cierraMenu = () => { m.hidden = true; cierraMenu = null; };
+  setTimeout(() => document.addEventListener("pointerdown", fueraMenu, true), 0);
+}
+function fueraMenu(e) { if (!$("menu").contains(e.target)) cerrarMenu(); }
+function cerrarMenu() { document.removeEventListener("pointerdown", fueraMenu, true); if (cierraMenu) cierraMenu(); }
+
+// ---------------------------------------------------------------- pantallas y botón atrás
+const pantallaActiva = () => ["inicio", "visor", "ajustes"].find(p => !$(p).hidden);
+let pantallaPrevia = "inicio";   // a dónde vuelve Ajustes
+function mostrar(nombre) {
+  ["inicio", "visor", "ajustes"].forEach(p => { $(p).hidden = p !== nombre; });
+  Plataforma.pantallaEncendida(nombre === "visor" && !!AJ.pantalla);
+  if (nombre === "visor") setTimeout(() => Visor.relayout(), 0);
+}
+
+/** Lo llama el botón atrás de Android (y Escape). true = se ha usado; false = no queda nada y la app puede cerrarse. */
+window.atras = function () {
+  if (cierraMenu) { cerrarMenu(); return true; }
+  if (cierraDialogo) { cierraDialogo(); return true; }
+  const p = pantallaActiva();
+  if (p === "ajustes") { mostrar(pantallaPrevia); return true; }
+  if (p === "visor") {
+    if (!$("bandeja").hidden) { cerrarGrupo(); return true; }
+    if (!$("vbuscar").hidden) { cerrarBusqueda(); return true; }
+    volverAlInicio(); return true;
+  }
+  if (!$("filtro").hidden) { cerrarFiltro(); return true; }
+  return false;
+};
+document.addEventListener("keydown", e => { if (e.key === "Escape") window.atras(); });
+
+// ---------------------------------------------------------------- INICIO: recientes
+let filtroTexto = "";
+const fechaCorta = f => new Date(f).toLocaleDateString(IDIOMA, { day: "numeric", month: "short", year: "numeric" });
+
+async function pintarRecientes() {
+  const todos = await Plataforma.recientes();
+  const q = filtroTexto.trim().toLowerCase();
+  const l = todos.filter(r => !q || r.nombre.toLowerCase().includes(q)).slice(0, parseInt(AJ.nRecientes, 10) || 10);
+  const cont = $("lista");
+  if (!l.length) { cont.innerHTML = `<div class="vacio">${eh(todos.length ? t("sinCoincidencias") : t("sinRecientes"))}</div>`; return; }
+  cont.innerHTML = "";
+  l.forEach(r => {
+    const f = document.createElement("div"); f.className = "fila";
+    const pags = r.tipo === "imagen" ? t("imagen") : (r.paginas === 1 ? t("unaPagina") : t("paginas", r.paginas));
+    f.innerHTML = ic(r.tipo === "imagen" ? "ver" : "doc") +
+      `<div class="info"><div class="t">${eh(r.nombre)}</div><div class="s">${eh(pags)} · ${eh(fechaCorta(r.fecha))}</div></div>` +
+      `<button class="mas" aria-label="${eh(t("mas"))}">▾</button>`;
+    f.querySelector(".info").onclick = () => abrirReciente(r);
+    const mas = f.querySelector(".mas");
+    mas.onclick = () => menu(mas, [
+      { texto: t("abrirOpcion"), icono: "doc", accion: () => abrirReciente(r) },
+      { texto: t("quitarReciente"), icono: "borrar", accion: async () => { await Plataforma.quitarReciente(r.ref, r.nombre); pintarRecientes(); } }
+    ]);
+    cont.appendChild(f);
+  });
+}
+function cerrarFiltro() { $("filtro").hidden = true; $("blupa").classList.remove("abierta"); filtroTexto = ""; $("ifiltro").value = ""; pintarRecientes(); }
+
+// ---------------------------------------------------------------- abrir documentos
+let doc = null;   // documento abierto: {ref, nombre}
+
+async function abrirReciente(r) {
+  if (r.ref == null && Plataforma.nombre === "web") { aviso(t("errReciente")); return; }
+  await abrirDocumento(r.ref, r.nombre);
+}
+
+async function elegirYAbrir() {
+  let l;
+  try { l = await Plataforma.elegirArchivos({ multiple: false }); } catch (e) { aviso(t("errAbrir")); return; }
+  if (l && l.length) await abrirDocumento(l[0].ref, l[0].nombre);
+}
+
+/** Lee el archivo, lo enseña en el visor y lo apunta en recientes. En el navegador la ref es null: se pasa {nombre}. */
+async function abrirDocumento(ref, nombre) {
+  $("cargando").hidden = false;
+  try {
+    const bytes = await Plataforma.leerArchivo(ref == null ? { nombre } : ref);
+    mostrar("visor");
+    const info = await Visor.abrir(bytes, { tamAbrir: AJ.tamAbrir });
+    doc = { ref, nombre };
+    Visor.limpiarBusqueda(); cerrarBusqueda(); cerrarGrupo();
+    textoCabecera();
+    await Plataforma.anotarReciente(ref, { nombre, paginas: info.paginas, tipo: info.tipo });
+    try { localStorage.setItem("nata.ultimo", JSON.stringify({ ref, nombre })); } catch (e) { /* sin almacenamiento */ }
+  } catch (e) {
+    mostrar("inicio");
+    aviso(e && e.message === "pdfClave" ? t("errPdfClave") : t("errAbrir"));
+  } finally { $("cargando").hidden = true; }
+  pintarRecientes();
+}
+
+function volverAlInicio() {
+  cerrarGrupo(); cerrarBusqueda(); Visor.cerrar(); doc = null;
+  try { localStorage.removeItem("nata.ultimo"); } catch (e) { /* sin almacenamiento */ }
+  mostrar("inicio"); pintarRecientes();
+}
+
+// ---------------------------------------------------------------- VISOR: cabecera, búsqueda, menú
+function textoCabecera() {
+  if (!doc) return;
+  $("vnombre").textContent = doc.nombre;
+  const n = Visor.total(), p = Visor.pagina() + 1;
+  $("vpag").textContent = t("paginaDe", p, n);
+  $("epag").textContent = t("paginaDe", p, n);
+  $("ezoom").textContent = Visor.zoomPct() + " %";
+}
+
+function abrirBusqueda() { $("vbuscar").hidden = false; $("vlupa").classList.add("abierta"); $("vq").focus(); $("vq").select(); }
+function cerrarBusqueda() { $("vbuscar").hidden = true; $("vcuenta").textContent = ""; Visor.limpiarBusqueda(); }
+let tBuscar = null;
+async function lanzarBusqueda() {
+  const q = $("vq").value;
+  if (!q.trim()) { Visor.limpiarBusqueda(); $("vcuenta").textContent = ""; return; }
+  $("vcuenta").textContent = t("buscando", 0);
+  const n = await Visor.buscar(q, pct => { $("vcuenta").textContent = t("buscando", pct); });
+  if ($("vq").value !== q) return;   // ya hay otra búsqueda en marcha
+  $("vcuenta").textContent = n ? t("resultados", Visor.indiceResultado(), n) : t("sinResultados");
+}
+
+async function irAPagina() {
+  const n = Visor.total();
+  const r = await dialogo({
+    titulo: t("irPaginaTitulo"), texto: t("irPaginaTexto", n), campo: { valor: Visor.pagina() + 1, tipo: "number" },
+    botones: [{ texto: t("cancelar"), valor: null }, { texto: t("ir"), valor: "ok", clase: "primario" }]
+  });
+  if (r.boton !== "ok") return;
+  const p = parseInt(r.valor, 10);
+  if (p >= 1 && p <= n) Visor.irA(p - 1);
+}
+
+async function compartirDoc() {
+  if (!doc) return;
+  let bytes = null;
+  if (Plataforma.nombre !== "android") { try { bytes = await Visor.bytesPdf(); } catch (e) { bytes = null; } }
+  const ok = await Plataforma.compartir(doc.ref, doc.nombre, bytes);
+  if (!ok) aviso(t("noCompartir"));
+}
+
+function menuVisor() {
+  menu($("vmas"), [
+    { texto: t("irPagina"), icono: "pagina", accion: irAPagina },
+    { texto: t("compartir"), icono: "compartir", accion: compartirDoc },
+    { texto: t("ajustes"), icono: "rueda", accion: () => irAjustes("visor") },
+    "sep",
+    { texto: t("guardar"), icono: "editar", desactivado: true },      // llegará con las herramientas de edición
+    { texto: t("guardarCopia"), icono: "doc", desactivado: true }
+  ]);
+}
+
+// ---------------------------------------------------------------- VISOR: grupos de herramientas (bandeja)
+// Cada grupo tiene su función; en los próximos encargos se llenarán con las herramientas de verdad.
+// Reciben el elemento donde dibujar su contenido.
+const GRUPOS = {
+  organizar: { icono: "organizar", rellenar: herramientasOrganizar },
+  anotar: { icono: "editar", rellenar: herramientasAnotar },
+  firmar: { icono: "firmar", rellenar: herramientasFirmar },
+  convertir: { icono: "convertir", rellenar: herramientasConvertir }
+};
+const pendienteProxima = c => { c.innerHTML += `<p class="nota">${eh(t("trabajando"))}</p>`; };
+function herramientasOrganizar(c) { pendienteProxima(c); }   // reordenar, girar, borrar, extraer páginas…
+function herramientasAnotar(c) { pendienteProxima(c); }      // resaltar, subrayar, dibujar, texto…
+function herramientasFirmar(c) { pendienteProxima(c); }      // firma, formularios…
+function herramientasConvertir(c) { pendienteProxima(c); }   // PDF a imágenes, imágenes a PDF…
+
+let grupoAbierto = null;
+function pintarGrupos() {
+  const barra = $("grupos"); barra.innerHTML = "";
+  Object.keys(GRUPOS).forEach(id => {
+    const b = document.createElement("button");
+    b.dataset.g = id; b.className = id === grupoAbierto ? "este" : "";
+    b.innerHTML = ic(GRUPOS[id].icono) + `<span>${eh(t(id))}</span>`;
+    b.onclick = () => (grupoAbierto === id ? cerrarGrupo() : abrirGrupo(id));
+    barra.appendChild(b);
+  });
+  if (grupoAbierto) abrirGrupo(grupoAbierto);
+}
+function abrirGrupo(id) {
+  grupoAbierto = id;
+  const caja = $("caja-bandeja");
+  caja.innerHTML = `<h2>${eh(t(id))}</h2>`;
+  GRUPOS[id].rellenar(caja);
+  $("bandeja").hidden = false;
+  $("grupos").querySelectorAll("button").forEach(b => b.classList.toggle("este", b.dataset.g === id));
+  // en el móvil, tocar fuera de la caja la cierra
+  $("bandeja").onclick = e => { if (e.target === $("bandeja")) cerrarGrupo(); };
+}
+function cerrarGrupo() {
+  grupoAbierto = null; $("bandeja").hidden = true;
+  $("grupos").querySelectorAll("button").forEach(b => b.classList.remove("este"));
+}
+
+// ---------------------------------------------------------------- AJUSTES
+function irAjustes(desde) { pantallaPrevia = desde; pintarAjustes(); mostrar("ajustes"); }
+
+function selectHtml(clave, opciones) {
+  return `<select data-aj="${clave}">` + opciones.map(([v, tx]) => `<option value="${v}"${String(AJ[clave]) === v ? " selected" : ""}>${eh(tx)}</option>`).join("") + `</select>`;
+}
+function pintarAjustes() {
+  const campo = (clave, nombre, ops) => `<label class="campo"><span>${eh(t(nombre))}</span>${selectHtml(clave, ops)}</label>`;
+  $("acuerpo").innerHTML =
+    `<h2 class="seccion">${eh(t("aj_general"))}</h2><div class="grupo">` +
+      campo("idioma", "aj_idioma", [["sistema", t("o_sistema")], ["es", t("o_es")], ["en", t("o_en")]]) +
+      campo("tema", "aj_tema", [["sistema", t("o_sistema")], ["claro", t("o_claro")], ["oscuro", t("o_oscuro")]]) +
+      campo("letra", "aj_letra", [["normal", t("o_normal")], ["grande", t("o_grande")], ["muyGrande", t("o_muyGrande")]]) +
+      campo("alAbrir", "aj_alAbrir", [["inicio", t("o_inicio")], ["ultimo", t("o_ultimo")]]) +
+    `</div><h2 class="seccion">${eh(t("aj_inicio"))}</h2><div class="grupo">` +
+      campo("nRecientes", "aj_nRecientes", [["5", "5"], ["10", "10"], ["20", "20"]]) +
+      `<button class="campo rojo" id="aborrar"><span>${eh(t("aj_borrarRecientes"))}</span></button>` +
+    `</div><h2 class="seccion">${eh(t("aj_visor"))}</h2><div class="grupo">` +
+      campo("tamAbrir", "aj_tamAbrir", [["ancho", t("o_ancho")], ["pagina", t("o_pagina")]]) +
+      `<div class="campo"><label class="calarma"><span>${eh(t("aj_pantalla"))}</span><input type="checkbox" data-aj="pantalla"${AJ.pantalla ? " checked" : ""}></label></div>` +
+    `</div><h2 class="seccion">${eh(t("aj_acerca"))}</h2><div class="grupo">` +
+      `<div class="campo"><span>${eh(t("aj_version"))}</span><span class="valor" style="font-weight:400">${VERSION}</span></div>` +
+      `<button class="campo" id="acodigo"><span>${eh(t("aj_codigo"))}</span><span class="valor">›</span></button>` +
+    `</div>`;
+  $("acuerpo").querySelectorAll("[data-aj]").forEach(e => {
+    e.onchange = () => { AJ[e.dataset.aj] = e.type === "checkbox" ? e.checked : e.value; guardarAjustes(); aplicarAjustes(); };
+  });
+  $("aborrar").onclick = async () => {
+    const r = await dialogo({ titulo: t("borrarTitulo"), texto: t("borrarTexto"),
+      botones: [{ texto: t("cancelar"), valor: null }, { texto: t("borrar"), valor: "ok", clase: "peligro" }] });
+    if (r.boton === "ok") { await Plataforma.borrarRecientes(); pintarRecientes(); aviso(t("borrada")); }
+  };
+  $("acodigo").onclick = () => Plataforma.abrirEnlace(URL_CODIGO);
+}
+
+// ---------------------------------------------------------------- arranque
+function enlazar() {
+  $("babrir").onclick = elegirYAbrir;
+  $("blupa").onclick = () => { if ($("filtro").hidden) { $("filtro").hidden = false; $("blupa").classList.add("abierta"); $("ifiltro").focus(); } else cerrarFiltro(); };
+  $("ifiltro").oninput = () => { filtroTexto = $("ifiltro").value; pintarRecientes(); };
+  $("brueda").onclick = () => irAjustes("inicio");
+  $("bunir").onclick = $("bimagenes").onclick = () => aviso(t("proximaVersion"));
+  $("aatras").onclick = () => window.atras();
+  $("vatras").onclick = () => volverAlInicio();
+  $("vlupa").onclick = () => ($("vbuscar").hidden ? abrirBusqueda() : cerrarBusqueda());
+  $("vmas").onclick = menuVisor;
+  $("vq").oninput = () => { clearTimeout(tBuscar); tBuscar = setTimeout(lanzarBusqueda, 500); };
+  $("vq").onkeydown = e => {
+    if (e.key !== "Enter") return;
+    clearTimeout(tBuscar);
+    if (Visor.numResultados()) (e.shiftKey ? Visor.anteriorResultado : Visor.siguienteResultado)(); else lanzarBusqueda();
+  };
+  $("vsig").onclick = () => Visor.siguienteResultado();
+  $("vant").onclick = () => Visor.anteriorResultado();
+  $("vcerrarb").onclick = cerrarBusqueda;
+  $("zmas").onclick = () => Visor.zoomMas();
+  $("zmenos").onclick = () => Visor.zoomMenos();
+  $("ezoom").onclick = () => Visor.zoomA100();
+  document.addEventListener("keydown", e => {
+    if ($("visor").hidden) return;
+    if ((e.ctrlKey || e.metaKey) && e.key === "f") { e.preventDefault(); abrirBusqueda(); }
+    else if ((e.ctrlKey || e.metaKey) && (e.key === "+" || e.key === "=")) { e.preventDefault(); Visor.zoomMas(); }
+    else if ((e.ctrlKey || e.metaKey) && e.key === "-") { e.preventDefault(); Visor.zoomMenos(); }
+    else if ((e.ctrlKey || e.metaKey) && e.key === "0") { e.preventDefault(); Visor.zoomA100(); }
+  });
+  matchMedia("(min-width: 900px)").addEventListener("change", () => Visor.relayout());
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (AJ.tema === "sistema") aplicarAjustes(); });
+}
+
+async function iniciar() {
+  cargarAjustes();
+  Visor.iniciar({
+    contenedor: $("area"), lienzo: $("lienzo"), miniaturas: $("minis"),
+    alCambiar: { pagina: () => textoCabecera(), zoom: () => textoCabecera(),
+      resultado: (k, n) => { $("vcuenta").textContent = t("resultados", k, n); } }
+  });
+  enlazar();
+  aplicarAjustes();
+  mostrar("inicio");
+  // archivo que llega con la app ya abierta (Android: «Abrir con»/compartir)
+  Plataforma.alRecibirExterno(f => { if (f) abrirDocumento(f.ref, f.nombre); });
+  // 1.º el archivo que nos mandaron de fuera; 2.º «último documento» si así se ha elegido
+  let fuera = null;
+  try { fuera = await Plataforma.archivoInicial(); } catch (e) { fuera = null; }
+  if (fuera) { await abrirDocumento(fuera.ref, fuera.nombre); return; }
+  if (AJ.alAbrir === "ultimo") {
+    const rec = await Plataforma.recientes();
+    if (rec.length && (rec[0].ref != null)) await abrirDocumento(rec[0].ref, rec[0].nombre);
+  }
+}
+iniciar();

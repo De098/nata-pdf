@@ -1,0 +1,44 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Nata PDF",
+  "version": "0.1.0",
+  "identifier": "io.github.de098.natapdf",
+  "build": {
+    "frontendDist": "../../web"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "Nata PDF",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 480,
+        "minHeight": 480
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Office",
+    "shortDescription": "Lector y editor de PDF",
+    "license": "GPL-3.0-or-later",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "fileAssociations": [
+      { "ext": ["pdf"], "name": "PDF", "mimeType": "application/pdf", "role": "Editor" },
+      { "ext": ["jpg", "jpeg"], "name": "JPEG", "mimeType": "image/jpeg", "role": "Viewer" },
+      { "ext": ["png"], "name": "PNG", "mimeType": "image/png", "role": "Viewer" },
+      { "ext": ["webp"], "name": "WebP", "mimeType": "image/webp", "role": "Viewer" }
+    ]
+  }
+}

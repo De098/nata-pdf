@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Nata PDF</string>
+    <string name="err_archivos">No file picker is available.</string>
+    <string name="err_compartir">Couldn\'t share this file.</string>
+    <string name="compartir_con">Share</string>
+</resources>

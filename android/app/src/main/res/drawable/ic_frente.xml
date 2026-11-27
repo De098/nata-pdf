@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- icono «Nata PDF»: la hoja con la esquina doblada del logo (web/logo.svg), con los colores de las demás apps.
+     Coordenadas del logo (48×48) pasadas a 108×108: escala 1.4 y desplazamiento (20.4, 20.4) en la zona segura. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+  <group android:pivotX="0" android:pivotY="0" android:translateX="20.4" android:translateY="20.4" android:scaleX="1.4" android:scaleY="1.4">
+    <path android:pathData="M10,9 a4,4 0 0 1 4,-4 H28 L38,15 V39 a4,4 0 0 1 -4,4 H14 a4,4 0 0 1 -4,-4 Z" android:fillColor="#FFFFFF" android:strokeColor="#78858F" android:strokeWidth="3.4" android:strokeLineJoin="round"/>
+    <path android:pathData="M28,5 V12 a3,3 0 0 0 3,3 H38" android:fillColor="#81D4FA" android:strokeColor="#78858F" android:strokeWidth="3" android:strokeLineJoin="round"/>
+    <path android:pathData="M16,15 H22 M16,22 H32 M29,30 H32 M29,35 H32" android:strokeColor="#81D4FA" android:strokeWidth="3" android:strokeLineCap="round"/>
+    <path android:pathData="M17.5,28 H23.5 A1.5,1.5 0 0 1 25,29.5 V35.5 A1.5,1.5 0 0 1 23.5,37 H17.5 A1.5,1.5 0 0 1 16,35.5 V29.5 A1.5,1.5 0 0 1 17.5,28 Z" android:fillColor="#29B6F6"/>
+  </group>
+</vector>

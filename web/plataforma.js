@@ -1,0 +1,208 @@
+// Plataforma: la ÚNICA capa que cambia según el sistema. El resto de la app solo usa el objeto «Plataforma».
+//   Android → puente window.NataAndroid (@JavascriptInterface); los bytes viajan en base64 y las respuestas
+//             vuelven con window.alNativo({tipo, id, …}).
+//   Tauri 2 → window.__TAURI__ (plugins dialog y fs, con withGlobalTauri).
+//   Navegador normal → input type=file (para probar en Firefox/Chromium sin nada más).
+// Una «ref» es la forma de volver a abrir un archivo: URI en Android, ruta en PC, null en el navegador.
+// API (todo promesas): elegirArchivos, leerArchivo, guardarArchivo, guardarComo, recientes, anotarReciente,
+// quitarReciente, borrarRecientes, archivoInicial, compartir, pantallaEncendida, escalaLetra.
+const Plataforma = (() => {
+  const android = typeof window.NataAndroid !== "undefined";
+  const tauri = !android && !!(window.__TAURI__ && window.__TAURI__.core);
+  const nombre = android ? "android" : tauri ? "tauri" : "web";
+
+  // ---------- recientes (en localStorage en todas las plataformas) ----------
+  const CLAVE_REC = "nata.recientes";
+  function leerRec() { try { return JSON.parse(localStorage.getItem(CLAVE_REC)) || []; } catch (e) { return []; } }
+  function escribirRec(l) { try { localStorage.setItem(CLAVE_REC, JSON.stringify(l)); } catch (e) { /* sin almacenamiento */ } }
+
+  // ---------- Android: llamadas asíncronas con id ----------
+  const esperando = new Map();   // id → {ok, fallo, trozos, total}
+  let contador = 0;
+  let alRecibirExterno = null;
+  function nuevaLlamada() {
+    const id = ++contador;
+    const p = new Promise((ok, fallo) => esperando.set(id, { ok, fallo }));
+    return [id, p];
+  }
+  const aBytes = b64 => { const s = atob(b64); const r = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) r[i] = s.charCodeAt(i); return r; };
+  function aBase64(bytes) {
+    let s = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+
+  /** Mensajes que manda la app de Android: {tipo:"elegidos"|"trozo"|"guardado"|"error"|"externo", id, …}. */
+  window.alNativo = m => {
+    if (m.tipo === "externo") { if (alRecibirExterno) alRecibirExterno(m.archivo); return; }
+    const e = esperando.get(m.id);
+    if (!e) return;
+    if (m.tipo === "error") { esperando.delete(m.id); e.fallo(new Error(m.mensaje || "error")); return; }
+    if (m.tipo === "elegidos" || m.tipo === "guardado") { esperando.delete(m.id); e.ok(m); return; }
+    if (m.tipo === "trozo") {   // lectura por trozos: se guardan y al final se juntan en un único Uint8Array
+      (e.partes = e.partes || []).push(aBytes(m.datos));
+      if (m.fin) {
+        esperando.delete(m.id);
+        const total = e.partes.reduce((n, b) => n + b.length, 0), r = new Uint8Array(total);
+        let pos = 0; for (const b of e.partes) { r.set(b, pos); pos += b.length; }
+        e.ok(r);
+      }
+    }
+  };
+
+  // ---------- navegador: archivos elegidos con input type=file ----------
+  function elegirNavegador(multiple, tipos) {
+    return new Promise(res => {
+      const inp = document.createElement("input");
+      inp.type = "file"; inp.multiple = !!multiple;
+      if (tipos && tipos.length) inp.accept = tipos.join(",");
+      inp.onchange = () => res(Array.from(inp.files).map(f => ({ ref: null, nombre: f.name, tam: f.size, mime: f.type, _archivo: f })));
+      inp.oncancel = () => res([]);
+      inp.click();
+    });
+  }
+  function descargarNavegador(nombreArch, bytes) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+    a.download = nombreArch; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }
+
+  const nombreDeRuta = r => String(r).split(/[\\/]/).pop();
+  const TIPOS_DEF = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+  const EXT_DEF = ["pdf", "jpg", "jpeg", "png", "webp"];
+
+  return {
+    nombre, android, tauri,
+
+    /** Abre el selector. Devuelve [{ref, nombre, tam, mime}] (vacío si se cancela). */
+    async elegirArchivos({ multiple = false, tipos = TIPOS_DEF } = {}) {
+      if (android) {
+        const [id, p] = nuevaLlamada();
+        window.NataAndroid.elegirArchivos(id, !!multiple, JSON.stringify(tipos));
+        return (await p).archivos;
+      }
+      if (tauri) {
+        const r = await window.__TAURI__.dialog.open({ multiple: !!multiple, filters: [{ name: "PDF / imágenes", extensions: EXT_DEF }] });
+        if (!r) return [];
+        return (Array.isArray(r) ? r : [r]).map(x => ({ ref: x, nombre: nombreDeRuta(x), tam: 0, mime: "" }));
+      }
+      const l = await elegirNavegador(multiple, tipos);
+      l.forEach(a => { navegadorArchivos.set(a.nombre, a._archivo); });
+      return l;
+    },
+
+    /** Lee un archivo completo → Uint8Array. «ref» es lo que devolvió elegirArchivos / archivoInicial / recientes. */
+    async leerArchivo(ref) {
+      if (android) {
+        const [id, p] = nuevaLlamada();
+        window.NataAndroid.leerArchivo(id, ref);
+        return await p;
+      }
+      if (tauri) return new Uint8Array(await window.__TAURI__.fs.readFile(ref));
+      const a = ref && ref._archivo ? ref._archivo : navegadorArchivos.get(ref && ref.nombre);
+      if (!a) throw new Error("sin archivo");
+      return new Uint8Array(await a.arrayBuffer());
+    },
+
+    /** Sobrescribe el archivo de «ref» con estos bytes (lo usarán las herramientas de edición). */
+    async guardarArchivo(ref, bytes) {
+      if (android) {
+        const [id, p] = nuevaLlamada();
+        const TROZO = 384 * 1024;   // múltiplo de 3: así cada trozo en base64 no lleva relleno
+        for (let i = 0; i === 0 || i < bytes.length; i += TROZO) {
+          window.NataAndroid.escribirTrozo(id, ref, aBase64(bytes.subarray(i, i + TROZO)), i === 0, i + TROZO >= bytes.length);
+        }
+        await p; return;
+      }
+      if (tauri) { await window.__TAURI__.fs.writeFile(ref, bytes); return; }
+      descargarNavegador(nombreDeRuta(ref && ref.nombre ? ref.nombre : "documento.pdf"), bytes);
+    },
+
+    /** «Guardar como»: pide dónde y guarda. Devuelve la nueva ref (o null si se cancela). */
+    async guardarComo(nombreSugerido, bytes) {
+      if (android) {
+        const [id, p] = nuevaLlamada();
+        window.NataAndroid.pedirDestino(id, nombreSugerido, "application/pdf");
+        const m = await p;
+        if (!m.ref) return null;
+        await this.guardarArchivo(m.ref, bytes);
+        return m.ref;
+      }
+      if (tauri) {
+        const r = await window.__TAURI__.dialog.save({ defaultPath: nombreSugerido, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+        if (!r) return null;
+        await window.__TAURI__.fs.writeFile(r, bytes);
+        return r;
+      }
+      descargarNavegador(nombreSugerido, bytes);
+      return null;
+    },
+
+    // ---------- recientes ----------
+    /** Lista de recientes (más nuevo primero): [{ref, nombre, paginas, fecha, tipo}]. */
+    async recientes() { return leerRec(); },
+    /** Apunta (o sube al principio) un archivo abierto. info: {nombre, paginas, tipo}. */
+    async anotarReciente(ref, info) {
+      const clave = ref == null ? "n:" + info.nombre : ref;
+      const l = leerRec().filter(r => (r.ref == null ? "n:" + r.nombre : r.ref) !== clave);
+      l.unshift({ ref: ref == null ? null : ref, nombre: info.nombre, paginas: info.paginas, tipo: info.tipo, fecha: Date.now() });
+      escribirRec(l.slice(0, 50));
+    },
+    async quitarReciente(ref, nombreArch) {
+      const clave = ref == null ? "n:" + nombreArch : ref;
+      escribirRec(leerRec().filter(r => (r.ref == null ? "n:" + r.nombre : r.ref) !== clave));
+    },
+    async borrarRecientes() { escribirRec([]); },
+
+    /** El archivo que llegó desde fuera (doble clic, «Abrir con», compartir): {ref, nombre} o null. */
+    async archivoInicial() {
+      if (android) {
+        const s = window.NataAndroid.archivoInicial();
+        return s ? JSON.parse(s) : null;
+      }
+      if (tauri) {
+        const r = await window.__TAURI__.core.invoke("archivo_inicial");
+        return r ? { ref: r, nombre: nombreDeRuta(r) } : null;
+      }
+      return null;
+    },
+    /** Si la app ya está abierta y llega otro archivo desde fuera (solo Android por ahora). */
+    alRecibirExterno(f) { alRecibirExterno = f; },
+
+    /** Compartir el archivo. Devuelve true si se pudo. */
+    async compartir(ref, nombreArch, bytes) {
+      if (android) { window.NataAndroid.compartir(ref, nombreArch); return true; }
+      try {
+        if (bytes && navigator.canShare) {
+          const f = new File([bytes], nombreArch, { type: "application/pdf" });
+          if (navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); return true; }
+        }
+      } catch (e) { if (e && e.name === "AbortError") return true; }
+      return false;
+    },
+
+    /** Mantener la pantalla encendida (Android: FLAG_KEEP_SCREEN_ON; navegador: Wake Lock si existe). */
+    pantallaEncendida(si) {
+      if (android) { window.NataAndroid.pantallaEncendida(!!si); return; }
+      try {
+        if (si && navigator.wakeLock) navigator.wakeLock.request("screen").then(b => { bloqueo = b; }).catch(() => {});
+        else if (!si && bloqueo) { bloqueo.release(); bloqueo = null; }
+      } catch (e) { /* sin soporte */ }
+    },
+
+    /** Factor de letra del sistema (solo Android lo da; si no, 1). */
+    escalaLetra() { try { return android ? window.NataAndroid.escala() : 1; } catch (e) { return 1; } },
+
+    /** Abrir un enlace fuera de la app. */
+    abrirEnlace(url) {
+      if (android) { window.NataAndroid.abrirEnlace(url); return; }
+      if (tauri) { window.__TAURI__.core.invoke("abrir_enlace", { url }).catch(() => window.open(url, "_blank")); return; }
+      window.open(url, "_blank", "noopener");
+    }
+  };
+})();
+
+// archivos elegidos en el navegador (solo existen mientras la pestaña esté abierta)
+const navegadorArchivos = new Map();
+let bloqueo = null;

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Nata PDF</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+
+<!-- INICIO -->
+<section id="inicio" class="pantalla">
+  <main>
+    <div class="vistas">
+      <img class="logo" src="logo.svg" alt="Nata PDF">
+      <button id="blupa" data-t-titulo="filtrar"></button>
+      <button id="brueda" data-t-titulo="ajustes"></button>
+    </div>
+    <div id="filtro" hidden><input id="ifiltro" type="search" data-t-ph="filtrar"></div>
+    <button id="babrir" class="grande"></button>
+    <div class="tarjeta">
+      <h2 class="seccion" data-t="recientes"></h2>
+      <div id="lista"></div>
+    </div>
+    <h2 class="seccion" data-t="crear"></h2>
+    <div class="dos">
+      <button class="tarjeta" id="bunir"></button>
+      <button class="tarjeta" id="bimagenes"></button>
+    </div>
+  </main>
+</section>
+
+<!-- VISOR -->
+<section id="visor" class="pantalla" hidden>
+  <header class="vcab">
+    <button class="atras" id="vatras" data-t-titulo="volver">‹</button>
+    <div class="titulo"><b id="vnombre"></b><small id="vpag"></small></div>
+    <button id="vlupa" data-t-titulo="buscar"></button>
+    <button id="vmas" data-t-titulo="mas">⋮</button>
+  </header>
+  <div id="vbuscar" hidden>
+    <input id="vq" type="search" data-t-ph="buscarPlaceholder">
+    <span class="cuenta" id="vcuenta"></span>
+    <button id="vant" data-t-titulo="anterior">▲</button>
+    <button id="vsig" data-t-titulo="siguiente">▼</button>
+    <button id="vcerrarb" data-t-titulo="cerrar">✕</button>
+  </div>
+  <nav id="grupos"></nav>
+  <div id="vcuerpo">
+    <aside id="minis" aria-label="Páginas"></aside>
+    <div id="area" tabindex="0"><div id="lienzo"></div></div>
+    <div id="bandeja" hidden><div class="caja" id="caja-bandeja"></div></div>
+  </div>
+  <div id="estado">
+    <span id="epag"></span><span class="sp"></span>
+    <button id="zmenos" data-t-titulo="zoomMenos">−</button>
+    <span class="pct" id="ezoom">100 %</span>
+    <button id="zmas" data-t-titulo="zoomMas">+</button>
+  </div>
+</section>
+
+<!-- AJUSTES -->
+<section id="ajustes" class="pantalla" hidden>
+  <header class="vcab">
+    <button class="atras" id="aatras" data-t-titulo="volver">‹</button>
+    <div class="titulo"><b data-t="ajustes"></b></div>
+  </header>
+  <div class="cuerpo" id="acuerpo"></div>
+</section>
+
+<div id="menu" class="menu" hidden></div>
+<div id="dialogo" class="fondo-caja" hidden><div class="caja" id="caja-dialogo"></div></div>
+<div id="aviso" hidden></div>
+<div id="cargando" hidden><span data-t="cargando"></span></div>
+
+<script src="textos.js"></script>
+<script src="plataforma.js"></script>
+<script src="visor.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Nata PDF</string>
+    <string name="err_archivos">No hay ningún selector de archivos disponible.</string>
+    <string name="err_compartir">No se ha podido compartir este archivo.</string>
+    <string name="compartir_con">Compartir</string>
+</resources>

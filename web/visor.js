@@ -1,0 +1,408 @@
+// Visor de PDF e imágenes con pdf.js (build «legacy», para WebView viejos).
+// - Páginas seguidas con desplazamiento vertical, dibujadas PEREZOSAMENTE: solo las visibles + 1 arriba y 1 abajo;
+//   las lejanas se liberan (canvas a 0 y capa de texto fuera) para que un PDF de 300 páginas no reviente la memoria.
+// - Zoom: pellizco (móvil), Ctrl+rueda y botones (PC). Nitidez según devicePixelRatio (con tope de píxeles por página).
+// - Capa de texto de pdf.js: se puede seleccionar y copiar. Búsqueda en todo el documento con resalte.
+// - pdf.js se carga con import() dinámico (así este archivo sigue siendo un script normal).
+const Visor = (() => {
+  const MARGEN = 12, HUECO = 10;            // px alrededor de las páginas y entre ellas
+  const ZOOM_MIN = 0.25, ZOOM_MAX = 5;
+  const MAX_PIXELES = 16e6;                  // tope de píxeles de un canvas (el móvil se quedaría sin memoria)
+  const MINI_ANCHO = 120;                    // ancho de las miniaturas (PC)
+
+  let pdfjs = null;
+  let cb = {};                               // llamadas hacia fuera: pagina(i, n), zoom(pct)
+  let cont = null, lienzo = null, minis = null;
+  let doc = null, modo = null, urlImagen = null;
+  let P = [];                                // por página: {w, h, el, vivo, token, tarea, capa, txt, items, offs, mini}
+  let zoom = 1, baseEsc = 1, tamAbrir = "ancho";
+  let actual = 0, desde = 0, hasta = -1, pendiente = false;
+  let cola = [], activos = 0;
+  let tops = [], altoTotal = 0;
+  let busq = { token: 0, res: [], k: -1, texto: "" };
+  let miniObs = null, miniCola = Promise.resolve();
+
+  async function cargarPdfjs() {
+    if (pdfjs) return pdfjs;
+    pdfjs = await import("./vendor/pdfjs/pdf.min.mjs");
+    pdfjs.GlobalWorkerOptions.workerSrc = new URL("vendor/pdfjs/pdf.worker.min.mjs", document.baseURI).href;
+    return pdfjs;
+  }
+  const esc = () => baseEsc * zoom;
+
+  // ---------------------------------------------------------------- inicio y apertura
+  /** Enlaza el visor con la página: contenedor con scroll, lienzo (donde van las páginas) y columna de miniaturas. */
+  function iniciar(o) {
+    cont = o.contenedor; lienzo = o.lienzo; minis = o.miniaturas || null; cb = o.alCambiar || {};
+    cont.addEventListener("scroll", () => { if (!pendiente) { pendiente = true; requestAnimationFrame(() => { pendiente = false; actualizar(); }); } }, { passive: true });
+    gestos();
+    let anchoPrev = 0, t = null;
+    new ResizeObserver(() => {
+      const a = cont.clientWidth;
+      if (!doc && modo !== "imagen") return;
+      if (a === 0 || a === anchoPrev) { if (a) actualizar(); return; }
+      anchoPrev = a; clearTimeout(t); t = setTimeout(() => { calcularBase(); recolocar(true); }, 120);
+    }).observe(cont);
+  }
+
+  function tipoPorBytes(b) {
+    if (b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46) return "pdf";
+    if (b[0] === 0xFF && b[1] === 0xD8) return "jpg";
+    if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47) return "png";
+    if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45) return "webp";
+    return null;
+  }
+
+  /** Abre un PDF o una imagen. Devuelve {paginas, tipo}. Lanza Error("clave") con clave "pdfClave" o "formato". */
+  async function abrir(bytes, ajustes = {}) {
+    cerrar();
+    tamAbrir = ajustes.tamAbrir || "ancho";
+    const tipo = tipoPorBytes(bytes);
+    if (!tipo) throw new Error("formato");
+    if (tipo === "pdf") {
+      await cargarPdfjs();
+      try {
+        doc = await pdfjs.getDocument({
+          data: bytes, isEvalSupported: false,
+          cMapUrl: new URL("vendor/pdfjs/cmaps/", document.baseURI).href, cMapPacked: true,
+          standardFontDataUrl: new URL("vendor/pdfjs/standard_fonts/", document.baseURI).href
+        }).promise;
+      } catch (e) { throw new Error(e && e.name === "PasswordException" ? "pdfClave" : "formato"); }
+      modo = "pdf";
+      const p1 = await doc.getPage(1); const v = p1.getViewport({ scale: 1 });
+      P = Array.from({ length: doc.numPages }, () => ({ w: v.width, h: v.height }));
+      tamanosEnSegundoPlano();
+    } else {
+      modo = "imagen";
+      urlImagen = URL.createObjectURL(new Blob([bytes], { type: "image/" + (tipo === "jpg" ? "jpeg" : tipo) }));
+      const dim = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok({ w: im.naturalWidth, h: im.naturalHeight }); im.onerror = () => no(new Error("formato")); im.src = urlImagen; });
+      P = [dim];
+    }
+    zoom = 1; actual = 0;
+    crearMarcos();
+    calcularBase(); recolocar(false);
+    cont.scrollTop = 0; cont.scrollLeft = 0;
+    crearMiniaturas();
+    actualizar();
+    return { paginas: P.length, tipo: modo === "pdf" ? "pdf" : "imagen" };
+  }
+
+  /** Libera todo: se llama al volver al inicio. */
+  function cerrar() {
+    busq.token++; busq = { token: busq.token, res: [], k: -1, texto: "" };
+    P.forEach((p, i) => { if (p.vivo) liberar(i); });
+    if (miniObs) { miniObs.disconnect(); miniObs = null; }
+    if (lienzo) lienzo.replaceChildren();
+    if (minis) minis.replaceChildren();
+    if (doc) { doc.destroy(); doc = null; }
+    if (urlImagen) { URL.revokeObjectURL(urlImagen); urlImagen = null; }
+    P = []; modo = null; cola = []; tops = []; desde = 0; hasta = -1;
+  }
+
+  /** Los PDF pueden mezclar tamaños de página: se leen en segundo plano y se recoloca sin saltos. */
+  async function tamanosEnSegundoPlano() {
+    const d = doc;
+    for (let i = 1; i < P.length; i += 25) {
+      for (let j = i; j < Math.min(i + 25, P.length); j++) {
+        try { const v = (await d.getPage(j + 1)).getViewport({ scale: 1 }); P[j].w = v.width; P[j].h = v.height; } catch (e) { return; }
+        if (doc !== d) return;
+      }
+      recolocar(true);
+      await new Promise(r => setTimeout(r, 0));
+    }
+  }
+
+  // ---------------------------------------------------------------- medidas
+  function crearMarcos() {
+    lienzo.replaceChildren();
+    P.forEach((p, i) => {
+      const el = document.createElement("div");
+      el.className = "pagina"; el.dataset.n = i + 1;
+      p.el = el; p.vivo = false; p.token = 0; p.tarea = null; p.capa = null;
+      lienzo.appendChild(el);
+    });
+  }
+
+  /** Escala base: 1 = «ajustar al ancho» o «página entera» según el ajuste. */
+  function calcularBase() {
+    if (!P.length) return;
+    const aw = Math.max(100, cont.clientWidth - 2 * MARGEN), ah = Math.max(100, cont.clientHeight - 2 * MARGEN);
+    const anchoMax = Math.max(...P.map(p => p.w));
+    const porAncho = aw / anchoMax;
+    baseEsc = tamAbrir === "pagina" ? Math.min(porAncho, ah / P[0].h) : porAncho;
+  }
+
+  /** Pone el tamaño de cada marco y calcula las posiciones. Con «conservar» mantiene lo que se ve arriba. */
+  function recolocar(conservar) {
+    if (!P.length) return;
+    let ancla = 0, frac = 0;
+    if (conservar && tops.length) { ancla = paginaEn(cont.scrollTop); frac = (cont.scrollTop - tops[ancla]) / Math.max(1, P[ancla].h * esc()); }
+    const e = esc(); let y = MARGEN;
+    tops = P.map(p => {
+      const w = Math.round(p.w * e), h = Math.round(p.h * e);
+      p.el.style.width = w + "px"; p.el.style.height = h + "px";
+      p.el.style.setProperty("--scale-factor", e); p.el.style.setProperty("--total-scale-factor", e);
+      const t = y; y += h + HUECO; return t;
+    });
+    altoTotal = y - HUECO + MARGEN;
+    if (conservar) cont.scrollTop = tops[ancla] + frac * P[ancla].h * e;
+    // si cambió la escala, lo dibujado ya no vale
+    P.forEach((p, i) => { if (p.vivo && p.escDibujada !== e) liberar(i); });
+    actualizar();
+    cb.zoom && cb.zoom(Math.round(zoom * 100));
+  }
+
+  /** Índice de la página que contiene la posición y (en px de scroll). */
+  function paginaEn(y) {
+    let a = 0, b = P.length - 1;
+    while (a < b) { const m = (a + b + 1) >> 1; if (tops[m] <= y) a = m; else b = m - 1; }
+    return a;
+  }
+
+  // ---------------------------------------------------------------- dibujo perezoso
+  function actualizar() {
+    if (!P.length || !cont.clientHeight) return;
+    const y0 = cont.scrollTop, y1 = y0 + cont.clientHeight;
+    const a = paginaEn(y0), b = paginaEn(y1);
+    desde = Math.max(0, a - 1); hasta = Math.min(P.length - 1, b + 1);
+    // la «actual» es la que cruza el primer tercio de la pantalla
+    const n = paginaEn(y0 + cont.clientHeight * 0.33);
+    if (n !== actual || cb.primera !== true) { actual = n; cb.primera = true; cb.pagina && cb.pagina(actual, P.length); marcarMiniatura(); }
+    P.forEach((p, i) => { if (p.vivo && (i < desde || i > hasta)) liberar(i); });
+    for (let i = desde; i <= hasta; i++) if (!P[i].vivo && !cola.includes(i)) cola.push(i);
+    cola.sort((x, y) => Math.abs(x - actual) - Math.abs(y - actual));
+    bombear();
+  }
+
+  function bombear() {
+    while (activos < 2 && cola.length) {
+      const i = cola.shift();
+      if (i < desde || i > hasta || P[i].vivo) continue;
+      activos++;
+      dibujar(i).catch(() => {}).finally(() => { activos--; bombear(); });
+    }
+  }
+
+  async function dibujar(i) {
+    const p = P[i]; p.vivo = true; const mi = ++p.token; const e = esc(); p.escDibujada = e;
+    if (modo === "imagen") {
+      const im = new Image(); im.src = urlImagen; im.draggable = false; im.alt = "";
+      p.el.replaceChildren(im); return;
+    }
+    const page = await doc.getPage(i + 1);
+    if (!p.vivo || p.token !== mi) return;
+    const vp = page.getViewport({ scale: e });
+    let f = Math.min(window.devicePixelRatio || 1, 3);
+    while (f > 1 && vp.width * f * vp.height * f > MAX_PIXELES) f -= 0.25;
+    const cv = document.createElement("canvas");
+    cv.width = Math.max(1, Math.floor(vp.width * f)); cv.height = Math.max(1, Math.floor(vp.height * f));
+    cv.style.width = Math.round(vp.width) + "px"; cv.style.height = Math.round(vp.height) + "px";
+    p.el.replaceChildren(cv);
+    p.tarea = page.render({ canvasContext: cv.getContext("2d"), viewport: vp, transform: [f, 0, 0, f, 0, 0] });
+    try { await p.tarea.promise; } catch (er) { return; }   // cancelada al liberar
+    if (!p.vivo || p.token !== mi) return;
+    // capa de texto (seleccionar y copiar, y resalte de la búsqueda)
+    const div = document.createElement("div");
+    div.className = "textLayer"; div.style.setProperty("--scale-factor", e); div.style.setProperty("--total-scale-factor", e);
+    p.el.appendChild(div);
+    try {
+      const capa = new pdfjs.TextLayer({ textContentSource: page.streamTextContent(), container: div, viewport: vp });
+      p.capa = capa; await capa.render();
+      if (p.vivo && p.token === mi) resaltar(i);
+    } catch (er) { /* sin texto: no pasa nada */ }
+  }
+
+  function liberar(i) {
+    const p = P[i]; p.vivo = false; p.token++;
+    try { if (p.tarea) p.tarea.cancel(); } catch (e) { /* ya terminada */ }
+    p.tarea = null;
+    if (p.capa) { try { p.capa.cancel(); } catch (e) { /* ya terminada */ } p.capa = null; }
+    p.el.querySelectorAll("canvas").forEach(c => { c.width = 0; c.height = 0; });
+    p.el.replaceChildren();
+    if (doc) doc.getPage(i + 1).then(pg => pg.cleanup()).catch(() => {});
+  }
+
+  // ---------------------------------------------------------------- zoom y gestos
+  /** Cambia el zoom relativo (1 = base) manteniendo fijo el punto (cx, cy) de la ventana. */
+  function ponerZoom(z, cx, cy) {
+    z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
+    if (cx == null) { cx = cont.clientWidth / 2; cy = cont.clientHeight / 2; }
+    const r = z / zoom, px = cont.scrollLeft + cx, py = cont.scrollTop + cy;
+    zoom = z; recolocar(false);
+    cont.scrollLeft = px * r - cx; cont.scrollTop = py * r - cy;
+    actualizar();
+  }
+  const zoomMas = () => ponerZoom(zoom * 1.25);
+  const zoomMenos = () => ponerZoom(zoom / 1.25);
+  const zoomA100 = () => ponerZoom(1);
+
+  /** Vista previa del zoom con una transformación CSS (barata); se confirma al soltar. */
+  function previsualizar(f, cx, cy) {
+    lienzo.style.transformOrigin = (cont.scrollLeft + cx) + "px " + (cont.scrollTop + cy) + "px";
+    lienzo.style.transform = "scale(" + f + ")";
+  }
+  function quitarPrevia() { lienzo.style.transform = ""; lienzo.style.transformOrigin = ""; }
+
+  function gestos() {
+    let pinch = null;
+    const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    cont.addEventListener("touchstart", e => {
+      if (e.touches.length === 2 && P.length) {
+        const [a, b] = e.touches, r = cont.getBoundingClientRect();
+        pinch = { d: dist(a, b), cx: (a.clientX + b.clientX) / 2 - r.left, cy: (a.clientY + b.clientY) / 2 - r.top, f: 1, z0: zoom };
+      }
+    }, { passive: true });
+    cont.addEventListener("touchmove", e => {
+      if (!pinch || e.touches.length !== 2) return;
+      e.preventDefault();
+      let f = dist(e.touches[0], e.touches[1]) / pinch.d;
+      f = Math.min(ZOOM_MAX / pinch.z0, Math.max(ZOOM_MIN / pinch.z0, f));
+      pinch.f = f; previsualizar(f, pinch.cx, pinch.cy);
+    }, { passive: false });
+    const fin = e => {
+      if (pinch && e.touches.length < 2) {
+        const p = pinch; pinch = null; quitarPrevia();
+        if (Math.abs(p.f - 1) > 0.02) ponerZoom(p.z0 * p.f, p.cx, p.cy);
+      }
+    };
+    cont.addEventListener("touchend", fin, { passive: true });
+    cont.addEventListener("touchcancel", fin, { passive: true });
+
+    // Ctrl + rueda (PC): vista previa y confirmación 150 ms después de la última vuelta
+    let rueda = null;
+    cont.addEventListener("wheel", e => {
+      if (!e.ctrlKey || !P.length) return;
+      e.preventDefault();
+      const r = cont.getBoundingClientRect();
+      if (!rueda) rueda = { f: 1, cx: e.clientX - r.left, cy: e.clientY - r.top, z0: zoom, t: null };
+      rueda.f = Math.min(ZOOM_MAX / rueda.z0, Math.max(ZOOM_MIN / rueda.z0, rueda.f * Math.exp(-e.deltaY * 0.0015)));
+      previsualizar(rueda.f, rueda.cx, rueda.cy);
+      clearTimeout(rueda.t);
+      rueda.t = setTimeout(() => { const w = rueda; rueda = null; quitarPrevia(); ponerZoom(w.z0 * w.f, w.cx, w.cy); }, 150);
+    }, { passive: false });
+  }
+
+  // ---------------------------------------------------------------- navegación
+  function irA(i, suave) {
+    if (!P.length) return;
+    i = Math.min(P.length - 1, Math.max(0, i));
+    cont.scrollTo({ top: Math.max(0, tops[i] - MARGEN), behavior: suave ? "smooth" : "auto" });
+  }
+  /** Cambia «ajustar al ancho / página entera» sin tocar el documento abierto. */
+  function ajustar(modoAjuste) { tamAbrir = modoAjuste; zoom = 1; calcularBase(); recolocar(true); }
+
+  // ---------------------------------------------------------------- miniaturas (columna de PC)
+  function crearMiniaturas() {
+    if (!minis || !P.length) return;
+    minis.replaceChildren();
+    if (miniObs) miniObs.disconnect();
+    miniObs = new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting) { miniObs.unobserve(en.target); dibujarMini(+en.target.dataset.i); } }), { root: minis, rootMargin: "300px" });
+    P.forEach((p, i) => {
+      const b = document.createElement("button");
+      b.className = "mini"; b.dataset.i = i; b.type = "button"; b.setAttribute("aria-label", t("paginaDe", i + 1, P.length));
+      const caja = document.createElement("div"); caja.className = "mini-hoja";
+      caja.style.width = MINI_ANCHO + "px"; caja.style.height = Math.round(MINI_ANCHO * p.h / p.w) + "px";
+      const n = document.createElement("span"); n.textContent = i + 1;
+      b.append(caja, n); p.mini = caja;
+      b.onclick = () => irA(i);
+      minis.appendChild(b); miniObs.observe(b);
+    });
+    marcarMiniatura();
+  }
+  function dibujarMini(i) {
+    const p = P[i]; if (!p || p.mini.firstChild) return;
+    if (modo === "imagen") { const im = new Image(); im.src = urlImagen; im.alt = ""; p.mini.appendChild(im); return; }
+    const d = doc;
+    miniCola = miniCola.then(async () => {
+      if (doc !== d || !p.mini) return;
+      try {
+        const page = await d.getPage(i + 1), f = window.devicePixelRatio || 1;
+        const vp = page.getViewport({ scale: MINI_ANCHO / page.getViewport({ scale: 1 }).width });
+        const cv = document.createElement("canvas");
+        cv.width = Math.floor(vp.width * f); cv.height = Math.floor(vp.height * f);
+        cv.style.width = "100%"; cv.style.height = "100%";
+        await page.render({ canvasContext: cv.getContext("2d"), viewport: vp, transform: [f, 0, 0, f, 0, 0] }).promise;
+        p.mini.appendChild(cv); page.cleanup();
+      } catch (e) { /* miniatura fallida: se queda en blanco */ }
+    });
+  }
+  function marcarMiniatura() {
+    if (!minis) return;
+    minis.querySelectorAll(".mini.actual").forEach(m => m.classList.remove("actual"));
+    const m = minis.children[actual];
+    if (m) { m.classList.add("actual"); if (minis.offsetParent) m.scrollIntoView({ block: "nearest" }); }
+  }
+
+  // ---------------------------------------------------------------- búsqueda de texto
+  async function textoDe(i) {
+    const p = P[i]; if (p.txt != null) return p.txt;
+    const c = await (await doc.getPage(i + 1)).getTextContent();
+    p.items = []; p.offs = []; let s = "";
+    for (const it of c.items) {
+      if (typeof it.str !== "string") continue;           // marcas de contenido: no son texto
+      p.offs.push(s.length); p.items.push(it.str); s += it.str + (it.hasEOL ? " " : "");
+    }
+    p.txt = s.toLowerCase();
+    return p.txt;
+  }
+
+  /** Busca en TODAS las páginas. progreso(pct) mientras avanza. Devuelve el número de resultados y salta al primero. */
+  async function buscar(texto, progreso) {
+    const mi = ++busq.token; limpiarResalte();
+    busq = { token: mi, res: [], k: -1, texto: texto.trim().toLowerCase() };
+    if (!doc || !busq.texto) return 0;
+    for (let i = 0; i < P.length; i++) {
+      const s = await textoDe(i);
+      if (busq.token !== mi) return 0;                    // otra búsqueda ha empezado
+      for (let k = s.indexOf(busq.texto); k >= 0; k = s.indexOf(busq.texto, k + 1)) busq.res.push({ pag: i, ini: k });
+      if (progreso && i % 5 === 0) progreso(Math.round(100 * i / P.length));
+      if (i % 5 === 0) await new Promise(r => setTimeout(r, 0));
+    }
+    if (busq.res.length) saltarA(0);
+    return busq.res.length;
+  }
+  function saltarA(k) {
+    const n = busq.res.length; if (!n) return;
+    busq.k = (k + n) % n;
+    const r = busq.res[busq.k];
+    irA(r.pag);
+    P[r.pag].vivo && P[r.pag].capa ? resaltar(r.pag) : null;   // si no está dibujada, resaltará al terminar de dibujarse
+    cb.resultado && cb.resultado(busq.k + 1, n);
+  }
+  const siguienteResultado = () => saltarA(busq.k + 1);
+  const anteriorResultado = () => saltarA(busq.k - 1);
+  const numResultados = () => busq.res.length;
+  const indiceResultado = () => busq.k + 1;
+
+  function limpiarResalte() { lienzo && lienzo.querySelectorAll(".textLayer .resalte").forEach(e => e.classList.remove("resalte")); }
+  function limpiarBusqueda() { busq.token++; busq = { token: busq.token, res: [], k: -1, texto: "" }; limpiarResalte(); }
+
+  /** Marca el resultado actual si está en la página i (sus trozos de texto) y lo deja a la vista. */
+  function resaltar(i) {
+    limpiarResalte();
+    const r = busq.res[busq.k]; if (!r || r.pag !== i) return;
+    const p = P[i]; if (!p.capa || !p.items) return;
+    const fin = r.ini + busq.texto.length; let primero = null;
+    p.items.forEach((s, k) => {
+      if (p.offs[k] < fin && p.offs[k] + s.length > r.ini) {
+        const d = p.capa.textDivs[k];
+        if (d) { d.classList.add("resalte"); if (!primero) primero = d; }
+      }
+    });
+    if (primero) {
+      const cr = cont.getBoundingClientRect(), pr = primero.getBoundingClientRect();
+      if (pr.top < cr.top + 40 || pr.bottom > cr.bottom - 40) cont.scrollTop += pr.top - cr.top - cr.height / 3;
+    }
+  }
+
+  /** Bytes del PDF abierto (para compartir/guardar cuando no hay ref). */
+  async function bytesPdf() { return doc ? await doc.getData() : null; }
+
+  return {
+    iniciar, abrir, cerrar, irA, ajustar, bytesPdf,
+    zoomMas, zoomMenos, zoomA100, relayout: () => { calcularBase(); recolocar(true); crearMiniaturasSiHaceFalta(); },
+    buscar, siguienteResultado, anteriorResultado, numResultados, indiceResultado, limpiarBusqueda,
+    pagina: () => actual, total: () => P.length, zoomPct: () => Math.round(zoom * 100), abierto: () => P.length > 0
+  };
+  function crearMiniaturasSiHaceFalta() { if (minis && P.length && !minis.children.length) crearMiniaturas(); }
+})();

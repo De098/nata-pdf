@@ -1,0 +1,336 @@
+package io.github.de098.natapdf
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.OpenableColumns
+import android.util.Base64
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.LinearLayout
+import android.widget.Toast
+import android.window.OnBackInvokedDispatcher
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.OutputStream
+import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
+
+/**
+ * Nata PDF. La interfaz es la web compartida con la versión de PC (carpeta web/, empaquetada como assets) dentro de un
+ * WebView sin acceso a la red. Lo que necesita del sistema (elegir, leer, guardar y compartir archivos, pantalla
+ * encendida) lo pide la página a este puente («NataAndroid»); las respuestas vuelven con window.alNativo({tipo, id, …}).
+ */
+class MainActivity : Activity() {
+
+    companion object {
+        const val ORIGEN = "https://appassets.androidplatform.net"
+        private val HOST: String = Uri.parse(ORIGEN).host ?: ""
+        private const val PEDIR_ARCHIVOS = 51
+        private const val PEDIR_DESTINO = 52
+        private const val TROZO = 384 * 1024          // múltiplo de 3: cada trozo en base64 sale sin relleno
+        private const val MAX_LECTURA = 400L * 1024 * 1024   // 400 MB: más no cabría en el WebView
+    }
+
+    private lateinit var web: WebView
+    private var lista = false                          // la página terminó de cargar
+    private val pendientes = mutableListOf<String>()   // JS que espera a que la página esté lista
+    private var inicial: JSONObject? = null            // archivo que llegó con el intent de arranque
+    private var idElegir = 0                           // llamada de JS que espera el selector
+    private var idDestino = 0                          // llamada de JS que espera «Guardar como»
+    private var salida: OutputStream? = null           // escritura en curso (se abre en el primer trozo)
+
+    /** Lo que la página puede pedirle a la app. */
+    private inner class Puente {
+        /** Factor de letra de Android; la página lo aplica como zoom CSS. */
+        @JavascriptInterface
+        fun escala(): Float = resources.configuration.fontScale
+
+        /** Selector del sistema (ACTION_OPEN_DOCUMENT); contesta {tipo:"elegidos", id, archivos:[{ref, nombre, tam, mime}]}. */
+        @JavascriptInterface
+        fun elegirArchivos(id: Int, varios: Boolean, tiposJson: String) = runOnUiThread {
+            val tipos = try { JSONArray(tiposJson).let { a -> Array(a.length()) { a.getString(it) } } } catch (_: Exception) { arrayOf("application/pdf", "image/*") }
+            val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                .putExtra(Intent.EXTRA_MIME_TYPES, tipos)
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, varios)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            idElegir = id
+            try { startActivityForResult(i, PEDIR_ARCHIVOS) }
+            catch (_: Exception) { aviso(getString(R.string.err_archivos)); responder(JSONObject().put("tipo", "elegidos").put("id", id).put("archivos", JSONArray())) }
+        }
+
+        /** Lee el archivo en otro hilo y lo manda en trozos base64: {tipo:"trozo", id, datos, fin}. */
+        @JavascriptInterface
+        fun leerArchivo(id: Int, ref: String) {
+            thread {
+                try {
+                    val uri = Uri.parse(ref)
+                    val entrada = contentResolver.openInputStream(uri) ?: throw Exception("sin acceso")
+                    entrada.use { s ->
+                        var total = 0L
+                        val buf = ByteArray(TROZO)
+                        var n = leerLleno(s, buf)
+                        if (n <= 0) enviarTrozo(id, ByteArray(0), 0, true)
+                        while (n > 0) {
+                            total += n
+                            if (total > MAX_LECTURA) throw Exception("demasiado grande")
+                            val sig = ByteArray(TROZO)
+                            val m = leerLleno(s, sig)
+                            enviarTrozo(id, buf, n, m <= 0)
+                            if (m > 0) System.arraycopy(sig, 0, buf, 0, m)
+                            n = m
+                        }
+                    }
+                } catch (e: Exception) { error(id, e) }
+            }
+        }
+
+        /** Escribe un trozo (base64) en ref; «primero» trunca el archivo; «ultimo» lo cierra y contesta {tipo:"guardado"}. */
+        @JavascriptInterface
+        fun escribirTrozo(id: Int, ref: String, datos: String, primero: Boolean, ultimo: Boolean) {
+            try {
+                if (primero) {
+                    salida?.close()
+                    salida = contentResolver.openOutputStream(Uri.parse(ref), "wt") ?: throw Exception("sin acceso")
+                }
+                salida?.write(Base64.decode(datos, Base64.DEFAULT))
+                if (ultimo) { salida?.close(); salida = null; responder(JSONObject().put("tipo", "guardado").put("id", id)) }
+            } catch (e: Exception) { try { salida?.close() } catch (_: Exception) {}; salida = null; error(id, e) }
+        }
+
+        /** «Guardar como»: ACTION_CREATE_DOCUMENT; contesta {tipo:"guardado", id, ref} (ref vacía si se cancela). */
+        @JavascriptInterface
+        fun pedirDestino(id: Int, nombre: String, mime: String) = runOnUiThread {
+            val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(mime).putExtra(Intent.EXTRA_TITLE, nombre)
+            idDestino = id
+            try { startActivityForResult(i, PEDIR_DESTINO) }
+            catch (_: Exception) { aviso(getString(R.string.err_archivos)); responder(JSONObject().put("tipo", "guardado").put("id", id).put("ref", "")) }
+        }
+
+        /** El archivo con el que se abrió la app (JSON {ref, nombre}) o "" si se abrió normal. Solo se entrega una vez. */
+        @JavascriptInterface
+        fun archivoInicial(): String { val r = inicial?.toString() ?: ""; inicial = null; return r }
+
+        /**
+         * Compartir: se manda el mismo URI que se abrió (content://) con permiso de lectura temporal para la app elegida.
+         * Así no hace falta ningún FileProvider; sirve para lo abierto desde el selector o desde otra app.
+         */
+        @JavascriptInterface
+        fun compartir(ref: String, nombre: String) = runOnUiThread {
+            try {
+                val uri = Uri.parse(ref)
+                val tipo = contentResolver.getType(uri) ?: "application/pdf"
+                val i = Intent(Intent.ACTION_SEND).setType(tipo).putExtra(Intent.EXTRA_STREAM, uri)
+                    .putExtra(Intent.EXTRA_TITLE, nombre).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                startActivity(Intent.createChooser(i, getString(R.string.compartir_con)))
+            } catch (_: Exception) { aviso(getString(R.string.err_compartir)) }
+        }
+
+        /** Pantalla siempre encendida mientras se ve un documento (FLAG_KEEP_SCREEN_ON). */
+        @JavascriptInterface
+        fun pantallaEncendida(si: Boolean) = runOnUiThread {
+            if (si) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+
+        /** Enlaces (código fuente): al navegador. */
+        @JavascriptInterface
+        fun abrirEnlace(url: String) = runOnUiThread {
+            if (url.startsWith("https://")) try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) {}
+        }
+    }
+
+    // ---------------------------------------------------------------- ciclo de vida
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(estado: Bundle?) {
+        super.onCreate(estado)
+        val raiz = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(getColor(R.color.fondo))
+        }
+        web = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true            // ajustes y recientes viven en localStorage
+            settings.setSupportZoom(false)               // el zoom lo hace el visor (pellizco propio)
+            // la letra nunca crece sola (solo puede encoger); el aumento lo hace la página con zoom CSS (ver escala())
+            settings.textZoom = minOf(100, Math.round(resources.configuration.fontScale * 100))
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
+            settings.blockNetworkLoads = true
+            setBackgroundColor(getColor(R.color.fondo))
+            webViewClient = Cliente()
+            addJavascriptInterface(Puente(), "NataAndroid")
+        }
+        raiz.addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        // Android 15+ dibuja de borde a borde: se deja hueco para barras y teclado
+        if (Build.VERSION.SDK_INT >= 30) raiz.setOnApplyWindowInsetsListener { v, ins ->
+            val s = ins.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
+            v.setPadding(s.left, s.top, s.right, s.bottom)
+            WindowInsets.CONSUMED
+        }
+        setContentView(raiz)
+
+        // gesto atrás (Android 13+; en los anteriores entra por onBackPressed)
+        if (Build.VERSION.SDK_INT >= 33)
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { atras() }
+
+        inicial = archivoDe(intent)
+        web.loadUrl("$ORIGEN/")
+    }
+
+    /** Otro «Abrir con» o «Compartir» con la app ya abierta (singleTask). */
+    override fun onNewIntent(i: Intent) {
+        super.onNewIntent(i)
+        val f = archivoDe(i) ?: return
+        enviarJs("window.alNativo && alNativo(" + JSONObject().put("tipo", "externo").put("archivo", f) + ")")
+    }
+
+    override fun onDestroy() { try { salida?.close() } catch (_: Exception) {}; super.onDestroy() }
+
+    /** Atrás: la página cierra bandeja/menú/búsqueda → inicio; si ya no queda nada, se sale. */
+    private fun atras() {
+        web.evaluateJavascript("window.atras ? atras() : false") { r -> if (r != "true") finish() }
+    }
+    @Deprecated("Android < 13")
+    override fun onBackPressed() = atras()
+
+    @Deprecated("API de resultados clásica, sin AndroidX")
+    override fun onActivityResult(codigo: Int, resultado: Int, datos: Intent?) {
+        super.onActivityResult(codigo, resultado, datos)
+        when (codigo) {
+            PEDIR_ARCHIVOS -> {
+                val l = JSONArray()
+                if (resultado == RESULT_OK && datos != null) {
+                    val uris = mutableListOf<Uri>()
+                    datos.data?.let { uris += it }
+                    datos.clipData?.let { c -> for (k in 0 until c.itemCount) c.getItemAt(k).uri?.let { uris += it } }
+                    for (u in uris.distinct()) { guardarPermiso(u); l.put(describir(u)) }
+                }
+                responder(JSONObject().put("tipo", "elegidos").put("id", idElegir).put("archivos", l))
+            }
+            PEDIR_DESTINO -> {
+                val u = if (resultado == RESULT_OK) datos?.data else null
+                if (u != null) guardarPermiso(u)
+                responder(JSONObject().put("tipo", "guardado").put("id", idDestino).put("ref", u?.toString() ?: ""))
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- utilidades
+
+    /** Para que «Recientes» pueda volver a abrir el archivo en otra sesión (a veces el proveedor no lo permite: se ignora). */
+    private fun guardarPermiso(u: Uri) {
+        try { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
+        catch (_: Exception) {
+            try { contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+        }
+    }
+
+    private fun describir(u: Uri): JSONObject {
+        var nombre = u.lastPathSegment?.substringAfterLast('/') ?: "documento"
+        var tam = -1L
+        try {
+            contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val a = c.getColumnIndex(OpenableColumns.DISPLAY_NAME); if (a >= 0 && !c.isNull(a)) nombre = c.getString(a)
+                    val b = c.getColumnIndex(OpenableColumns.SIZE); if (b >= 0 && !c.isNull(b)) tam = c.getLong(b)
+                }
+            }
+        } catch (_: Exception) {}
+        return JSONObject().put("ref", u.toString()).put("nombre", nombre).put("tam", tam).put("mime", contentResolver.getType(u) ?: "")
+    }
+
+    /** El archivo de un intent VIEW (data) o SEND (EXTRA_STREAM) de PDF o imagen; null si no es nada de eso. */
+    @Suppress("DEPRECATION")
+    private fun archivoDe(i: Intent?): JSONObject? {
+        if (i == null) return null
+        val u: Uri? = when (i.action) {
+            Intent.ACTION_VIEW -> i.data
+            Intent.ACTION_SEND ->
+                if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else i.getParcelableExtra(Intent.EXTRA_STREAM)
+            else -> null
+        }
+        if (u == null) return null
+        guardarPermiso(u)
+        return describir(u)
+    }
+
+    private fun leerLleno(s: java.io.InputStream, b: ByteArray): Int {
+        var n = 0
+        while (n < b.size) { val r = s.read(b, n, b.size - n); if (r < 0) break; n += r }
+        return n
+    }
+
+    private fun enviarTrozo(id: Int, b: ByteArray, n: Int, fin: Boolean) {
+        val datos = Base64.encodeToString(b, 0, n, Base64.NO_WRAP)
+        responderEspera(JSONObject().put("tipo", "trozo").put("id", id).put("datos", datos).put("fin", fin))
+    }
+
+    private fun error(id: Int, e: Exception) =
+        responder(JSONObject().put("tipo", "error").put("id", id).put("mensaje", e.message ?: e.javaClass.simpleName))
+
+    /** Manda un mensaje a la página (window.alNativo); si aún no ha cargado, espera. */
+    private fun responder(o: JSONObject) = enviarJs("window.alNativo && alNativo($o)")
+
+    /** Igual, pero desde un hilo aparte espera a que la página lo reciba (así no se apilan cientos de MB de trozos). */
+    private fun responderEspera(o: JSONObject) {
+        val l = CountDownLatch(1)
+        runOnUiThread { try { enviarJsYa("window.alNativo && alNativo($o)") } finally { l.countDown() } }
+        l.await()
+    }
+
+    private fun enviarJs(js: String) = runOnUiThread { enviarJsYa(js) }
+    private fun enviarJsYa(js: String) { if (lista) web.evaluateJavascript(js, null) else pendientes += js }
+
+    private fun aviso(t: String) = Toast.makeText(this, t, Toast.LENGTH_LONG).show()
+
+    // ---------------------------------------------------------------- servir la web desde los assets
+
+    private fun noEncontrado() =
+        WebResourceResponse("text/plain", "utf-8", 404, "No encontrado", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+
+    /** / → index.html; cualquier otra ruta es el mismo camino dentro de assets (vendor/pdfjs/…). */
+    private fun servir(path: String): WebResourceResponse {
+        val nombre = path.trimStart('/').ifEmpty { "index.html" }
+        if (".." in nombre) return noEncontrado()
+        return try {
+            val mime = when (nombre.substringAfterLast('.', "").lowercase()) {
+                "html" -> "text/html"; "js", "mjs" -> "text/javascript"; "css" -> "text/css"; "svg" -> "image/svg+xml"
+                "json" -> "application/json"; "png" -> "image/png"; "woff2" -> "font/woff2"; "txt" -> "text/plain"
+                else -> "application/octet-stream"   // cmaps (.bcmap) y tipografías estándar (.pfb, .ttf) de pdf.js
+            }
+            val texto = mime.startsWith("text/") || mime == "image/svg+xml" || mime == "application/json"
+            WebResourceResponse(mime, if (texto) "utf-8" else null, assets.open(nombre))
+        } catch (_: Exception) { noEncontrado() }
+    }
+
+    private inner class Cliente : WebViewClient() {
+        override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
+            if (r.url.host != HOST) return WebResourceResponse("text/plain", "utf-8", 404, "Sin red", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+            return servir(r.url.path ?: "")
+        }
+
+        override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
+            if (r.url.host == HOST) return false
+            return true   // la página no navega a ningún sitio de fuera
+        }
+
+        override fun onPageFinished(v: WebView, url: String) {
+            lista = true
+            for (js in pendientes) v.evaluateJavascript(js, null)
+            pendientes.clear()
+        }
+    }
+}

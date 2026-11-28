@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- icono «Nata PDF»: la hoja con la esquina doblada del logo (web/logo.svg), con los colores de las demás apps.
-     Coordenadas del logo (48×48) pasadas a 108×108: escala 1.4 y desplazamiento (20.4, 20.4) en la zona segura. -->
+<!-- icono «Nata PDF»: la hoja con la esquina doblada, con el mismo tamaño y grosor de borde que Cartera y Gasolineras
+     (dibujo en 108×108 reducido al 85 %, borde 3,5) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-  <group android:pivotX="0" android:pivotY="0" android:translateX="20.4" android:translateY="20.4" android:scaleX="1.4" android:scaleY="1.4">
-    <path android:pathData="M10,9 a4,4 0 0 1 4,-4 H28 L38,15 V39 a4,4 0 0 1 -4,4 H14 a4,4 0 0 1 -4,-4 Z" android:fillColor="#FFFFFF" android:strokeColor="#78858F" android:strokeWidth="3.4" android:strokeLineJoin="round"/>
-    <path android:pathData="M28,5 V12 a3,3 0 0 0 3,3 H38" android:fillColor="#81D4FA" android:strokeColor="#78858F" android:strokeWidth="3" android:strokeLineJoin="round"/>
-    <path android:pathData="M16,15 H22 M16,22 H32 M29,30 H32 M29,35 H32" android:strokeColor="#81D4FA" android:strokeWidth="3" android:strokeLineCap="round"/>
-    <path android:pathData="M17.5,28 H23.5 A1.5,1.5 0 0 1 25,29.5 V35.5 A1.5,1.5 0 0 1 23.5,37 H17.5 A1.5,1.5 0 0 1 16,35.5 V29.5 A1.5,1.5 0 0 1 17.5,28 Z" android:fillColor="#29B6F6"/>
+  <group android:pivotX="54" android:pivotY="54" android:scaleX="0.85" android:scaleY="0.85">
+    <path android:pathData="M31,30 a6,6 0 0 1 6,-6 H63 L77,38 V78 a6,6 0 0 1 -6,6 H37 a6,6 0 0 1 -6,-6 Z" android:fillColor="#FFFFFF" android:strokeColor="#78858F" android:strokeWidth="3.5" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    <path android:pathData="M63,24 V34 a4,4 0 0 0 4,4 H77" android:fillColor="#81D4FA" android:strokeColor="#78858F" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round"/>
+    <path android:pathData="M39,37 H50 M39,47 H69 M60,60 H69 M60,68 H69" android:strokeColor="#81D4FA" android:strokeWidth="3.2" android:strokeLineCap="round"/>
+    <path android:pathData="M41.5,56 H50.5 A2.5,2.5 0 0 1 53,58.5 V67.5 A2.5,2.5 0 0 1 50.5,70 H41.5 A2.5,2.5 0 0 1 39,67.5 V58.5 A2.5,2.5 0 0 1 41.5,56 Z" android:fillColor="#29B6F6"/>
   </group>
 </vector>

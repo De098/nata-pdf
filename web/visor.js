@@ -186,7 +186,7 @@ const Visor = (() => {
     const gDesde = paginaEn(Math.max(0, y0 - GUARDAR * H)), gHasta = paginaEn(y1 + GUARDAR * H);
     // la «actual» es la que cruza el primer tercio de la pantalla
     const n = paginaEn(y0 + H * 0.33);
-    if (n !== actual || cb.primera !== true) { actual = n; cb.primera = true; cb.pagina && cb.pagina(actual, P.length); marcarMiniatura(); }
+    if (n !== actual || cb.primera !== true) { actual = n; cb.primera = true; cb.pagina && cb.pagina(actual, P.length); soltarMarca(); }
     cb.mover && cb.mover();
     P.forEach((p, i) => { if ((p.vivo || p.viejo) && (i < gDesde || i > gHasta)) liberar(i); });
     for (let i = desde; i <= hasta; i++) if (!P[i].vivo && !cola.includes(i)) cola.push(i);
@@ -403,10 +403,10 @@ const Visor = (() => {
       const caja = document.createElement("div"); caja.className = "mini-hoja";
       const n = document.createElement("span"); n.textContent = i + 1;
       b.append(caja, n); p.mini = caja; p.miniIntentos = 0; tamMini(i);
-      b.onclick = () => irA(i);
+      b.onclick = () => { marcarMiniatura(i, false); irA(i); };
       minis.appendChild(b); miniObs.observe(b);
     });
-    marcarMiniatura();
+    marca = -1;
   }
   function tamMini(i) {
     const p = P[i]; if (!p || !p.mini) return;
@@ -441,26 +441,35 @@ const Visor = (() => {
       }
     });
   }
-  // Solo se mueve la columna de miniaturas (nunca el documento ni la ventana), sin animación y solo si la miniatura
-  // está fuera de la vista: con scrollIntoView WebKit también desplazaba otros contenedores y entraba en un bucle
-  // de ir y volver (parpadeo del panel en el i7).
-  let marcarRaf = 0;
-  function marcarMiniatura() {
+  // La marca de la columna de miniaturas NO sigue al documento (quedaba feo que el panel fuese detrás del scroll):
+  // solo sale al abrir el panel con «Páginas» (en la página en la que estás) o al pulsar una miniatura, y se quita
+  // en cuanto el documento pasa a otra página. Durante el salto que provoca la propia marca (400 ms) no se quita.
+  // Al centrarla se mueve solo la columna de miniaturas (nunca con scrollIntoView: en WebKit movía también otros
+  // contenedores y hacía parpadear el panel en el i7).
+  let marca = -1, marcaDesde = 0, marcarRaf = 0;
+  function soltarMarca() {
+    if (marca < 0 || actual === marca || performance.now() - marcaDesde < 400) return;
+    marca = -1;
+    if (minis) minis.querySelectorAll(".mini.actual").forEach(m => m.classList.remove("actual"));
+  }
+  function marcarMiniatura(i, centrar) {
     if (!minis) return;
     minis.querySelectorAll(".mini.actual").forEach(m => m.classList.remove("actual"));
-    const m = minis.children[actual];
-    if (!m) return;
+    const m = minis.children[i];
+    if (!m) { marca = -1; return; }
+    marca = i; marcaDesde = performance.now();
     m.classList.add("actual");
-    if (marcarRaf) return;
+    if (!centrar) return;
+    cancelAnimationFrame(marcarRaf);
     marcarRaf = requestAnimationFrame(() => {
-      marcarRaf = 0;
-      const mm = minis.children[actual];
+      const mm = minis.children[marca];
       if (!mm || !minis.offsetParent) return;
       const r = mm.getBoundingClientRect(), c = minis.getBoundingClientRect();
-      if (r.top < c.top) minis.scrollTop += Math.round(r.top - c.top - 8);
-      else if (r.bottom > c.bottom) minis.scrollTop += Math.round(r.bottom - c.bottom + 8);
+      minis.scrollTop += Math.round(r.top - c.top - (c.height - r.height) / 2);
     });
   }
+  /** Marca (y centra en el panel) la página en la que estás; se llama al abrir el panel con «Páginas». */
+  function marcarActual() { crearMiniaturasSiHaceFalta(); marcarMiniatura(actual, true); }
 
   // ---------------------------------------------------------------- búsqueda de texto
   async function textoDe(i) {
@@ -564,7 +573,7 @@ const Visor = (() => {
   async function bytesPdf() { return doc ? await doc.getData() : null; }
 
   return {
-    iniciar, abrir, cerrar, irA, ajustar, bytesPdf, miniatura, posicion, irAPosicion,
+    iniciar, abrir, cerrar, irA, marcarActual, ajustar, bytesPdf, miniatura, posicion, irAPosicion,
     zoomMas, zoomMenos, zoomA100, ponerZoomPct: pct => ponerZoom(pct / 100), relayout: () => { calcularBase(); recolocar(true); crearMiniaturasSiHaceFalta(); },
     buscar, siguienteResultado, anteriorResultado, numResultados, indiceResultado, limpiarBusqueda,
     geomPagina: i => (P[i] ? { el: P[i].el, w: P[i].w, h: P[i].h } : null),   // marco en pantalla y tamaño en puntos (con giro) de la página i

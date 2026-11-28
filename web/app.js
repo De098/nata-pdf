@@ -140,6 +140,7 @@ function cerrarMenu() { document.removeEventListener("pointerdown", fueraMenu, t
 const pantallaActiva = () => ["inicio", "visor", "ajustes", "crear"].find(p => !$(p).hidden);
 let pantallaPrevia = "inicio";   // a dónde vuelve Ajustes
 function mostrar(nombre) {
+  if (!yendoAdelante) pilaAdelante.length = 0;   // ir a otro sitio a mano borra el «adelante», como en un navegador
   ["inicio", "visor", "ajustes", "crear"].forEach(p => { $(p).hidden = p !== nombre; });
   Plataforma.pantallaEncendida(nombre === "visor" && !!AJ.pantalla);
   if (nombre === "visor") setTimeout(() => Visor.relayout(), 0);
@@ -150,17 +151,69 @@ window.atras = function () {
   if (cierraMenu) { cerrarMenu(); return true; }
   if (cierraDialogo) { cierraDialogo(); return true; }
   const p = pantallaActiva();
-  if (p === "ajustes") { mostrar(pantallaPrevia); return true; }
-  if (p === "crear") { cerrarCrear(); return true; }
+  if (p === "ajustes") { const d = pantallaPrevia; mostrar(d); pilaAdelante.push({ tipo: "ajustes", desde: d }); return true; }
+  if (p === "crear") { const m = cr && cr.modo; cerrarCrear(); if (m) pilaAdelante.push({ tipo: "crear", modo: m }); return true; }
   if (p === "visor") {
     if (!$("bandeja").hidden) { cerrarGrupo(); return true; }
     if (!$("vbuscar").hidden) { cerrarBusqueda(); return true; }
-    volverAlInicio(); return true;
+    const d = doc;
+    volverAlInicio().then(() => { if (d && pantallaActiva() === "inicio") pilaAdelante.push({ tipo: "doc", ref: d.ref, nombre: d.nombre }); });
+    return true;
   }
   if (!$("filtro").hidden) { cerrarFiltro(); return true; }
   return false;
 };
 document.addEventListener("keydown", e => { if (e.key === "Escape") window.atras(); });
+
+// ---------------------------------------------------------------- atrás y adelante (ratón, teclado y touchpad)
+// «Adelante» deshace el último «atrás» que cambió de pantalla: vuelve a abrir el documento (en su posición),
+// Ajustes o Crear. Se borra en cuanto se va a otro sitio a mano.
+const pilaAdelante = [];
+let yendoAdelante = false;
+async function adelante() {
+  if (cierraMenu || cierraDialogo) return;
+  const a = pilaAdelante.pop(); if (!a) return;
+  yendoAdelante = true;
+  try {
+    if (a.tipo === "doc") await abrirDocumento(a.ref, a.nombre);
+    else if (a.tipo === "ajustes") irAjustes(a.desde);
+    else if (a.tipo === "crear") abrirCrear(a.modo);
+  } finally { yendoAdelante = false; }
+}
+// Botones laterales del ratón: el de atrás (cerca de la muñeca) es el 3 y el de adelante el 4.
+document.addEventListener("mouseup", e => {
+  if (e.button === 3) { e.preventDefault(); window.atras(); }
+  else if (e.button === 4) { e.preventDefault(); adelante(); }
+});
+document.addEventListener("mousedown", e => { if (e.button === 3 || e.button === 4) e.preventDefault(); });
+// Teclado: Alt+← / Alt+→ y las teclas de navegador de algunos teclados.
+document.addEventListener("keydown", e => {
+  if (e.key === "BrowserBack" || (e.altKey && !e.ctrlKey && !e.shiftKey && e.key === "ArrowLeft")) { e.preventDefault(); window.atras(); }
+  else if (e.key === "BrowserForward" || (e.altKey && !e.ctrlKey && !e.shiftKey && e.key === "ArrowRight")) { e.preventDefault(); adelante(); }
+});
+// Touchpad: deslizar dos dedos hacia la derecha = atrás, hacia la izquierda = adelante (como en Firefox o Nautilus).
+// Solo si lo que hay debajo no se puede desplazar ya de lado en esa dirección (p. ej. una página con zoom), y una
+// vez por gesto: hay que soltar (300 ms sin movimiento) antes de que cuente otro.
+(function () {
+  let suma = 0, reloj = 0, usado = false;
+  const puedeDeLado = (el, dx) => {
+    for (; el && el !== document.documentElement; el = el.parentElement) {
+      if (el.scrollWidth <= el.clientWidth + 1) continue;
+      const ox = getComputedStyle(el).overflowX;
+      if (ox !== "auto" && ox !== "scroll") continue;
+      if (dx < 0 ? el.scrollLeft > 0 : el.scrollLeft + el.clientWidth < el.scrollWidth - 1) return true;
+    }
+    return false;
+  };
+  document.addEventListener("wheel", e => {
+    clearTimeout(reloj); reloj = setTimeout(() => { suma = 0; usado = false; }, 300);
+    if (e.ctrlKey || usado) return;
+    const dx = e.deltaMode === 1 ? e.deltaX * 16 : e.deltaX;
+    if (Math.abs(dx) < Math.abs(e.deltaY) * 2 || puedeDeLado(e.target, dx)) { suma = 0; return; }
+    suma += dx;
+    if (Math.abs(suma) > 150) { usado = true; if (suma < 0) window.atras(); else adelante(); suma = 0; }
+  }, { passive: true });
+})();
 
 // ---------------------------------------------------------------- INICIO: recientes
 let filtroTexto = "";
@@ -329,7 +382,7 @@ function pintarGrupos() {
   const bm = document.createElement("button");
   bm.id = "bminis"; bm.type = "button"; bm.title = t("miniaturas");
   bm.innerHTML = ic("panel") + `<span>${eh(t("miniaturas"))}</span>`;
-  bm.onclick = () => ponerMinis($("vcuerpo").classList.contains("sin-minis"));
+  bm.onclick = () => { const abrir = $("vcuerpo").classList.contains("sin-minis"); ponerMinis(abrir); if (abrir) Visor.marcarActual(); };
   barra.appendChild(bm);
   ponerMinis(minisVisibles());
   Object.keys(GRUPOS).forEach(id => {

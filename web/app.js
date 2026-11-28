@@ -22,6 +22,7 @@ const ICO = (() => {
     doc: svg48(`<path d="M10,9 a4,4 0 0 1 4,-4 H28 L38,15 V39 a4,4 0 0 1 -4,4 H14 a4,4 0 0 1 -4,-4 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.4" stroke-linejoin="round"/>` +
       `<path d="M28,5 V12 a3,3 0 0 0 3,3 H38" fill="${C}" stroke="${G}" stroke-width="3" stroke-linejoin="round"/>` +
       l(16, 15, 22) + l(16, 22, 32) + `<rect x="16" y="28" width="9" height="9" rx="1.5" fill="${AC}"/>` + l(29, 30, 32, C, 2.6) + l(29, 35, 32, C, 2.6)),
+    inicio: svg48(`<path d="M6,23 L24,7 L42,23" fill="none" stroke="${G}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M11,21 V39 a3,3 0 0 0 3,3 H34 a3,3 0 0 0 3,-3 V21 L24,10 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.4" stroke-linejoin="round"/><rect x="20" y="28" width="8" height="14" rx="1.5" fill="${AC}"/>`),
     editar: svg48(`<g transform="rotate(45 24 24)"><rect x="19" y="6" width="10" height="27" rx="2" fill="${AC}" stroke="${G}" stroke-width="3"/><path d="M19,33 L24,43 L29,33 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3" stroke-linejoin="round"/><line x1="19" y1="12" x2="29" y2="12" stroke="${G}" stroke-width="3"/></g>`),
     ver: svg48(`<path d="M5,24 Q24,6 43,24 Q24,42 5,24 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.4" stroke-linejoin="round"/><circle cx="24" cy="24" r="6.5" fill="${C}"/><circle cx="24" cy="24" r="2.8" fill="${AC}"/>`),
     borrar: svg48(`<path d="M12,14 L14.5,40 a3,3 0 0 0 3,2.7 H30.5 a3,3 0 0 0 3,-2.7 L36,14" fill="#FFFFFF" stroke="${G}" stroke-width="3.4" stroke-linejoin="round"/>` + l(8, 13, 40, G, 3.4) + `<path d="M19,13 V8 H29 V13" fill="none" stroke="${G}" stroke-width="3.2" stroke-linejoin="round"/><g stroke="${C}" stroke-width="2.8" stroke-linecap="round"><line x1="20" y1="20" x2="20.8" y2="35"/><line x1="28" y1="20" x2="27.2" y2="35"/></g>`),
@@ -61,7 +62,7 @@ const ICO = (() => {
 const ic = (nombre, clase = "") => `<span class="ico ${clase}">${ICO[nombre]}</span>`;
 
 // ---------------------------------------------------------------- ajustes (localStorage)
-const AJ_DEF = { idioma: "sistema", tema: "claro", letra: "normal", alAbrir: "inicio", nRecientes: "10", tamAbrir: "ancho", pantalla: false, barra: "recordar" };
+const AJ_DEF = { idioma: "sistema", tema: "claro", letra: "normal", alAbrir: "inicio", nRecientes: "10", tamAbrir: "ancho", pantalla: false, barra: "recordar", pestanas: true };
 let AJ = { ...AJ_DEF };
 function cargarAjustes() { try { AJ = { ...AJ_DEF, ...JSON.parse(localStorage.getItem("nata.ajustes") || "{}") }; } catch (e) { AJ = { ...AJ_DEF }; } }
 function guardarAjustes() { try { localStorage.setItem("nata.ajustes", JSON.stringify(AJ)); } catch (e) { /* sin almacenamiento */ } }
@@ -84,6 +85,7 @@ function aplicarAjustes() {
   VisorPc.pintar();
   pintarRecientes();
   pintarInicioPc();
+  pintarPestanas();
   if (!$("ajustes").hidden) pintarAjustes();
   // «Tamaño al abrir» solo se reaplica si ha cambiado (si no, cambiar el idioma o el tema perdería el zoom)
   if (Visor.abierto()) { if (AJ.tamAbrir !== tamAplicado) Visor.ajustar(AJ.tamAbrir); textoCabecera(); }
@@ -154,6 +156,7 @@ function mostrar(nombre) {
   if (!yendoAdelante) pilaAdelante.length = 0;   // ir a otro sitio a mano borra el «adelante», como en un navegador
   ["inicio", "visor", "ajustes", "crear"].forEach(p => { $(p).hidden = p !== nombre; });
   Plataforma.pantallaEncendida(nombre === "visor" && !!AJ.pantalla);
+  pintarPestanas();   // la barra de pestañas solo se ve en Inicio y Visor (y solo en el PC)
   if (nombre === "visor") setTimeout(() => Visor.relayout(), 0);
 }
 
@@ -161,6 +164,7 @@ function mostrar(nombre) {
 window.atras = function () {
   if (cierraMenu) { cerrarMenu(); return true; }
   if (cierraDialogo) { cierraDialogo(); return true; }
+  if (cierraPaleta) { cierraPaleta(); return true; }
   const p = pantallaActiva();
   if (p === "ajustes") { const d = pantallaPrevia; mostrar(d); pilaAdelante.push({ tipo: "ajustes", desde: d }); return true; }
   if (p === "crear") { const m = cr && cr.modo; cerrarCrear(); if (m) pilaAdelante.push({ tipo: "crear", modo: m }); return true; }
@@ -170,6 +174,11 @@ window.atras = function () {
     if (!$("pcol").hidden) { VisorPc.cerrarPanel(); return true; }
     if (!$("vbuscar").hidden) { cerrarBusqueda(); return true; }
     const d = doc;
+    if (hayPestanas()) {   // PC: se va a la pestaña Inicio sin cerrar el documento
+      const id = pestActiva;
+      activarPestana(null).then(() => { if (id && pantallaActiva() === "inicio") pilaAdelante.push({ tipo: "pestana", id }); });
+      return true;
+    }
     volverAlInicio().then(() => { if (d && pantallaActiva() === "inicio") pilaAdelante.push({ tipo: "doc", ref: d.ref, nombre: d.nombre }); });
     return true;
   }
@@ -184,11 +193,12 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") window.atras
 const pilaAdelante = [];
 let yendoAdelante = false;
 async function adelante() {
-  if (cierraMenu || cierraDialogo) return;
+  if (cierraMenu || cierraDialogo || cierraPaleta) return;
   const a = pilaAdelante.pop(); if (!a) return;
   yendoAdelante = true;
   try {
     if (a.tipo === "doc") await abrirDocumento(a.ref, a.nombre);
+    else if (a.tipo === "pestana") { if (pestanaPorId(a.id)) await activarPestana(a.id); }
     else if (a.tipo === "ajustes") irAjustes(a.desde);
     else if (a.tipo === "crear") abrirCrear(a.modo);
   } finally { yendoAdelante = false; }
@@ -285,21 +295,33 @@ async function elegirYAbrir() {
   if (l && l.length) await abrirDocumento(l[0].ref, l[0].nombre);
 }
 
-/** Lee el archivo, lo enseña en el visor y lo apunta en recientes. En el navegador la ref es null: se pasa {nombre}. */
+/** Enseña los bytes en el visor y pone el estado del documento. est (opcional): estado guardado de una pestaña {sucio, esPdf, selOrg, hist}. */
+async function cargarEnVisor(bytes, ref, nombre, est) {
+  const info = await Visor.abrir(bytes.slice(), { tamAbrir: AJ.tamAbrir });   // copia: pdf.js se queda con la suya
+  doc = { ref, nombre };
+  VisorPc.nuevoDocumento();
+  Visor.irAPosicion(leerPosiciones()[posId(doc)]);
+  bytesDoc = bytes;
+  if (est) {
+    esPdf = est.esPdf; sucio = est.sucio; selOrg = est.selOrg;
+    hist.atras = est.hist.atras; hist.adelante = est.hist.adelante; hist.guardado = est.hist.guardado;
+  } else { esPdf = info.tipo === "pdf"; sucio = false; selOrg = new Set(); reiniciarHistorial(); }
+  Visor.limpiarBusqueda(); cerrarBusqueda(); cerrarGrupo();
+  textoCabecera();
+  return info;
+}
+
+/** Lee el archivo, lo enseña en el visor y lo apunta en recientes. En el navegador la ref es null: se pasa {nombre}.
+ *  En el PC el documento va a una pestaña (nueva, o la suya si ya estaba abierto); en Android sustituye al actual. */
 async function abrirDocumento(ref, nombre) {
+  if (hayPestanas()) { await abrirEnPestana(ref, nombre); return; }
   if (!(await confirmarSalir())) return;
   clearTimeout(tPos); guardarPosicion();   // la del documento que se deja
   $("cargando").hidden = false;
   try {
     const bytes = await Plataforma.leerArchivo(ref == null ? { nombre } : ref);
     mostrar("visor");
-    const info = await Visor.abrir(bytes.slice(), { tamAbrir: AJ.tamAbrir });   // copia: pdf.js se queda con la suya
-    doc = { ref, nombre };
-    VisorPc.nuevoDocumento();
-    Visor.irAPosicion(leerPosiciones()[posId(doc)]);
-    bytesDoc = bytes; esPdf = info.tipo === "pdf"; sucio = false; selOrg = new Set(); reiniciarHistorial();
-    Visor.limpiarBusqueda(); cerrarBusqueda(); cerrarGrupo();
-    textoCabecera();
+    const info = await cargarEnVisor(bytes, ref, nombre);
     await Plataforma.anotarReciente(ref, { nombre, paginas: info.paginas, tipo: info.tipo });
   } catch (e) {
     mostrar("inicio");
@@ -309,6 +331,7 @@ async function abrirDocumento(ref, nombre) {
 }
 
 async function volverAlInicio() {
+  if (hayPestanas()) { await activarPestana(null); return; }   // PC: el documento se queda en su pestaña
   if (!(await confirmarSalir())) return;
   clearTimeout(tPos); guardarPosicion();
   cerrarGrupo(); cerrarBusqueda(); Visor.cerrar(); doc = null; bytesDoc = null; esPdf = false; sucio = false; selOrg = new Set(); reiniciarHistorial();
@@ -323,6 +346,7 @@ function textoCabecera() {
   $("vpag").textContent = t("paginaDe", p, n);
   $("epag").textContent = t("paginaDe", p, n);
   $("ezoom").textContent = new Intl.NumberFormat(LOCALE(), { style: "percent" }).format(Visor.zoomPct() / 100);
+  refrescarSucio();
   VisorPc.alCambiar();   // pastillas de abajo y barrita flotante (solo se ven en el PC)
 }
 
@@ -454,6 +478,7 @@ function pintarAjustes() {
       campo("tamAbrir", "aj_tamAbrir", [["ancho", t("o_ancho")], ["pagina", t("o_pagina")]]) +
       campo("barra", "aj_barra", [["sitio", t("o_barraSitio")], ["recordar", t("o_barraRecordar")]]).replace('class="campo"', 'class="campo solo-pc"') +   // solo en el PC
       `<div class="campo"><label class="calarma"><span>${eh(t("aj_pantalla"))}</span><input type="checkbox" data-aj="pantalla"${AJ.pantalla ? " checked" : ""}></label></div>` +
+      `<div class="campo solo-pc"><label class="calarma"><span>${eh(t("aj_pestanas"))}</span><input type="checkbox" data-aj="pestanas"${AJ.pestanas ? " checked" : ""}></label></div>` +
     `</div><h2 class="seccion">${eh(t("aj_acerca"))}</h2><div class="grupo">` +
       `<div class="campo"><span>${eh(t("aj_version"))}</span><span class="valor" style="font-weight:400">${VERSION}</span></div>` +
       `<button class="campo" id="acodigo"><span>${eh(t("aj_codigo"))}</span><span class="valor">›</span></button>` +
@@ -517,8 +542,14 @@ async function usarHerramienta(id) {
   const h = HERRAMIENTAS[id]; if (!h) return;
   contarUso(id);
   if (h.grupo === "crear") { abrirCrear(id === "unir" ? "unir" : "imagenes"); return; }
+  if (hayPestanas() && doc && !$("visor").hidden) { aplicarHerramienta(id); return; }   // PC con un documento a la vista: se usa en él
   await elegirYAbrir();   // si se cancela o falla, no se abre ningún documento
   if (!doc || $("visor").hidden) return;
+  aplicarHerramienta(id);
+}
+/** Abre la bandeja de la herramienta en el documento que está a la vista. */
+function aplicarHerramienta(id) {
+  const h = HERRAMIENTAS[id]; if (!h) return;
   if (h.vista) cvVista = h.vista;   // se pone después de abrir, porque abrir el documento reinicia Convertir
   abrirGrupo(h.grupo, id);
 }
@@ -562,7 +593,11 @@ function enlazar() {
   $("bimagenes").onclick = () => abrirCrear("imagenes");
   $("crAtras").onclick = () => window.atras();
   $("aatras").onclick = () => window.atras();
-  $("vatras").onclick = () => volverAlInicio();
+  $("vatras").onclick = () => {
+    if (!hayPestanas()) { volverAlInicio(); return; }
+    const id = pestActiva;   // PC: a la pestaña Inicio sin cerrar el documento; «adelante» vuelve
+    activarPestana(null).then(() => { if (id && pantallaActiva() === "inicio") pilaAdelante.push({ tipo: "pestana", id }); });
+  };
   $("vlupa").onclick = () => ($("vbuscar").hidden ? abrirBusqueda() : cerrarBusqueda());
   $("vmas").onclick = menuVisor;
   $("vq").oninput = () => { clearTimeout(tBuscar); tBuscar = setTimeout(lanzarBusqueda, 500); };
@@ -587,7 +622,7 @@ function enlazar() {
   // Ctrl+Z deshacer · Ctrl+Y o Ctrl+Mayús+Z rehacer · Ctrl+S guardar · Ctrl+Mayús+S guardar copia (Cmd en Mac).
   // Dentro de un cuadro de texto, Ctrl+Z/Y son los del propio cuadro. Con un menú o diálogo abierto no hacen nada.
   document.addEventListener("keydown", e => {
-    if ($("visor").hidden || !(e.ctrlKey || e.metaKey) || e.altKey || cierraMenu || cierraDialogo) return;
+    if ($("visor").hidden || !(e.ctrlKey || e.metaKey) || e.altKey || cierraMenu || cierraDialogo || cierraPaleta) return;
     const k = e.key.toLowerCase(), el = e.target;
     const enTexto = el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
     if (k === "s") { e.preventDefault(); if (e.shiftKey) { if (esPdf) guardarCopiaCambios(); } else if (sucio) guardarCambios(); else aviso(t("nadaGuardar")); }
@@ -595,6 +630,7 @@ function enlazar() {
     else if (k === "z" && !e.shiftKey) { e.preventDefault(); deshacerDoc(); }
     else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); rehacerDoc(); }
   });
+  enlazarPestanas();
   matchMedia("(min-width: 900px)").addEventListener("change", () => Visor.relayout());
   // al irse la app a segundo plano o cerrarse la ventana, se apunta dónde estaba el documento
   document.addEventListener("visibilitychange", () => { if (document.hidden) { clearTimeout(tPos); guardarPosicion(); } });
@@ -618,7 +654,9 @@ async function iniciar() {
   // 1.º el archivo que nos mandaron de fuera; 2.º «último documento» si así se ha elegido
   let fuera = null;
   try { fuera = await Plataforma.archivoInicial(); } catch (e) { fuera = null; }
+  const restauradas = await restaurarPestanas();   // PC con «Volver a abrir las pestañas»: las de la vez anterior
   if (fuera) { await abrirDocumento(fuera.ref, fuera.nombre); return; }
+  if (restauradas) return;
   if (AJ.alAbrir === "ultimo") {
     const rec = await Plataforma.recientes();
     if (rec.length && (rec[0].ref != null)) await abrirDocumento(rec[0].ref, rec[0].nombre);

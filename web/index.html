@@ -9,6 +9,9 @@
 </head>
 <body>
 
+<!-- Barra de pestañas de documentos (solo PC) -->
+<nav id="pestanas" class="solo-pc" hidden></nav>
+
 <!-- INICIO -->
 <section id="inicio" class="pantalla">
   <aside id="panelherr" class="solo-pc">
@@ -105,6 +108,10 @@
 
 <div id="menu" class="menu" hidden></div>
 <div id="dialogo" class="fondo-caja" hidden><div class="caja" id="caja-dialogo"></div></div>
+<div id="paleta" class="fondo-caja" hidden><div class="caja" id="caja-paleta">
+  <input class="texto" id="pq" type="search" autocomplete="off" data-t-ph="paletaPh">
+  <div id="pres"></div>
+</div></div>
 <div id="aviso" hidden></div>
 <div id="cargando" hidden><span data-t="cargando"></span></div>
 
@@ -116,6 +123,7 @@
 <script src="anotar.js"></script>
 <script src="convertir.js"></script>
 <script src="visorpc.js"></script>
+<script src="pestanas.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

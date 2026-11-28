@@ -363,3 +363,38 @@ label.calarma:has(> input:checked) { color: var(--acento); }
   .hcard.habrir:hover { background: var(--acento); filter: brightness(1.08); }
   .hcard.habrir .ico { width: 48px; height: 48px; background: #fff; border-radius: 10px; padding: 3px; }
 }
+
+/* ---------- PESTAÑAS DE DOCUMENTOS y PALETA Ctrl+K (solo PC, ≥ 900 px) ---------- */
+#paleta { z-index: 22; align-items: flex-start; padding-top: 12vh; background: rgba(0,0,0,.3); }
+#paleta .caja { max-width: 620px; border-radius: 16px; max-height: 70%; padding: 12px; gap: 8px; }
+#pres { overflow-y: auto; display: grid; gap: 2px; max-height: 52vh; }
+.pa-sec { margin: 6px 6px 2px; font-size: .8rem; font-weight: 800; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; }
+.pa-fila { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 4px 10px; text-align: left; background: none; border-radius: 10px; }
+.pa-fila.marcada { background: var(--sel); box-shadow: inset 0 0 0 2px var(--acento); }
+.pa-fila .ico { width: 28px; height: 28px; }
+.pa-fila .pa-t { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pa-fila small { color: var(--suave); font-size: .85rem; white-space: nowrap; }
+@media (min-width: 900px) {
+  body { display: flex; flex-direction: column; }
+  .pantalla { flex: 1 1 0; min-height: 0; }
+  #pestanas { display: flex; align-items: center; gap: 4px; flex: none; padding: 6px 10px 0; background: var(--tarjeta); border-bottom: 1px solid var(--borde); }
+  #pestanas .pt { display: flex; align-items: center; gap: 6px; flex: none; min-height: 38px; padding: 0 6px 0 10px; background: none;
+    border-radius: 10px 10px 0 0; border: 2px solid transparent; border-bottom: 0; color: var(--suave); font-weight: 600; cursor: pointer; }
+  #pestanas .pt:hover { background: var(--sel); }
+  #pestanas .pt.este { background: var(--fondo); border-color: var(--borde); color: var(--texto); font-weight: 800; margin-bottom: -1px; }
+  #pestanas .pt .ico { width: 22px; height: 22px; }
+  #pestanas .pt-ini { padding-right: 12px; }
+  #pestanas .pt-n { max-width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #pestanas .pt-p { display: none; color: var(--acento); font-weight: 900; }
+  #pestanas .pt.sucia .pt-p { display: inline; }
+  #pestanas .pt-x { min-height: 0; width: 24px; height: 24px; padding: 0; border-radius: 8px; background: none; color: var(--suave); font-size: .85rem; line-height: 1; }
+  #pestanas .pt-x:hover { background: var(--linea); color: var(--texto); }
+  #pestanas .pt-lista { display: flex; align-items: flex-end; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  #pestanas .pt-lista::-webkit-scrollbar { display: none; }
+  #pestanas .pt-mas { flex: none; min-height: 34px; margin-bottom: 4px; background: none; color: var(--acento); font-weight: 800; border-radius: 10px; }
+  #pestanas .pt-mas:hover, #pestanas .pt-buscar:hover { background: var(--sel); }
+  #pestanas .pt-sp { flex: 1; }
+  #pestanas .pt-buscar { flex: none; display: flex; align-items: center; gap: 8px; min-height: 32px; margin-bottom: 4px; background: var(--fondo);
+    border: 1px solid var(--borde); border-radius: 10px; color: var(--suave); font-size: .9rem; }
+  #pestanas kbd { font: inherit; font-size: .78rem; padding: 1px 6px; border: 1px solid var(--borde); border-radius: 6px; background: var(--tarjeta); }
+}

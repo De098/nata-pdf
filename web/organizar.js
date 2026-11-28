@@ -111,7 +111,7 @@ async function moverHistorial(desde, hacia, nada) {
   hacia.push(fotoDoc());
   const area = $("area"), st = area.scrollTop, sl = area.scrollLeft, pct = Visor.zoomPct(), pag = Visor.pagina();
   try {
-    bytesDoc = v.bytes; sucio = bytesDoc !== hist.guardado; selOrg = new Set(v.sel);
+    bytesDoc = v.bytes; sucio = bytesDoc !== hist.guardado; refrescarSucio(); selOrg = new Set(v.sel);
     await Visor.abrir(bytesDoc.slice(), { tamAbrir: AJ.tamAbrir });
     Visor.limpiarBusqueda(); cerrarBusqueda();
     if (Visor.zoomPct() !== pct && Visor.ponerZoomPct) Visor.ponerZoomPct(pct);
@@ -136,7 +136,7 @@ async function editarDoc(fn) {   // devuelve true si el documento cambió
     const salida = await d.save();
     const pag = Visor.pagina(), cuadricula = $("org-grid"), scroll = cuadricula ? cuadricula.scrollTop : 0;
     apuntarCambio();
-    bytesDoc = salida; sucio = true;
+    bytesDoc = salida; sucio = true; refrescarSucio();
     if (nueva) selOrg = new Set(nueva);
     await Visor.abrir(salida.slice(), { tamAbrir: AJ.tamAbrir });
     Visor.limpiarBusqueda(); cerrarBusqueda();
@@ -267,7 +267,7 @@ async function guardarCambios() {
   if (!doc || !bytesDoc) return false;
   try {
     await Plataforma.guardarArchivo(doc.ref == null ? { nombre: doc.nombre } : doc.ref, bytesDoc);
-    sucio = false; hist.guardado = bytesDoc; aviso(t("guardado")); return true;
+    sucio = false; hist.guardado = bytesDoc; refrescarSucio(); aviso(t("guardado")); return true;
   } catch (e) { aviso(t("errGuardar")); return false; }
 }
 
@@ -286,7 +286,7 @@ async function confirmarSalir() {
   if (!sucio) return true;
   const r = await dialogo({ titulo: t("salirTitulo"), texto: t("salirTexto"),
     botones: [{ texto: t("cancelar"), valor: null }, { texto: t("descartar"), valor: "descartar", clase: "peligro" }, { texto: t("guardar"), valor: "guardar", clase: "primario" }] });
-  if (r.boton === "descartar") { sucio = false; return true; }
+  if (r.boton === "descartar") { sucio = false; refrescarSucio(); return true; }
   if (r.boton === "guardar") return await guardarCambios();
   return false;
 }

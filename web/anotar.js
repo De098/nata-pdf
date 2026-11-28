@@ -628,4 +628,5 @@ window.salirAnotar = salirAnotar;
 window.vaciarAnotar = vaciarTinta;
 window.elegirHerrAnotar = elegirHerr;                       // barrita flotante del visor de PC
 window.herrAnotarActual = () => (activo && herr ? herr : null);
+window.anotarOcupado = () => ocupadoAn;                    // pestañas: no se cambia de documento a medio escribir
 })();

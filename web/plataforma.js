@@ -167,8 +167,11 @@ const Plataforma = (() => {
       }
       return null;
     },
-    /** Si la app ya está abierta y llega otro archivo desde fuera (solo Android por ahora). */
-    alRecibirExterno(f) { alRecibirExterno = f; },
+    /** Si la app ya está abierta y llega otro archivo desde fuera (Android: «Abrir con»/compartir; PC: otro doble clic). */
+    alRecibirExterno(f) {
+      alRecibirExterno = f;
+      if (tauri && window.__TAURI__.event) window.__TAURI__.event.listen("abrir-archivo", e => { if (e && e.payload) f({ ref: e.payload, nombre: nombreDeRuta(e.payload) }); });
+    },
 
     /** Compartir el archivo. Devuelve true si se pudo. */
     async compartir(ref, nombreArch, bytes) {

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="err_archivos">Não há nenhum seletor de ficheiros disponível.</string>
+    <string name="err_compartir">Não foi possível partilhar este ficheiro.</string>
+    <string name="compartir_con">Partilhar com</string>
+</resources>

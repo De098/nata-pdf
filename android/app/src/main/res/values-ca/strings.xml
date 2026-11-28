@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="err_archivos">No hi ha cap selector de fitxers disponible.</string>
+    <string name="err_compartir">No s\'ha pogut compartir aquest fitxer.</string>
+    <string name="compartir_con">Comparteix amb</string>
+</resources>

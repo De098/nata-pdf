@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="err_archivos">Keine Dateiauswahl verfügbar.</string>
+    <string name="err_compartir">Die Datei ließ sich nicht teilen.</string>
+    <string name="compartir_con">Teilen mit</string>
+</resources>

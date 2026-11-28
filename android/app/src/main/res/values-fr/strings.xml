@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="err_archivos">Aucun sélecteur de fichiers n\'est disponible.</string>
+    <string name="err_compartir">Impossible de partager ce fichier.</string>
+    <string name="compartir_con">Partager avec</string>
+</resources>

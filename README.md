@@ -5,6 +5,9 @@ Lector y editor de PDF, libre (GPL-3.0), para Android y PC. Sin internet, sin cu
 **Versión 0.1 (base):** abrir PDF e imágenes, recientes, visor con zoom, búsqueda y selección de texto, ajustes.
 Las herramientas (organizar, anotar, firmar y rellenar, convertir) llegarán en las próximas versiones.
 
+**Idiomas:** castellano, inglés, francés, catalán, alemán, italiano y portugués, según el idioma del móvil o del ordenador
+(gallego y euskera salen en castellano; cualquier otro, en inglés). Se puede cambiar en Ajustes.
+
 ## Estructura
 
 - `web/`: el núcleo común (HTML/JS/CSS sin frameworks ni bundler). `plataforma.js` es la única capa que cambia por sistema.

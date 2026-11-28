@@ -25,7 +25,7 @@
     "active": true,
     "targets": "all",
     "category": "Office",
-    "shortDescription": "Lector y editor de PDF",
+    "shortDescription": "PDF reader and editor",
     "license": "GPL-3.0-or-later",
     "icon": [
       "icons/32x32.png",

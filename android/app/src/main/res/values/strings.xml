@@ -3,5 +3,5 @@
     <string name="app_name" translatable="false">Nata PDF</string>
     <string name="err_archivos">No file picker is available.</string>
     <string name="err_compartir">Couldn\'t share this file.</string>
-    <string name="compartir_con">Share</string>
+    <string name="compartir_con">Share with</string>
 </resources>

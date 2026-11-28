@@ -31,6 +31,8 @@ const ICO = (() => {
     firmar: svg48(`<rect x="6" y="8" width="36" height="32" rx="5" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(12, 15, 28) + `<path d="M12,31 C16,22 19,22 19,28 C19,33 23,27 25,27 C27,27 28,31 31,29" fill="none" stroke="${AC}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` + l(12, 36, 36, G, 2.6)),
     convertir: svg48(`<path d="M9,20 A15,15 0 0 1 36,13" fill="none" stroke="${G}" stroke-width="3.4" stroke-linecap="round"/><path d="M37,5 V14 H28" fill="none" stroke="${G}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M39,28 A15,15 0 0 1 12,35" fill="none" stroke="${AC}" stroke-width="3.4" stroke-linecap="round"/><path d="M11,43 V34 H20" fill="none" stroke="${AC}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>`),
     compartir: svg48(`<circle cx="36" cy="10" r="5.5" fill="${C}" stroke="${G}" stroke-width="3"/><circle cx="12" cy="24" r="5.5" fill="#FFFFFF" stroke="${G}" stroke-width="3"/><circle cx="36" cy="38" r="5.5" fill="${AC}" stroke="${G}" stroke-width="3"/><path d="M17,21.5 L31,12.5 M17,26.5 L31,35.5" stroke="${G}" stroke-width="3" stroke-linecap="round"/>`),
+    // imagen (foto con sol y montañas): recientes que son imágenes y «PDF desde imágenes»
+    imagen: svg48(`<rect x="6" y="10" width="36" height="28" rx="5" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><circle cx="16" cy="19" r="3.5" fill="${AC}"/><path d="M9,35 L19,25 L26,31 L31,26 L39,35" fill="${C}" stroke="${G}" stroke-width="2.6" stroke-linejoin="round"/>`),
     pagina: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(16, 14, 32) + l(16, 21, 32) + l(16, 28, 26, AC, 3))
   };
 })();
@@ -41,22 +43,27 @@ const AJ_DEF = { idioma: "sistema", tema: "claro", letra: "normal", alAbrir: "in
 let AJ = { ...AJ_DEF };
 function cargarAjustes() { try { AJ = { ...AJ_DEF, ...JSON.parse(localStorage.getItem("nata.ajustes") || "{}") }; } catch (e) { AJ = { ...AJ_DEF }; } }
 function guardarAjustes() { try { localStorage.setItem("nata.ajustes", JSON.stringify(AJ)); } catch (e) { /* sin almacenamiento */ } }
+let tamAplicado = null;   // «Tamaño al abrir» con el que está el visor
 const FACTOR_LETRA = { normal: 1, grande: 1.15, muyGrande: 1.3 };
 
 function aplicarAjustes() {
   ponerIdioma(AJ.idioma);
   const osc = AJ.tema === "oscuro" || (AJ.tema === "sistema" && matchMedia("(prefers-color-scheme: dark)").matches);
   if (osc) document.documentElement.dataset.tema = "oscuro"; else delete document.documentElement.dataset.tema;
-  document.documentElement.style.zoom = (FACTOR_LETRA[AJ.letra] || 1) * Math.max(1, Plataforma.escalaLetra());
+  const zLetra = (FACTOR_LETRA[AJ.letra] || 1) * Math.max(1, Plataforma.escalaLetra());
+  document.documentElement.style.zoom = zLetra;
+  $("area").style.zoom = 1 / zLetra;   // el documento se ve a su tamaño: lo agranda el zoom propio del visor
   traducirPagina();
   $("babrir").innerHTML = ic("doc") + `<span>${eh(t("abrir"))}</span>`;
   $("blupa").innerHTML = ic("lupa"); $("brueda").innerHTML = ic("rueda"); $("vlupa").innerHTML = ic("lupa");
   $("bunir").innerHTML = ic("organizar") + `<span>${eh(t("unir"))}</span>`;
-  $("bimagenes").innerHTML = ic("ver") + `<span>${eh(t("deImagenes"))}</span>`;
+  $("bimagenes").innerHTML = ic("imagen") + `<span>${eh(t("deImagenes"))}</span>`;
   pintarGrupos();
   pintarRecientes();
   if (!$("ajustes").hidden) pintarAjustes();
-  if (Visor.abierto()) { textoCabecera(); Visor.ajustar(AJ.tamAbrir); }
+  // «Tamaño al abrir» solo se reaplica si ha cambiado (si no, cambiar el idioma o el tema perdería el zoom)
+  if (Visor.abierto()) { if (AJ.tamAbrir !== tamAplicado) Visor.ajustar(AJ.tamAbrir); textoCabecera(); }
+  tamAplicado = AJ.tamAbrir;
   if (!$("visor").hidden) Plataforma.pantallaEncendida(!!AJ.pantalla);
 }
 
@@ -143,7 +150,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") window.atras
 
 // ---------------------------------------------------------------- INICIO: recientes
 let filtroTexto = "";
-const fechaCorta = f => new Date(f).toLocaleDateString(IDIOMA, { day: "numeric", month: "short", year: "numeric" });
+const fechaCorta = f => new Date(f).toLocaleDateString(LOCALE(), { day: "numeric", month: "short", year: "numeric" });
 
 async function pintarRecientes() {
   const todos = await Plataforma.recientes();
@@ -155,7 +162,7 @@ async function pintarRecientes() {
   l.forEach(r => {
     const f = document.createElement("div"); f.className = "fila";
     const pags = r.tipo === "imagen" ? t("imagen") : (r.paginas === 1 ? t("unaPagina") : t("paginas", r.paginas));
-    f.innerHTML = ic(r.tipo === "imagen" ? "ver" : "doc") +
+    f.innerHTML = ic(r.tipo === "imagen" ? "imagen" : "doc") +
       `<div class="info"><div class="t">${eh(r.nombre)}</div><div class="s">${eh(pags)} · ${eh(fechaCorta(r.fecha))}</div></div>` +
       `<button class="mas" aria-label="${eh(t("mas"))}">▾</button>`;
     f.querySelector(".info").onclick = () => abrirReciente(r);
@@ -194,7 +201,6 @@ async function abrirDocumento(ref, nombre) {
     Visor.limpiarBusqueda(); cerrarBusqueda(); cerrarGrupo();
     textoCabecera();
     await Plataforma.anotarReciente(ref, { nombre, paginas: info.paginas, tipo: info.tipo });
-    try { localStorage.setItem("nata.ultimo", JSON.stringify({ ref, nombre })); } catch (e) { /* sin almacenamiento */ }
   } catch (e) {
     mostrar("inicio");
     aviso(e && e.message === "pdfClave" ? t("errPdfClave") : t("errAbrir"));
@@ -204,7 +210,6 @@ async function abrirDocumento(ref, nombre) {
 
 function volverAlInicio() {
   cerrarGrupo(); cerrarBusqueda(); Visor.cerrar(); doc = null;
-  try { localStorage.removeItem("nata.ultimo"); } catch (e) { /* sin almacenamiento */ }
   mostrar("inicio"); pintarRecientes();
 }
 
@@ -215,7 +220,7 @@ function textoCabecera() {
   const n = Visor.total(), p = Visor.pagina() + 1;
   $("vpag").textContent = t("paginaDe", p, n);
   $("epag").textContent = t("paginaDe", p, n);
-  $("ezoom").textContent = Visor.zoomPct() + " %";
+  $("ezoom").textContent = new Intl.NumberFormat(LOCALE(), { style: "percent" }).format(Visor.zoomPct() / 100);
 }
 
 function abrirBusqueda() { $("vbuscar").hidden = false; $("vlupa").classList.add("abierta"); $("vq").focus(); $("vq").select(); }
@@ -312,7 +317,7 @@ function pintarAjustes() {
   const campo = (clave, nombre, ops) => `<label class="campo"><span>${eh(t(nombre))}</span>${selectHtml(clave, ops)}</label>`;
   $("acuerpo").innerHTML =
     `<h2 class="seccion">${eh(t("aj_general"))}</h2><div class="grupo">` +
-      campo("idioma", "aj_idioma", [["sistema", t("o_sistema")], ["es", t("o_es")], ["en", t("o_en")]]) +
+      campo("idioma", "aj_idioma", [["sistema", t("o_sistema")], ...Object.entries(NOMBRES_IDIOMA)]) +
       campo("tema", "aj_tema", [["sistema", t("o_sistema")], ["claro", t("o_claro")], ["oscuro", t("o_oscuro")]]) +
       campo("letra", "aj_letra", [["normal", t("o_normal")], ["grande", t("o_grande")], ["muyGrande", t("o_muyGrande")]]) +
       campo("alAbrir", "aj_alAbrir", [["inicio", t("o_inicio")], ["ultimo", t("o_ultimo")]]) +
@@ -382,7 +387,7 @@ async function iniciar() {
   aplicarAjustes();
   mostrar("inicio");
   // archivo que llega con la app ya abierta (Android: «Abrir con»/compartir)
-  Plataforma.alRecibirExterno(f => { if (f) abrirDocumento(f.ref, f.nombre); });
+  Plataforma.alRecibirExterno(f => { if (f && !(doc && doc.ref === f.ref)) abrirDocumento(f.ref, f.nombre); });
   // 1.º el archivo que nos mandaron de fuera; 2.º «último documento» si así se ha elegido
   let fuera = null;
   try { fuera = await Plataforma.archivoInicial(); } catch (e) { fuera = null; }

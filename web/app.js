@@ -48,13 +48,20 @@ const ICO = (() => {
     imagen: svg48(`<rect x="6" y="10" width="36" height="28" rx="5" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><circle cx="16" cy="19" r="3.5" fill="${AC}"/><path d="M9,35 L19,25 L26,31 L31,26 L39,35" fill="${C}" stroke="${G}" stroke-width="2.6" stroke-linejoin="round"/>`),
     panel: svg48(`<rect x="5" y="8" width="38" height="32" rx="5" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><rect x="8" y="11" width="11" height="26" rx="2" fill="${C}"/>` +
       `<line x1="19" y1="9" x2="19" y2="39" stroke="${G}" stroke-width="3"/>` + l(24, 17, 37) + l(24, 24, 37) + l(24, 31, 32, AC, 3)),
-    pagina: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(16, 14, 32) + l(16, 21, 32) + l(16, 28, 26, AC, 3))
+    pagina: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(16, 14, 32) + l(16, 21, 32) + l(16, 28, 26, AC, 3)),
+    // visor de PC: columna de iconos y barrita flotante
+    indice: svg48(`<circle cx="9" cy="12" r="3" fill="${AC}"/>` + l(17, 12, 41, G, 3.4) + `<circle cx="15" cy="24" r="3" fill="${C}"/>` + l(23, 24, 41, G, 3.4) + `<circle cx="15" cy="36" r="3" fill="${C}"/>` + l(23, 36, 41, G, 3.4)),
+    comentarios: svg48(`<path d="M8,8 H40 a3,3 0 0 1 3,3 V29 a3,3 0 0 1 -3,3 H25 L15,41 V32 H8 a3,3 0 0 1 -3,-3 V11 a3,3 0 0 1 3,-3 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.2" stroke-linejoin="round"/>` + l(12, 16, 36) + l(12, 23, 28, AC, 3)),
+    props: svg48(`<circle cx="24" cy="24" r="18" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><circle cx="24" cy="15.5" r="2.8" fill="${AC}"/><line x1="24" y1="22" x2="24" y2="34" stroke="${AC}" stroke-width="4" stroke-linecap="round"/>`),
+    cursor: svg48(`<path d="M13,6 V37 L20,30 L25,42 L30,40 L25,28 L35,28 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.2" stroke-linejoin="round"/>`),
+    mano: svg48(`<path d="M16,26 V12 a2.7,2.7 0 0 1 5.4,0 V21 M21.4,21 V9 a2.7,2.7 0 0 1 5.4,0 V21 M26.8,21 V11 a2.7,2.7 0 0 1 5.4,0 V23 M32.2,19 a2.7,2.7 0 0 1 5.4,0 V30 C37.6,38 33,43 26,43 C20,43 17,40 13,34 L9,28 a2.5,2.5 0 0 1 4,-3 L16,29" fill="#FFFFFF" stroke="${G}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`),
+    recortar: svg48(`<path d="M13,5 V35 H43" fill="none" stroke="${G}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M5,13 H35 V43" fill="none" stroke="${AC}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`)
   };
 })();
 const ic = (nombre, clase = "") => `<span class="ico ${clase}">${ICO[nombre]}</span>`;
 
 // ---------------------------------------------------------------- ajustes (localStorage)
-const AJ_DEF = { idioma: "sistema", tema: "claro", letra: "normal", alAbrir: "inicio", nRecientes: "10", tamAbrir: "ancho", pantalla: false };
+const AJ_DEF = { idioma: "sistema", tema: "claro", letra: "normal", alAbrir: "inicio", nRecientes: "10", tamAbrir: "ancho", pantalla: false, barra: "recordar" };
 let AJ = { ...AJ_DEF };
 function cargarAjustes() { try { AJ = { ...AJ_DEF, ...JSON.parse(localStorage.getItem("nata.ajustes") || "{}") }; } catch (e) { AJ = { ...AJ_DEF }; } }
 function guardarAjustes() { try { localStorage.setItem("nata.ajustes", JSON.stringify(AJ)); } catch (e) { /* sin almacenamiento */ } }
@@ -74,6 +81,7 @@ function aplicarAjustes() {
   $("bunir").innerHTML = ic("organizar") + `<span>${eh(t("unir"))}</span>`;
   $("bimagenes").innerHTML = ic("imagen") + `<span>${eh(t("deImagenes"))}</span>`;
   pintarGrupos();
+  VisorPc.pintar();
   pintarRecientes();
   pintarInicioPc();
   if (!$("ajustes").hidden) pintarAjustes();
@@ -158,6 +166,8 @@ window.atras = function () {
   if (p === "crear") { const m = cr && cr.modo; cerrarCrear(); if (m) pilaAdelante.push({ tipo: "crear", modo: m }); return true; }
   if (p === "visor") {
     if (!$("bandeja").hidden) { cerrarGrupo(); return true; }
+    if (VisorPc.soltarModo()) return true;
+    if (!$("pcol").hidden) { VisorPc.cerrarPanel(); return true; }
     if (!$("vbuscar").hidden) { cerrarBusqueda(); return true; }
     const d = doc;
     volverAlInicio().then(() => { if (d && pantallaActiva() === "inicio") pilaAdelante.push({ tipo: "doc", ref: d.ref, nombre: d.nombre }); });
@@ -285,6 +295,7 @@ async function abrirDocumento(ref, nombre) {
     mostrar("visor");
     const info = await Visor.abrir(bytes.slice(), { tamAbrir: AJ.tamAbrir });   // copia: pdf.js se queda con la suya
     doc = { ref, nombre };
+    VisorPc.nuevoDocumento();
     Visor.irAPosicion(leerPosiciones()[posId(doc)]);
     bytesDoc = bytes; esPdf = info.tipo === "pdf"; sucio = false; selOrg = new Set(); reiniciarHistorial();
     Visor.limpiarBusqueda(); cerrarBusqueda(); cerrarGrupo();
@@ -312,6 +323,7 @@ function textoCabecera() {
   $("vpag").textContent = t("paginaDe", p, n);
   $("epag").textContent = t("paginaDe", p, n);
   $("ezoom").textContent = new Intl.NumberFormat(LOCALE(), { style: "percent" }).format(Visor.zoomPct() / 100);
+  VisorPc.alCambiar();   // pastillas de abajo y barrita flotante (solo se ven en el PC)
 }
 
 function abrirBusqueda() { $("vbuscar").hidden = false; $("vlupa").classList.add("abierta"); $("vq").focus(); $("vq").select(); }
@@ -404,6 +416,7 @@ function pintarGrupos() {
 function abrirGrupo(id, destacar) {
   if (id !== "anotar" && typeof salirAnotar === "function") salirAnotar();   // al dejar Anotar se sueltan sus herramientas
   grupoAbierto = id;
+  VisorPc.cerrarPanel();   // el panel de la columna de iconos y la bandeja comparten hueco
   const caja = $("caja-bandeja");
   caja.innerHTML = `<h2>${eh(t(id))}</h2>`;
   GRUPOS[id].rellenar(caja);
@@ -411,11 +424,13 @@ function abrirGrupo(id, destacar) {
   $("grupos").querySelectorAll("button[data-g]").forEach(b => b.classList.toggle("este", b.dataset.g === id));
   // en el móvil, tocar fuera de la caja la cierra
   $("bandeja").onclick = e => { if (e.target === $("bandeja")) cerrarGrupo(); };
+  VisorPc.sincronizar();
   if (destacar) destacarHerramienta(destacar);
 }
 function cerrarGrupo() {
   grupoAbierto = null; cvVista = null; $("bandeja").hidden = true;   // cvVista: Convertir vuelve a su lista al reabrirse
   $("grupos").querySelectorAll("button[data-g]").forEach(b => b.classList.remove("este"));
+  VisorPc.sincronizar();
 }
 
 // ---------------------------------------------------------------- AJUSTES
@@ -437,6 +452,7 @@ function pintarAjustes() {
       `<button class="campo rojo" id="aborrar"><span>${eh(t("aj_borrarRecientes"))}</span></button>` +
     `</div><h2 class="seccion">${eh(t("aj_visor"))}</h2><div class="grupo">` +
       campo("tamAbrir", "aj_tamAbrir", [["ancho", t("o_ancho")], ["pagina", t("o_pagina")]]) +
+      campo("barra", "aj_barra", [["sitio", t("o_barraSitio")], ["recordar", t("o_barraRecordar")]]).replace('class="campo"', 'class="campo solo-pc"') +   // solo en el PC
       `<div class="campo"><label class="calarma"><span>${eh(t("aj_pantalla"))}</span><input type="checkbox" data-aj="pantalla"${AJ.pantalla ? " checked" : ""}></label></div>` +
     `</div><h2 class="seccion">${eh(t("aj_acerca"))}</h2><div class="grupo">` +
       `<div class="campo"><span>${eh(t("aj_version"))}</span><span class="valor" style="font-weight:400">${VERSION}</span></div>` +
@@ -590,10 +606,11 @@ async function iniciar() {
   cargarAjustes();
   Visor.iniciar({
     contenedor: $("area"), lienzo: $("lienzo"), miniaturas: $("minis"),
-    alCambiar: { pagina: () => textoCabecera(), zoom: () => textoCabecera(), mover: guardarPosicionLuego,
+    alCambiar: { pagina: () => textoCabecera(), zoom: () => textoCabecera(), mover: guardarPosicionLuego, abierto: () => VisorPc.alAbrir(),
       resultado: (k, n) => { $("vcuenta").textContent = t("resultados", k, n); } }
   });
   enlazar();
+  VisorPc.iniciar();
   aplicarAjustes();
   mostrar("inicio");
   // archivo que llega con la app ya abierta (Android: «Abrir con»/compartir)

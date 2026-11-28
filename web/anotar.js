@@ -100,6 +100,7 @@ function refrescar() {
   }
   pintarBarra();
   pintarCapas();
+  if (typeof VisorPc !== "undefined") VisorPc.sincronizar();   // la barrita flotante del visor de PC marca la herramienta elegida
 }
 
 // ---------------------------------------------------------------- activar / salir
@@ -625,4 +626,6 @@ function fuenteDe(d, L) {
 window.herramientasAnotar = herramientasAnotar;
 window.salirAnotar = salirAnotar;
 window.vaciarAnotar = vaciarTinta;
+window.elegirHerrAnotar = elegirHerr;                       // barrita flotante del visor de PC
+window.herrAnotarActual = () => (activo && herr ? herr : null);
 })();

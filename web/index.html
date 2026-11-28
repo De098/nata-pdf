@@ -68,8 +68,14 @@
   <nav id="grupos"></nav>
   <div id="vcuerpo">
     <aside id="minis" data-t-titulo="miniaturas"></aside>
-    <div id="area" tabindex="0"><div id="lienzo"></div></div>
+    <div id="zona">
+      <div id="area" tabindex="0"><div id="lienzo"></div></div>
+      <div id="bflot" class="solo-pc"></div>
+      <div id="pastillas" class="solo-pc"></div>
+    </div>
     <div id="bandeja" hidden><div class="caja" id="caja-bandeja"></div></div>
+    <div id="pcol" class="solo-pc" hidden><div class="caja" id="caja-pcol"></div></div>
+    <nav id="colicon" class="solo-pc"></nav>
   </div>
   <div id="estado">
     <span id="epag"></span><span class="sp"></span>
@@ -109,6 +115,7 @@
 <script src="firmar.js"></script>
 <script src="anotar.js"></script>
 <script src="convertir.js"></script>
+<script src="visorpc.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

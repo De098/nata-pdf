@@ -91,6 +91,7 @@ const Visor = (() => {
     cont.scrollTop = 0; cont.scrollLeft = 0;
     crearMiniaturas();
     actualizar();
+    cb.abierto && cb.abierto();
     return { paginas: P.length, tipo: modo === "pdf" ? "pdf" : "imagen" };
   }
 
@@ -577,6 +578,8 @@ const Visor = (() => {
     zoomMas, zoomMenos, zoomA100, ponerZoomPct: pct => ponerZoom(pct / 100), relayout: () => { calcularBase(); recolocar(true); crearMiniaturasSiHaceFalta(); },
     buscar, siguienteResultado, anteriorResultado, numResultados, indiceResultado, limpiarBusqueda,
     geomPagina: i => (P[i] ? { el: P[i].el, w: P[i].w, h: P[i].h } : null),   // marco en pantalla y tamaño en puntos (con giro) de la página i
+    documento: () => (modo === "pdf" ? doc : null),   // el documento de pdf.js (índice, anotaciones, metadatos); null si es una imagen
+    tamPagina: i => (P[i] ? { w: P[i].w, h: P[i].h, px: modo === "imagen" } : null),   // puntos PDF (o píxeles si es una imagen)
     indiceDePagina: el => P.findIndex(p => p.el === el),
     pagina: () => actual, total: () => P.length, zoomPct: () => Math.round(zoom * 100), abierto: () => P.length > 0
   };

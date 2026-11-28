@@ -24,7 +24,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "category": "Office",
+    "category": "Productivity",
     "shortDescription": "PDF reader and editor",
     "license": "GPL-3.0-or-later",
     "icon": [

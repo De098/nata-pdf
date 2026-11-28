@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Nata PDF
+Comment=PDF reader and editor
+Comment[es]=Lector y editor de PDF
+Comment[ca]=Lector i editor de PDF
+Comment[fr]=Lecteur et éditeur de PDF
+Comment[de]=PDF-Betrachter und -Editor
+Comment[it]=Lettore ed editor di PDF
+Comment[pt]=Leitor e editor de PDF
+Exec=nata-pdf %f
+StartupWMClass=nata-pdf
+Icon=nata-pdf
+Terminal=false
+Categories=Office;Viewer;
+MimeType=application/pdf;image/jpeg;image/png;image/webp;

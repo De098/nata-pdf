@@ -10,7 +10,7 @@
 // - pdf.js se carga con import() dinámico (así este archivo sigue siendo un script normal).
 const Visor = (() => {
   const MARGEN = 12, HUECO = 10;            // px alrededor de las páginas y entre ellas
-  const ZOOM_MIN = 0.25, ZOOM_MAX = 5;
+  const ZOOM_MIN = 0.1, ZOOM_MAX = 5;
   const MAX_PIXELES = 16e6;                  // tope de píxeles de un canvas (el móvil se quedaría sin memoria)
   const MINI_ANCHO = 120;                    // ancho de las miniaturas (PC)
 
@@ -26,6 +26,7 @@ const Visor = (() => {
   let busq = { token: 0, res: [], k: -1, texto: "" };
   let miniObs = null, miniCola = Promise.resolve();
   let ultimoScroll = 0;
+  let anim = null;                           // animación de zoom de los botones: {raf, f, z}
   const PINTAR = 1, GUARDAR = 2.5;           // pantallas por arriba/abajo: se pintan / se conservan
 
   async function cargarPdfjs() {
@@ -95,6 +96,8 @@ const Visor = (() => {
 
   /** Libera todo: se llama al volver al inicio. */
   function cerrar() {
+    if (anim) { cancelAnimationFrame(anim.raf); anim = null; }
+    if (lienzo) quitarPrevia();
     busq.token++; busq = { token: busq.token, res: [], k: -1, texto: "" };
     P.forEach((p, i) => { if (p.vivo) liberar(i); });
     if (miniObs) { miniObs.disconnect(); miniObs = null; }
@@ -114,7 +117,7 @@ const Visor = (() => {
         try {
           const v = (await d.getPage(j + 1)).getViewport({ scale: 1 });
           if (doc !== d) return;
-          if (P[j].w !== v.width || P[j].h !== v.height) { P[j].w = v.width; P[j].h = v.height; cambio = true; }
+          if (P[j].w !== v.width || P[j].h !== v.height) { P[j].w = v.width; P[j].h = v.height; cambio = true; tamMini(j); }
         } catch (e) { return; }
       }
       // tocar el scroll a mitad de un deslizamiento lo frena en seco: solo si de verdad hay páginas de otro tamaño
@@ -144,22 +147,27 @@ const Visor = (() => {
   }
 
   /** Pone el tamaño de cada marco y calcula las posiciones. Con «conservar» mantiene lo que se ve arriba. */
-  function recolocar(conservar) {
+  function recolocar(conservar, sinActualizar) {
     if (!P.length) return;
     let ancla = 0, frac = 0;
-    if (conservar && tops.length) { ancla = paginaEn(cont.scrollTop); frac = (cont.scrollTop - tops[ancla]) / Math.max(1, P[ancla].h * esc()); }
+    if (conservar && tops.length) { ancla = paginaEn(cont.scrollTop); frac = (cont.scrollTop - tops[ancla]) / Math.max(1, P[ancla].ph || 1); }
     const e = esc(); let y = MARGEN;
+    // las páginas se centran: si al ancho disponible le sobra un número impar de píxeles, la página queda a medio
+    // píxel y se ve un poco borrosa. Se ajusta el ancho en 1 px para que el sobrante sea par.
+    const ref = Math.max(cont.clientWidth - 2 * MARGEN, ...P.map(p => Math.round(p.w * e)));
     tops = P.map(p => {
-      const w = Math.round(p.w * e), h = Math.round(p.h * e);
+      let w = Math.max(1, Math.round(p.w * e)); const h = Math.max(1, Math.round(p.h * e));
+      if ((ref - w) % 2) w += 1;
+      p.pw = w; p.ph = h;
       p.el.style.width = w + "px"; p.el.style.height = h + "px";
       p.el.style.setProperty("--scale-factor", e); p.el.style.setProperty("--total-scale-factor", e);
       const t = y; y += h + HUECO; return t;
     });
     altoTotal = y - HUECO + MARGEN;
-    if (conservar) { const y = tops[ancla] + frac * P[ancla].h * e; if (Math.abs(cont.scrollTop - y) >= 1) cont.scrollTop = y; }
+    if (conservar) { const y = tops[ancla] + frac * P[ancla].ph; if (Math.abs(cont.scrollTop - y) >= 1) cont.scrollTop = y; }
     // si cambió la escala, lo dibujado ya no vale (pero la imagen vieja se queda estirada hasta que llegue la nueva)
-    P.forEach((p, i) => { if (p.vivo && p.escDibujada !== e) caducar(i); });
-    actualizar();
+    P.forEach((p, i) => { if (p.vivo && (p.escDibujada !== e || p.anchoDibujado !== p.pw)) caducar(i); });
+    if (!sinActualizar) actualizar();
     cb.zoom && cb.zoom(Math.round(zoom * 100));
   }
 
@@ -179,6 +187,7 @@ const Visor = (() => {
     // la «actual» es la que cruza el primer tercio de la pantalla
     const n = paginaEn(y0 + H * 0.33);
     if (n !== actual || cb.primera !== true) { actual = n; cb.primera = true; cb.pagina && cb.pagina(actual, P.length); marcarMiniatura(); }
+    cb.mover && cb.mover();
     P.forEach((p, i) => { if ((p.vivo || p.viejo) && (i < gDesde || i > gHasta)) liberar(i); });
     for (let i = desde; i <= hasta; i++) if (!P[i].vivo && !cola.includes(i)) cola.push(i);
     cola.sort((x, y) => Math.abs(x - actual) - Math.abs(y - actual));
@@ -195,7 +204,7 @@ const Visor = (() => {
   }
 
   async function dibujar(i) {
-    const p = P[i]; p.vivo = true; const mi = ++p.token; const e = esc(); p.escDibujada = e;
+    const p = P[i]; p.vivo = true; const mi = ++p.token; const e = esc(); p.escDibujada = e; p.anchoDibujado = p.pw;
     if (modo === "imagen") {
       const im = new Image(); im.src = urlImagen; im.draggable = false; im.alt = "";
       p.el.replaceChildren(im); return;
@@ -204,11 +213,13 @@ const Visor = (() => {
     if (!p.vivo || p.token !== mi) return;
     const vp = page.getViewport({ scale: e });
     let f = Math.min(window.devicePixelRatio || 1, 3);
-    while (f > 1 && vp.width * f * vp.height * f > MAX_PIXELES) f -= 0.25;
-    // se pinta en un canvas fuera de la página y se pone entero al acabar (sin ver media página ni un hueco en blanco)
+    while (f > 1 && p.pw * f * p.ph * f > MAX_PIXELES) f -= 0.25;
+    // se pinta en un canvas fuera de la página y se pone entero al acabar (sin ver media página ni un hueco en blanco).
+    // El canvas mide justo el marco × píxeles de pantalla: así no se reescala al mostrarlo y el texto sale nítido.
     const cv = document.createElement("canvas");
-    cv.width = Math.max(1, Math.floor(vp.width * f)); cv.height = Math.max(1, Math.floor(vp.height * f));
-    p.tarea = page.render({ canvasContext: cv.getContext("2d", { alpha: false }), viewport: vp, transform: [f, 0, 0, f, 0, 0], background: "#fff" });
+    cv.width = Math.max(1, Math.round(p.pw * f)); cv.height = Math.max(1, Math.round(p.ph * f));
+    const sx = cv.width / vp.width, sy = cv.height / vp.height;
+    p.tarea = page.render({ canvasContext: cv.getContext("2d", { alpha: false }), viewport: vp, transform: [sx, 0, 0, sy, 0, 0], background: "#fff" });
     try { await p.tarea.promise; } catch (er) { cv.width = 0; cv.height = 0; return; }   // cancelada al liberar
     if (!p.vivo || p.token !== mi) { cv.width = 0; cv.height = 0; return; }
     p.tarea = null;
@@ -280,21 +291,49 @@ const Visor = (() => {
 
   // ---------------------------------------------------------------- zoom y gestos
   /** Cambia el zoom relativo (1 = base) manteniendo fijo el punto (cx, cy) de la ventana. */
+  // El punto se fija por página (qué página y en qué fracción de ella), no por píxeles de todo el documento: los huecos
+  // entre páginas no crecen con el zoom y las páginas estrechas van centradas, así que escalar la posición entera
+  // daba un salto (decenas de px a mitad de un PDF largo).
   function ponerZoom(z, cx, cy) {
     z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
+    if (!P.length) { zoom = z; return; }
     if (cx == null) { cx = cont.clientWidth / 2; cy = cont.clientHeight / 2; }
-    const r = z / zoom, px = cont.scrollLeft + cx, py = cont.scrollTop + cy;
-    zoom = z; recolocar(false);
-    cont.scrollLeft = px * r - cx; cont.scrollTop = py * r - cy;
+    const i = paginaEn(cont.scrollTop + cy), p = P[i];
+    const fy = (cont.scrollTop + cy - tops[i]) / p.ph, fx = (cont.scrollLeft + cx - p.el.offsetLeft) / p.pw;
+    zoom = z; recolocar(false, true);
+    cont.scrollLeft = p.el.offsetLeft + fx * p.pw - cx;
+    cont.scrollTop = tops[i] + fy * p.ph - cy;
     actualizar();
   }
-  const zoomMas = () => ponerZoom(zoom * 1.25);
-  const zoomMenos = () => ponerZoom(zoom / 1.25);
-  const zoomA100 = () => ponerZoom(1);
+  const limitar = z => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
+  /** Botones y teclado: el cambio se anima (escala CSS durante 160 ms) y al final se pinta nítido. */
+  function animarZoom(z) {
+    if (!P.length) return;
+    z = limitar(z);
+    const cx = cont.clientWidth / 2, cy = cont.clientHeight / 2;
+    const f0 = anim ? anim.f : 1, f1 = z / zoom, t0 = performance.now(), D = 160;
+    if (anim) cancelAnimationFrame(anim.raf);
+    anim = { f: f0, z, raf: 0 };
+    const paso = ahora => {
+      const k = Math.min(1, (ahora - t0) / D), s = 1 - Math.pow(1 - k, 3);
+      anim.f = f0 + (f1 - f0) * s;
+      previsualizar(anim.f, cx, cy);
+      if (k < 1) { anim.raf = requestAnimationFrame(paso); return; }
+      anim = null; quitarPrevia(); ponerZoom(z, cx, cy);
+    };
+    anim.raf = requestAnimationFrame(paso);
+  }
+  const zoomDestino = () => (anim ? anim.z : zoom);
+  const zoomMas = () => animarZoom(zoomDestino() * 1.25);
+  const zoomMenos = () => animarZoom(zoomDestino() / 1.25);
+  const zoomA100 = () => animarZoom(1);
 
   /** Vista previa del zoom con una transformación CSS (barata); se confirma al soltar. */
   function previsualizar(f, cx, cy) { previsualizarEn(f, cont.scrollLeft + cx, cont.scrollTop + cy); }
   function previsualizarEn(f, px, py) {
+    // si a ese tamaño las páginas siguen cabiendo a lo ancho, al confirmar quedarán centradas: se escala desde el centro
+    const anchoMax = Math.max(...P.map(p => p.pw || 0));
+    if (anchoMax * f + 2 * MARGEN <= cont.clientWidth) px = lienzo.offsetWidth / 2;
     lienzo.style.transformOrigin = px + "px " + py + "px";
     lienzo.style.transform = "scale(" + f + ")";
   }
@@ -333,6 +372,7 @@ const Visor = (() => {
     cont.addEventListener("wheel", e => {
       if (!e.ctrlKey || !P.length) return;
       e.preventDefault();
+      if (anim) { cancelAnimationFrame(anim.raf); const z = anim.z; anim = null; quitarPrevia(); ponerZoom(z); }
       const r = cont.getBoundingClientRect();
       if (!rueda) rueda = { f: 1, cx: e.clientX - r.left, cy: e.clientY - r.top, z0: zoom, t: null };
       rueda.f = Math.min(ZOOM_MAX / rueda.z0, Math.max(ZOOM_MIN / rueda.z0, rueda.f * Math.exp(-e.deltaY * 0.0015)));
@@ -361,36 +401,65 @@ const Visor = (() => {
       const b = document.createElement("button");
       b.className = "mini"; b.dataset.i = i; b.type = "button"; b.setAttribute("aria-label", t("paginaDe", i + 1, P.length));
       const caja = document.createElement("div"); caja.className = "mini-hoja";
-      caja.style.width = MINI_ANCHO + "px"; caja.style.height = Math.round(MINI_ANCHO * p.h / p.w) + "px";
       const n = document.createElement("span"); n.textContent = i + 1;
-      b.append(caja, n); p.mini = caja;
+      b.append(caja, n); p.mini = caja; p.miniIntentos = 0; tamMini(i);
       b.onclick = () => irA(i);
       minis.appendChild(b); miniObs.observe(b);
     });
     marcarMiniatura();
   }
+  function tamMini(i) {
+    const p = P[i]; if (!p || !p.mini) return;
+    p.mini.style.width = MINI_ANCHO + "px"; p.mini.style.height = Math.round(MINI_ANCHO * p.h / p.w) + "px";
+  }
+  // Las miniaturas se pintan con su propio «intent» (print): así no comparten la lista de dibujo de pdf.js con las
+  // páginas grandes, que se cancelan y se liberan sin parar al desplazarse (las miniaturas salían en blanco en el i7).
+  // Si una falla o se atasca (8 s), se vuelve a intentar al rato (hasta 3 veces); el resto de la cola no se para.
   function dibujarMini(i) {
-    const p = P[i]; if (!p || p.mini.firstChild) return;
+    const p = P[i]; if (!p || !p.mini || p.mini.firstChild) return;
     if (modo === "imagen") { const im = new Image(); im.src = urlImagen; im.alt = ""; p.mini.appendChild(im); return; }
-    const d = doc;
+    const d = doc, caja = p.mini;
     miniCola = miniCola.then(async () => {
-      if (doc !== d || !p.mini) return;
+      if (doc !== d || p.mini !== caja || caja.firstChild) return;
+      let tarea = null, reloj = 0;
       try {
-        const page = await d.getPage(i + 1), f = window.devicePixelRatio || 1;
+        const page = await d.getPage(i + 1), f = Math.min(window.devicePixelRatio || 1, 2);
         const vp = page.getViewport({ scale: MINI_ANCHO / page.getViewport({ scale: 1 }).width });
         const cv = document.createElement("canvas");
-        cv.width = Math.floor(vp.width * f); cv.height = Math.floor(vp.height * f);
+        cv.width = Math.max(1, Math.round(vp.width * f)); cv.height = Math.max(1, Math.round(vp.height * f));
         cv.style.width = "100%"; cv.style.height = "100%";
-        await page.render({ canvasContext: cv.getContext("2d"), viewport: vp, transform: [f, 0, 0, f, 0, 0] }).promise;
-        p.mini.appendChild(cv); page.cleanup();
-      } catch (e) { /* miniatura fallida: se queda en blanco */ }
+        tarea = page.render({ canvasContext: cv.getContext("2d", { alpha: false }), viewport: vp, intent: "print",
+          transform: [f, 0, 0, f, 0, 0], background: "#fff" });
+        await Promise.race([tarea.promise, new Promise((_, no) => { reloj = setTimeout(() => no(new Error("atascada")), 8000); })]);
+        clearTimeout(reloj);
+        if (doc !== d || p.mini !== caja) { cv.width = 0; cv.height = 0; return; }
+        caja.replaceChildren(cv);
+      } catch (e) {
+        clearTimeout(reloj);
+        try { if (tarea) tarea.cancel(); } catch (er) { /* ya terminada */ }
+        if (doc === d && p.mini === caja && ++p.miniIntentos <= 3) setTimeout(() => dibujarMini(i), 800 * p.miniIntentos);
+      }
     });
   }
+  // Solo se mueve la columna de miniaturas (nunca el documento ni la ventana), sin animación y solo si la miniatura
+  // está fuera de la vista: con scrollIntoView WebKit también desplazaba otros contenedores y entraba en un bucle
+  // de ir y volver (parpadeo del panel en el i7).
+  let marcarRaf = 0;
   function marcarMiniatura() {
     if (!minis) return;
     minis.querySelectorAll(".mini.actual").forEach(m => m.classList.remove("actual"));
     const m = minis.children[actual];
-    if (m) { m.classList.add("actual"); if (minis.offsetParent) m.scrollIntoView({ block: "nearest" }); }
+    if (!m) return;
+    m.classList.add("actual");
+    if (marcarRaf) return;
+    marcarRaf = requestAnimationFrame(() => {
+      marcarRaf = 0;
+      const mm = minis.children[actual];
+      if (!mm || !minis.offsetParent) return;
+      const r = mm.getBoundingClientRect(), c = minis.getBoundingClientRect();
+      if (r.top < c.top) minis.scrollTop += Math.round(r.top - c.top - 8);
+      else if (r.bottom > c.bottom) minis.scrollTop += Math.round(r.bottom - c.bottom + 8);
+    });
   }
 
   // ---------------------------------------------------------------- búsqueda de texto
@@ -476,11 +545,26 @@ const Visor = (() => {
     return r;
   }
 
+  /** Dónde está la vista (para recordarla al volver a abrir el mismo documento). */
+  function posicion() {
+    if (!P.length || !tops.length) return null;
+    const i = paginaEn(cont.scrollTop), p = P[i];
+    return { p: i, fy: Math.max(0, (cont.scrollTop - tops[i]) / p.ph), x: cont.scrollLeft / Math.max(1, lienzo.offsetWidth), z: zoom, n: P.length };
+  }
+  /** Vuelve a una posición guardada con posicion() (si el documento sigue teniendo esas páginas). */
+  function irAPosicion(o) {
+    if (!o || !P.length || o.n !== P.length || !(o.p >= 0 && o.p < P.length)) return;
+    zoom = limitar(+o.z || 1); recolocar(false, true);
+    cont.scrollLeft = (+o.x || 0) * lienzo.offsetWidth;
+    cont.scrollTop = tops[o.p] + Math.min(1, +o.fy || 0) * P[o.p].ph;
+    actualizar();
+  }
+
   /** Bytes del PDF abierto (para compartir/guardar cuando no hay ref). */
   async function bytesPdf() { return doc ? await doc.getData() : null; }
 
   return {
-    iniciar, abrir, cerrar, irA, ajustar, bytesPdf, miniatura,
+    iniciar, abrir, cerrar, irA, ajustar, bytesPdf, miniatura, posicion, irAPosicion,
     zoomMas, zoomMenos, zoomA100, ponerZoomPct: pct => ponerZoom(pct / 100), relayout: () => { calcularBase(); recolocar(true); crearMiniaturasSiHaceFalta(); },
     buscar, siguienteResultado, anteriorResultado, numResultados, indiceResultado, limpiarBusqueda,
     geomPagina: i => (P[i] ? { el: P[i].el, w: P[i].w, h: P[i].h } : null),   // marco en pantalla y tamaño en puntos (con giro) de la página i

@@ -158,6 +158,7 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 #grupos button.este { color: var(--acento); font-weight: 800; }
 #grupos button.este .ico { opacity: 1; filter: none; }
 #estado, #minis { display: none; }
+#grupos #bminis { display: none; }   /* el panel de miniaturas solo existe en ventana ancha */
 /* bandeja: caja que sube desde abajo (móvil) */
 #bandeja { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; z-index: 15; }
 #bandeja .caja { padding-bottom: calc(16px + 64px + env(safe-area-inset-bottom)); }
@@ -271,6 +272,8 @@ label.calarma:has(> input:checked) { color: var(--acento); }
   .mini .mini-hoja { background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.3); margin: 0 auto 2px; }
   .mini .mini-hoja img { width: 100%; height: 100%; object-fit: contain; display: block; }
   .mini.actual { border-color: var(--acento); background: var(--sel); color: var(--texto); }
+  #grupos #bminis { display: flex; }
+  #vcuerpo.sin-minis #minis { display: none; }
   #bandeja { position: static; inset: auto; width: 320px; flex: none; display: block; background: var(--fondo); border-left: 1px solid var(--borde); z-index: auto; overflow-y: auto; }
   #bandeja .caja { max-width: none; border-radius: 0; padding: 14px; max-height: none; }
   #estado { display: flex; align-items: center; gap: 8px; flex: none; padding: 4px 12px; background: var(--tarjeta); border-top: 1px solid var(--borde); color: var(--suave); font-size: .9rem; }

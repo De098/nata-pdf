@@ -44,6 +44,8 @@ const ICO = (() => {
     compartir: svg48(`<circle cx="36" cy="10" r="5.5" fill="${C}" stroke="${G}" stroke-width="3"/><circle cx="12" cy="24" r="5.5" fill="#FFFFFF" stroke="${G}" stroke-width="3"/><circle cx="36" cy="38" r="5.5" fill="${AC}" stroke="${G}" stroke-width="3"/><path d="M17,21.5 L31,12.5 M17,26.5 L31,35.5" stroke="${G}" stroke-width="3" stroke-linecap="round"/>`),
     // imagen (foto con sol y montañas): recientes que son imágenes y «PDF desde imágenes»
     imagen: svg48(`<rect x="6" y="10" width="36" height="28" rx="5" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><circle cx="16" cy="19" r="3.5" fill="${AC}"/><path d="M9,35 L19,25 L26,31 L31,26 L39,35" fill="${C}" stroke="${G}" stroke-width="2.6" stroke-linejoin="round"/>`),
+    panel: svg48(`<rect x="5" y="8" width="38" height="32" rx="5" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><rect x="8" y="11" width="11" height="26" rx="2" fill="${C}"/>` +
+      `<line x1="19" y1="9" x2="19" y2="39" stroke="${G}" stroke-width="3"/>` + l(24, 17, 37) + l(24, 24, 37) + l(24, 31, 32, AC, 3)),
     pagina: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(16, 14, 32) + l(16, 21, 32) + l(16, 28, 26, AC, 3))
   };
 })();
@@ -191,6 +193,21 @@ function cerrarFiltro() { $("filtro").hidden = true; $("blupa").classList.remove
 // ---------------------------------------------------------------- abrir documentos
 let doc = null;   // documento abierto: {ref, nombre}
 
+// Posición de cada documento (página, desplazamiento y zoom) para seguir donde se dejó. Se guardan las 100 últimas.
+const POS_CLAVE = "nata.posiciones", POS_MAX = 100;
+const posId = d => (d ? String(d.ref != null ? d.ref : "nombre:" + d.nombre) : null);
+function leerPosiciones() { try { return JSON.parse(localStorage.getItem(POS_CLAVE) || "{}"); } catch (e) { return {}; } }
+function guardarPosicion() {
+  const id = posId(doc), pos = Visor.posicion();
+  if (!id || !pos) return;
+  const todas = leerPosiciones(); todas[id] = { ...pos, t: Date.now() };
+  const ids = Object.keys(todas).sort((a, b) => todas[b].t - todas[a].t);
+  ids.slice(POS_MAX).forEach(k => delete todas[k]);
+  try { localStorage.setItem(POS_CLAVE, JSON.stringify(todas)); } catch (e) { /* sin almacenamiento */ }
+}
+let tPos = null;
+const guardarPosicionLuego = () => { clearTimeout(tPos); tPos = setTimeout(guardarPosicion, 700); };
+
 async function abrirReciente(r) {
   if (r.ref == null && Plataforma.nombre === "web") { aviso(t("errReciente")); return; }
   await abrirDocumento(r.ref, r.nombre);
@@ -205,12 +222,14 @@ async function elegirYAbrir() {
 /** Lee el archivo, lo enseña en el visor y lo apunta en recientes. En el navegador la ref es null: se pasa {nombre}. */
 async function abrirDocumento(ref, nombre) {
   if (!(await confirmarSalir())) return;
+  clearTimeout(tPos); guardarPosicion();   // la del documento que se deja
   $("cargando").hidden = false;
   try {
     const bytes = await Plataforma.leerArchivo(ref == null ? { nombre } : ref);
     mostrar("visor");
     const info = await Visor.abrir(bytes.slice(), { tamAbrir: AJ.tamAbrir });   // copia: pdf.js se queda con la suya
     doc = { ref, nombre };
+    Visor.irAPosicion(leerPosiciones()[posId(doc)]);
     bytesDoc = bytes; esPdf = info.tipo === "pdf"; sucio = false; selOrg = new Set();
     Visor.limpiarBusqueda(); cerrarBusqueda(); cerrarGrupo();
     textoCabecera();
@@ -224,6 +243,7 @@ async function abrirDocumento(ref, nombre) {
 
 async function volverAlInicio() {
   if (!(await confirmarSalir())) return;
+  clearTimeout(tPos); guardarPosicion();
   cerrarGrupo(); cerrarBusqueda(); Visor.cerrar(); doc = null; bytesDoc = null; esPdf = false; sucio = false; selOrg = new Set();
   mostrar("inicio"); pintarRecientes();
 }
@@ -296,8 +316,22 @@ const GRUPOS = {
 // herramientasConvertir (PDF a imágenes, texto, blanco y negro, comprimir) y la pantalla «Crear» están en convertir.js
 
 let grupoAbierto = null;
+const MINIS_CLAVE = "nata.miniaturas";
+const minisVisibles = () => { try { return localStorage.getItem(MINIS_CLAVE) !== "no"; } catch (e) { return true; } };
+function ponerMinis(si) {
+  $("vcuerpo").classList.toggle("sin-minis", !si);
+  const b = $("bminis"); if (b) { b.classList.toggle("este", si); b.setAttribute("aria-pressed", si ? "true" : "false"); }
+  try { localStorage.setItem(MINIS_CLAVE, si ? "si" : "no"); } catch (e) { /* sin almacenamiento */ }
+  Visor.relayout();
+}
 function pintarGrupos() {
   const barra = $("grupos"); barra.innerHTML = "";
+  const bm = document.createElement("button");
+  bm.id = "bminis"; bm.type = "button"; bm.title = t("miniaturas");
+  bm.innerHTML = ic("panel") + `<span>${eh(t("miniaturas"))}</span>`;
+  bm.onclick = () => ponerMinis($("vcuerpo").classList.contains("sin-minis"));
+  barra.appendChild(bm);
+  ponerMinis(minisVisibles());
   Object.keys(GRUPOS).forEach(id => {
     const b = document.createElement("button");
     b.dataset.g = id; b.className = id === grupoAbierto ? "este" : "";
@@ -314,13 +348,13 @@ function abrirGrupo(id) {
   caja.innerHTML = `<h2>${eh(t(id))}</h2>`;
   GRUPOS[id].rellenar(caja);
   $("bandeja").hidden = false;
-  $("grupos").querySelectorAll("button").forEach(b => b.classList.toggle("este", b.dataset.g === id));
+  $("grupos").querySelectorAll("button[data-g]").forEach(b => b.classList.toggle("este", b.dataset.g === id));
   // en el móvil, tocar fuera de la caja la cierra
   $("bandeja").onclick = e => { if (e.target === $("bandeja")) cerrarGrupo(); };
 }
 function cerrarGrupo() {
   grupoAbierto = null; cvVista = null; $("bandeja").hidden = true;   // cvVista: Convertir vuelve a su lista al reabrirse
-  $("grupos").querySelectorAll("button").forEach(b => b.classList.remove("este"));
+  $("grupos").querySelectorAll("button[data-g]").forEach(b => b.classList.remove("este"));
 }
 
 // ---------------------------------------------------------------- AJUSTES
@@ -391,6 +425,9 @@ function enlazar() {
     else if ((e.ctrlKey || e.metaKey) && e.key === "0") { e.preventDefault(); Visor.zoomA100(); }
   });
   matchMedia("(min-width: 900px)").addEventListener("change", () => Visor.relayout());
+  // al irse la app a segundo plano o cerrarse la ventana, se apunta dónde estaba el documento
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { clearTimeout(tPos); guardarPosicion(); } });
+  window.addEventListener("pagehide", () => { clearTimeout(tPos); guardarPosicion(); });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (AJ.tema === "sistema") aplicarAjustes(); });
 }
 
@@ -398,7 +435,7 @@ async function iniciar() {
   cargarAjustes();
   Visor.iniciar({
     contenedor: $("area"), lienzo: $("lienzo"), miniaturas: $("minis"),
-    alCambiar: { pagina: () => textoCabecera(), zoom: () => textoCabecera(),
+    alCambiar: { pagina: () => textoCabecera(), zoom: () => textoCabecera(), mover: guardarPosicionLuego,
       resultado: (k, n) => { $("vcuenta").textContent = t("resultados", k, n); } }
   });
   enlazar();

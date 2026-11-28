@@ -35,10 +35,47 @@
       "icons/icon.ico"
     ],
     "fileAssociations": [
-      { "ext": ["pdf"], "name": "PDF", "mimeType": "application/pdf", "role": "Editor" },
-      { "ext": ["jpg", "jpeg"], "name": "JPEG", "mimeType": "image/jpeg", "role": "Viewer" },
-      { "ext": ["png"], "name": "PNG", "mimeType": "image/png", "role": "Viewer" },
-      { "ext": ["webp"], "name": "WebP", "mimeType": "image/webp", "role": "Viewer" }
-    ]
+      {
+        "ext": [
+          "pdf"
+        ],
+        "name": "PDF",
+        "mimeType": "application/pdf",
+        "role": "Editor"
+      },
+      {
+        "ext": [
+          "jpg",
+          "jpeg"
+        ],
+        "name": "JPEG",
+        "mimeType": "image/jpeg",
+        "role": "Viewer"
+      },
+      {
+        "ext": [
+          "png"
+        ],
+        "name": "PNG",
+        "mimeType": "image/png",
+        "role": "Viewer"
+      },
+      {
+        "ext": [
+          "webp"
+        ],
+        "name": "WebP",
+        "mimeType": "image/webp",
+        "role": "Viewer"
+      }
+    ],
+    "linux": {
+      "deb": {
+        "desktopTemplate": "nata-pdf.desktop"
+      },
+      "rpm": {
+        "desktopTemplate": "nata-pdf.desktop"
+      }
+    }
   }
 }

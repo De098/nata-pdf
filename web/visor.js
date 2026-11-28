@@ -395,11 +395,32 @@ const Visor = (() => {
     }
   }
 
+  /** Dibuja la página i (0..n-1) en un canvas de «ancho» px de CSS (para la cuadrícula de Organizar). Devuelve el canvas o null. */
+  function miniatura(i, ancho) {
+    const d = doc;
+    if (!d || modo !== "pdf") return Promise.resolve(null);
+    const r = miniCola.then(async () => {
+      if (doc !== d) return null;
+      try {
+        const page = await d.getPage(i + 1), f = Math.min(window.devicePixelRatio || 1, 2);
+        const vp = page.getViewport({ scale: ancho / page.getViewport({ scale: 1 }).width });
+        const cv = document.createElement("canvas");
+        cv.width = Math.max(1, Math.floor(vp.width * f)); cv.height = Math.max(1, Math.floor(vp.height * f));
+        cv.style.width = Math.round(vp.width) + "px"; cv.style.height = Math.round(vp.height) + "px";
+        await page.render({ canvasContext: cv.getContext("2d"), viewport: vp, transform: [f, 0, 0, f, 0, 0] }).promise;
+        page.cleanup();
+        return doc === d ? cv : null;
+      } catch (e) { return null; }
+    });
+    miniCola = r.then(() => {}, () => {});
+    return r;
+  }
+
   /** Bytes del PDF abierto (para compartir/guardar cuando no hay ref). */
   async function bytesPdf() { return doc ? await doc.getData() : null; }
 
   return {
-    iniciar, abrir, cerrar, irA, ajustar, bytesPdf,
+    iniciar, abrir, cerrar, irA, ajustar, bytesPdf, miniatura,
     zoomMas, zoomMenos, zoomA100, relayout: () => { calcularBase(); recolocar(true); crearMiniaturasSiHaceFalta(); },
     buscar, siguienteResultado, anteriorResultado, numResultados, indiceResultado, limpiarBusqueda,
     pagina: () => actual, total: () => P.length, zoomPct: () => Math.round(zoom * 100), abierto: () => P.length > 0

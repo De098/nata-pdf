@@ -192,12 +192,14 @@ async function elegirYAbrir() {
 
 /** Lee el archivo, lo enseña en el visor y lo apunta en recientes. En el navegador la ref es null: se pasa {nombre}. */
 async function abrirDocumento(ref, nombre) {
+  if (!(await confirmarSalir())) return;
   $("cargando").hidden = false;
   try {
     const bytes = await Plataforma.leerArchivo(ref == null ? { nombre } : ref);
     mostrar("visor");
-    const info = await Visor.abrir(bytes, { tamAbrir: AJ.tamAbrir });
+    const info = await Visor.abrir(bytes.slice(), { tamAbrir: AJ.tamAbrir });   // copia: pdf.js se queda con la suya
     doc = { ref, nombre };
+    bytesDoc = bytes; esPdf = info.tipo === "pdf"; sucio = false; selOrg = new Set();
     Visor.limpiarBusqueda(); cerrarBusqueda(); cerrarGrupo();
     textoCabecera();
     await Plataforma.anotarReciente(ref, { nombre, paginas: info.paginas, tipo: info.tipo });
@@ -208,8 +210,9 @@ async function abrirDocumento(ref, nombre) {
   pintarRecientes();
 }
 
-function volverAlInicio() {
-  cerrarGrupo(); cerrarBusqueda(); Visor.cerrar(); doc = null;
+async function volverAlInicio() {
+  if (!(await confirmarSalir())) return;
+  cerrarGrupo(); cerrarBusqueda(); Visor.cerrar(); doc = null; bytesDoc = null; esPdf = false; sucio = false; selOrg = new Set();
   mostrar("inicio"); pintarRecientes();
 }
 
@@ -249,6 +252,7 @@ async function irAPagina() {
 async function compartirDoc() {
   if (!doc) return;
   let bytes = null;
+  if (sucio && Plataforma.nombre === "android") { aviso(t("guardaAntes")); return; }   // en Android se comparte el archivo, no la copia en memoria
   if (Plataforma.nombre !== "android") { try { bytes = await Visor.bytesPdf(); } catch (e) { bytes = null; } }
   const ok = await Plataforma.compartir(doc.ref, doc.nombre, bytes);
   if (!ok) aviso(t("noCompartir"));
@@ -260,8 +264,8 @@ function menuVisor() {
     { texto: t("compartir"), icono: "compartir", accion: compartirDoc },
     { texto: t("ajustes"), icono: "rueda", accion: () => irAjustes("visor") },
     "sep",
-    { texto: t("guardar"), icono: "editar", desactivado: true },      // llegará con las herramientas de edición
-    { texto: t("guardarCopia"), icono: "doc", desactivado: true }
+    { texto: t("guardar"), icono: "editar", desactivado: !sucio, accion: guardarCambios },
+    { texto: t("guardarCopia"), icono: "doc", desactivado: !esPdf, accion: guardarCopiaCambios }
   ]);
 }
 
@@ -275,7 +279,7 @@ const GRUPOS = {
   convertir: { icono: "convertir", rellenar: herramientasConvertir }
 };
 const pendienteProxima = c => { c.innerHTML += `<p class="nota">${eh(t("trabajando"))}</p>`; };
-function herramientasOrganizar(c) { pendienteProxima(c); }   // reordenar, girar, borrar, extraer páginas…
+// herramientasOrganizar (girar, borrar, reordenar, extraer y dividir) está en organizar.js
 function herramientasAnotar(c) { pendienteProxima(c); }      // resaltar, subrayar, dibujar, texto…
 function herramientasFirmar(c) { pendienteProxima(c); }      // firma, formularios…
 function herramientasConvertir(c) { pendienteProxima(c); }   // PDF a imágenes, imágenes a PDF…

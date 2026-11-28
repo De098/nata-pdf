@@ -129,7 +129,7 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 #vbuscar button { min-width: 40px; padding: 0 8px; }
 #vcuerpo { flex: 1; min-height: 0; display: flex; }
 #area { flex: 1; min-width: 0; overflow: auto; touch-action: pan-x pan-y; background: #e9e8e9; background: color-mix(in srgb, var(--fondo) 88%, var(--borde)); -webkit-overflow-scrolling: touch; }
-#lienzo { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px; width: max-content; min-width: 100%; }
+#lienzo { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px; width: max-content; min-width: 100%; }
 .pagina { position: relative; flex: none; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.25); overflow: hidden; }
 .pagina canvas, .pagina img { display: block; width: 100%; height: 100%; }
 .pagina img { object-fit: contain; -webkit-user-drag: none; }
@@ -170,6 +170,30 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 .org-fila > input.texto { flex: 1; min-width: 0; }
 .org-fila > input.texto + button { flex: none; min-width: 96px; }
 @media (min-width: 900px) { #org-grid { max-height: 45vh; } }
+
+/* ---------- bandeja «Firmar y rellenar»: formulario, recuadro de firma y recuadro de colocación ---------- */
+.fir-campos { max-height: 34vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.fir-campos .campo > span { flex: 0 1 42%; min-width: 0; overflow-wrap: anywhere; font-size: .95rem; }
+.fir-campos .campo .valor { min-width: 0; }
+.fir-campos label.campo.calarma { display: flex; width: 100%; padding: 0; justify-content: space-between; color: var(--texto); font-size: 1rem; }
+.fir-campos label.campo.calarma > input { margin-left: auto; }
+#fir-lienzo { width: 100%; height: auto; background: #fff; border: 2px solid var(--borde); border-radius: 14px; touch-action: none; cursor: crosshair; }
+.fir-fila { align-items: center; }
+.fir-mini { flex: 1; min-width: 0; height: 46px; display: flex; align-items: center; justify-content: center; background: #fff; border-radius: 10px; padding: 3px; }
+.fir-mini img { max-width: 100%; max-height: 100%; display: block; }
+.org-fila > .fir-mini + button { flex: none; min-width: 84px; }
+.org-fila > button.fir-marca { font-size: 1.6rem; }
+.fir-caja { position: absolute; z-index: 5; border: 2px dashed var(--acento); background: rgba(255,255,255,.35); touch-action: none; cursor: move; }
+.fir-cont { width: 100%; height: 100%; overflow: hidden; pointer-events: none; display: flex; align-items: center; justify-content: center; }
+.fir-cont img, .fir-cont svg { width: 100%; height: 100%; display: block; }
+.fir-cont.fir-texto { display: block; color: #241f31; white-space: nowrap; font-family: Helvetica, Arial, "Liberation Sans", sans-serif; }
+.fir-asa { position: absolute; right: -15px; bottom: -15px; width: 30px; height: 30px; min-height: 0; padding: 0; border-radius: 50%;
+  background: var(--acento); border: 2px solid var(--tarjeta); cursor: nwse-resize; touch-action: none; }
+.fir-barra { position: absolute; right: 0; bottom: 100%; margin-bottom: 8px; display: flex; gap: 8px; cursor: default; }
+.fir-caja.fir-abajo .fir-barra { bottom: auto; top: 100%; margin: 24px 0 0; }
+.fir-barra button { width: 44px; height: 44px; min-height: 0; padding: 0; border: 2px solid var(--borde); background: var(--tarjeta); font-size: 1.3rem; font-weight: 800; }
+.fir-barra button.primario { background: var(--acento); border-color: var(--acento); color: var(--hoy-texto); }
+.fir-barra button.peligro { color: var(--rojo); }
 
 /* ---------- AJUSTES ---------- */
 #ajustes { overflow-y: auto; }

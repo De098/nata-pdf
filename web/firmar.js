@@ -1,0 +1,336 @@
+// Nata PDF: grupo «Firmar y rellenar» de la bandeja del visor (formularios, firma dibujada, texto, fecha y marcas ✓/✗).
+// Se carga después de organizar.js y antes de app.js: reutiliza de él cargarPdfLib(), editarDoc(), bytesDoc, esPdf y el guardado,
+// y de app.js las ayudas ($, eh, t, aviso, grupoAbierto, abrirGrupo, cerrarGrupo, LOCALE…) cuando se ejecuta.
+// Las cosas que se ponen en la página se colocan en un recuadro arrastrable sobre el visor y, al fijarlas, se escriben con pdf-lib.
+"use strict";
+
+const TINTA = "#241f31";                 // color del trazo, del texto y de las marcas (el del texto de la app)
+const TINTA_PDF = [0x24 / 255, 0x1f / 255, 0x31 / 255];
+const MAX_FIRMAS = 3, CLAVE_FIRMAS = "nata.firmas";
+const ALTO_LINEA = 1.2;                  // la caja de un texto mide 1,2 veces su tamaño de letra
+
+let lienzoFirma = null, trazoActivo = false, hayTrazo = false;   // recuadro de dibujo de la firma
+let tokenForm = 0;                       // para descartar la lectura de campos si la bandeja ya se rehízo
+let colocando = null;                    // elemento elegido a la espera de que se toque la página: {tipo, texto?, png?, asp}
+let caja = null;                         // recuadro de colocación activo: {item, pag, fx, fy, fw, fh, asp, el, …}
+let rafCaja = 0;
+
+// ---------------------------------------------------------------- firmas guardadas (localStorage, como los recientes y los ajustes)
+function leerFirmas() {
+  try { const l = JSON.parse(localStorage.getItem(CLAVE_FIRMAS)); return Array.isArray(l) ? l.filter(x => typeof x === "string").slice(0, MAX_FIRMAS) : []; }
+  catch (e) { return []; }
+}
+function escribirFirmas(l) { try { localStorage.setItem(CLAVE_FIRMAS, JSON.stringify(l)); } catch (e) { /* sin almacenamiento */ } }
+
+// ---------------------------------------------------------------- pantalla del grupo
+function herramientasFirmar(c) {
+  cancelarColocacion();
+  if (!Visor.abierto() || !esPdf) { c.insertAdjacentHTML("beforeend", `<p class="nota">${eh(t("orgSoloPdf"))}</p>`); return; }
+  const b = (id, texto, clase = "") => `<button id="${id}" class="${clase}">${eh(texto)}</button>`;
+  c.insertAdjacentHTML("beforeend",
+    `<p class="nota"><b>${eh(t("firFormulario"))}</b></p><div id="fir-form"><p class="nota">${eh(t("firBuscando"))}</p></div>` +
+    `<p class="nota"><b>${eh(t("firFirma"))}</b> ${eh(t("firDibuja"))}</p>` +
+    `<canvas id="fir-lienzo" width="600" height="220"></canvas>` +
+    `<div class="org-fila">${b("fir-borrar", t("firLimpiar"))}${b("fir-guardar", t("firGuardarFirma"), "primario")}</div>` +
+    `<div id="fir-lista"></div>` +
+    `<p class="nota"><b>${eh(t("firPonerTitulo"))}</b></p>` +
+    `<div class="org-fila"><input class="texto" id="fir-texto" type="text" placeholder="${eh(t("firTextoPH"))}">${b("fir-poner-texto", t("firPonerTexto"))}</div>` +
+    `<div class="org-fila">${b("fir-fecha", t("firFecha", fechaHoy()))}</div>` +
+    `<div class="org-fila">${b("fir-si", "✓", "fir-marca")}${b("fir-no", "✗", "fir-marca")}</div>`);
+
+  prepararLienzoFirma();
+  pintarListaFirmas();
+  $("fir-borrar").onclick = limpiarLienzoFirma;
+  $("fir-guardar").onclick = guardarFirma;
+  $("fir-poner-texto").onclick = () => {
+    const tx = $("fir-texto").value.trim();
+    if (!tx) { aviso(t("firSinTexto")); return; }
+    empezarColocar({ tipo: "texto", texto: tx });
+  };
+  $("fir-fecha").onclick = () => empezarColocar({ tipo: "texto", texto: fechaHoy() });
+  $("fir-si").onclick = () => empezarColocar({ tipo: "si" });
+  $("fir-no").onclick = () => empezarColocar({ tipo: "no" });
+  leerFormulario();
+}
+
+/** Fecha de hoy con el formato del idioma activo (sin espacios raros que Helvetica no tiene). */
+function fechaHoy() {
+  let s;
+  try { s = new Date().toLocaleDateString(LOCALE()); } catch (e) { s = new Date().toLocaleDateString(); }
+  return s.replace(/[   ]/g, " ");
+}
+
+// ---------------------------------------------------------------- 1. formularios (AcroForm)
+async function leerFormulario() {
+  const mi = ++tokenForm, cont = $("fir-form");
+  try {
+    const L = await cargarPdfLib();
+    const d = await L.PDFDocument.load(bytesDoc);
+    if (mi !== tokenForm || !cont.isConnected) return;
+    const campos = d.getForm().getFields().filter(f =>
+      f instanceof L.PDFTextField || f instanceof L.PDFCheckBox || f instanceof L.PDFRadioGroup || f instanceof L.PDFDropdown || f instanceof L.PDFOptionList);
+    if (!campos.length) { cont.innerHTML = `<p class="nota">${eh(t("firSinCampos"))}</p>`; return; }
+    let h = `<div class="grupo fir-campos">`;
+    campos.forEach(f => {
+      const nom = eh(f.getName()), dn = `data-n="${nom}"`;
+      if (f instanceof L.PDFTextField) {
+        const v = f.getText() || "";
+        h += `<label class="campo"><span>${nom}</span><input class="valor" type="text" data-k="txt" ${dn} value="${eh(v)}"${f.isReadOnly() ? " disabled" : ""}></label>`;
+      } else if (f instanceof L.PDFCheckBox) {
+        h += `<label class="campo calarma"><span>${nom}</span><input type="checkbox" data-k="chk" ${dn}${f.isChecked() ? " checked" : ""}${f.isReadOnly() ? " disabled" : ""}></label>`;
+      } else {   // botones de opción, desplegables y listas: se elige una opción
+        let sel = ""; try { const s = f.getSelected(); sel = Array.isArray(s) ? (s[0] || "") : (s || ""); } catch (e) { /* sin selección */ }
+        const ops = f.getOptions();
+        h += `<label class="campo"><span>${nom}</span><select data-k="sel" ${dn}${f.isReadOnly() ? " disabled" : ""}><option value="">${eh(t("firSinElegir"))}</option>` +
+          ops.map(o => `<option value="${eh(o)}"${o === sel ? " selected" : ""}>${eh(o)}</option>`).join("") + `</select></label>`;
+      }
+    });
+    h += `</div><label class="calarma"><input type="checkbox" id="fir-aplanar"><span>${eh(t("firAplanar"))}</span></label>` +
+      `<div class="org-fila"><button id="fir-aplicar" class="primario">${eh(t("firAplicar"))}</button></div>`;
+    cont.innerHTML = h;
+    $("fir-aplicar").onclick = aplicarFormulario;
+  } catch (e) { if (mi === tokenForm && cont.isConnected) cont.innerHTML = `<p class="nota">${eh(t("firSinCampos"))}</p>`; }
+}
+
+async function aplicarFormulario() {
+  const valores = Array.from(document.querySelectorAll("#fir-form [data-k]")).filter(e => !e.disabled)
+    .map(e => ({ k: e.dataset.k, n: e.dataset.n, v: e.dataset.k === "chk" ? e.checked : e.value }));
+  const aplanar = $("fir-aplanar").checked;
+  let fallos = 0;
+  const hecho = await editarDoc((d, L) => {
+    const form = d.getForm();
+    valores.forEach(x => {
+      try {
+        const f = form.getField(x.n);
+        if (x.k === "txt") f.setText(x.v);
+        else if (x.k === "chk") { if (x.v) f.check(); else f.uncheck(); }
+        else if (x.v) f.select(x.v);
+      } catch (e) { fallos++; }
+    });
+    if (aplanar) form.flatten();
+  });
+  if (!hecho) return;   // editarDoc ya avisó del error
+  aviso(fallos ? t("firAplicadoFallos", fallos) : t("firAplicado"));
+  if (grupoAbierto === "firmar") abrirGrupo("firmar");   // vuelve a leer los campos (si se aplanó, ya no hay)
+}
+
+// ---------------------------------------------------------------- 2. dibujar y guardar la firma
+function prepararLienzoFirma() {
+  const cv = lienzoFirma = $("fir-lienzo"), cx = cv.getContext("2d");
+  hayTrazo = false; trazoActivo = false;
+  cx.lineWidth = 5; cx.lineCap = "round"; cx.lineJoin = "round"; cx.strokeStyle = TINTA;
+  const punto = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+  cv.onpointerdown = e => {
+    e.preventDefault(); cv.setPointerCapture(e.pointerId); trazoActivo = true; hayTrazo = true;
+    const [x, y] = punto(e); cx.beginPath(); cx.moveTo(x, y); cx.lineTo(x + 0.01, y); cx.stroke();   // un toque deja un punto
+  };
+  cv.onpointermove = e => { if (!trazoActivo) return; e.preventDefault(); const [x, y] = punto(e); cx.lineTo(x, y); cx.stroke(); cx.beginPath(); cx.moveTo(x, y); };
+  const fin = () => { trazoActivo = false; };
+  cv.onpointerup = fin; cv.onpointercancel = fin;
+}
+function limpiarLienzoFirma() { if (!lienzoFirma) return; lienzoFirma.getContext("2d").clearRect(0, 0, lienzoFirma.width, lienzoFirma.height); hayTrazo = false; }
+
+/** Recorta el dibujo a su caja (con un margen) y lo devuelve como PNG transparente en dataURL, o null si está vacío. */
+function recortarFirma() {
+  const cv = lienzoFirma, w = cv.width, h = cv.height, px = cv.getContext("2d").getImageData(0, 0, w, h).data;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (px[(y * w + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null;
+  const m = 6; x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(w - 1, x1 + m); y1 = Math.min(h - 1, y1 + m);
+  const o = document.createElement("canvas"); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1;
+  o.getContext("2d").drawImage(cv, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+  return o.toDataURL("image/png");
+}
+
+function guardarFirma() {
+  if (!hayTrazo) { aviso(t("firVacia")); return; }
+  const png = recortarFirma();
+  if (!png) { aviso(t("firVacia")); return; }
+  const l = leerFirmas();
+  if (l.length >= MAX_FIRMAS) { aviso(t("firMax", MAX_FIRMAS)); return; }
+  l.push(png); escribirFirmas(l); limpiarLienzoFirma(); pintarListaFirmas(); aviso(t("firGuardada"));
+}
+
+function pintarListaFirmas() {
+  const cont = $("fir-lista"), l = leerFirmas();
+  if (!l.length) { cont.innerHTML = `<p class="nota">${eh(t("firNinguna"))}</p>`; return; }
+  cont.innerHTML = l.map((src, i) =>
+    `<div class="org-fila fir-fila"><span class="fir-mini"><img alt="" src="${src}"></span>` +
+    `<button data-poner="${i}" class="primario">${eh(t("firPonerFirma"))}</button><button data-borrar="${i}" class="peligro">${eh(t("borrar"))}</button></div>`).join("");
+  cont.querySelectorAll("[data-poner]").forEach(bt => bt.onclick = () => {
+    const src = leerFirmas()[+bt.dataset.poner]; if (!src) return;
+    const im = new Image();
+    im.onload = () => empezarColocar({ tipo: "firma", png: src, asp: im.naturalWidth / im.naturalHeight });
+    im.src = src;
+  });
+  cont.querySelectorAll("[data-borrar]").forEach(bt => bt.onclick = () => {
+    const l2 = leerFirmas(); l2.splice(+bt.dataset.borrar, 1); escribirFirmas(l2); pintarListaFirmas();
+  });
+}
+
+// ---------------------------------------------------------------- 3. colocar en la página
+/** Se cierra la bandeja y se espera un toque en la página (o Esc para cancelar). */
+async function empezarColocar(item) {
+  if (item.tipo === "texto") {   // se mide el texto con la fuente real del PDF; si Helvetica no lo admite, se avisa ya
+    try {
+      const L = await cargarPdfLib();
+      const dd = await L.PDFDocument.create(), f = await dd.embedFont(L.StandardFonts.Helvetica);
+      item.asp = f.widthOfTextAtSize(item.texto, 100) / (100 * ALTO_LINEA);
+    } catch (e) { aviso(t("firCaracteres")); return; }
+  } else if (item.tipo !== "firma") item.asp = 1;
+  cancelarColocacion();
+  colocando = item;
+  cerrarGrupo();
+  aviso(t("firToca"));
+  $("area").addEventListener("click", alTocarPagina, true);
+}
+
+function alTocarPagina(e) {
+  if (!colocando || (caja && caja.el.contains(e.target))) return;
+  const marco = e.target.closest ? e.target.closest(".pagina") : null;
+  if (!marco) return;
+  const i = Visor.indiceDePagina(marco);
+  if (i < 0) return;
+  e.preventDefault(); e.stopPropagation();
+  const item = colocando; colocando = null;
+  $("area").removeEventListener("click", alTocarPagina, true);
+  crearCaja(item, i, e.clientX, e.clientY);
+}
+
+/** Cancela tanto la espera del toque como un recuadro ya puesto. */
+function cancelarColocacion() {
+  colocando = null;
+  $("area").removeEventListener("click", alTocarPagina, true);
+  if (caja) { cancelAnimationFrame(rafCaja); caja.el.remove(); caja = null; }
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape" && (colocando || caja)) cancelarColocacion(); });
+
+function crearCaja(item, pag, cx, cy) {
+  const g = Visor.geomPagina(pag); if (!g) return;
+  const W = g.el.offsetWidth, H = g.el.offsetHeight, r = g.el.getBoundingClientRect();
+  // tamaño inicial en fracciones de la página: firma ≈ 28 % del ancho; texto de 14 pt; marca de 28 pt
+  let fw, fh;
+  if (item.tipo === "firma") fw = Math.min(0.28, 200 / g.w);
+  else if (item.tipo === "texto") fw = 14 * ALTO_LINEA * item.asp / g.w;
+  else fw = 28 / g.w;
+  fw = Math.min(fw, 0.9);
+  fh = fw * W / (item.asp * H);
+  const fx = Math.min(Math.max(0, (cx - r.left) / r.width - fw / 2), 1 - fw), fy = Math.min(Math.max(0, (cy - r.top) / r.height - fh / 2), 1 - fh);
+
+  const el = document.createElement("div");
+  el.className = "fir-caja";
+  el.innerHTML = `<div class="fir-cont"></div><button class="fir-asa" title="${eh(t("firTamano"))}" aria-label="${eh(t("firTamano"))}"></button>` +
+    `<div class="fir-barra"><button class="fir-ok primario" title="${eh(t("firFijar"))}" aria-label="${eh(t("firFijar"))}">✓</button>` +
+    `<button class="fir-no peligro" title="${eh(t("cancelar"))}" aria-label="${eh(t("cancelar"))}">✕</button></div>`;
+  const cont = el.firstChild;
+  if (item.tipo === "firma") cont.innerHTML = `<img alt="" draggable="false" src="${item.png}">`;
+  else if (item.tipo === "texto") { cont.className = "fir-cont fir-texto"; cont.textContent = item.texto; }
+  else cont.innerHTML = item.tipo === "si"
+    ? `<svg viewBox="0 0 100 100"><polyline points="8,55 38,88 92,12" fill="none" stroke="${TINTA}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/></svg>`
+    : `<svg viewBox="0 0 100 100"><path d="M10,10 L90,90 M90,10 L10,90" fill="none" stroke="${TINTA}" stroke-width="12" stroke-linecap="round"/></svg>`;
+  $("lienzo").appendChild(el);
+  caja = { item, pag, fx, fy, fw, fh, asp: item.asp, el, esc: 0 };
+  colocarCaja();
+
+  // arrastrar el recuadro
+  el.onpointerdown = e => {
+    if (e.target.closest(".fir-barra") || e.target.closest(".fir-asa")) return;
+    e.preventDefault(); el.setPointerCapture(e.pointerId);
+    const gg = Visor.geomPagina(caja.pag), x0 = e.clientX, y0 = e.clientY, fx0 = caja.fx, fy0 = caja.fy;
+    el.onpointermove = m => {
+      caja.fx = Math.min(Math.max(0, fx0 + (m.clientX - x0) / gg.el.offsetWidth), 1 - caja.fw);
+      caja.fy = Math.min(Math.max(0, fy0 + (m.clientY - y0) / gg.el.offsetHeight), 1 - caja.fh);
+      colocarCaja();
+    };
+    el.onpointerup = el.onpointercancel = () => { el.onpointermove = null; };
+  };
+  // cambiar de tamaño con el asa (se conserva la proporción)
+  const asa = el.querySelector(".fir-asa");
+  asa.onpointerdown = e => {
+    e.preventDefault(); e.stopPropagation(); asa.setPointerCapture(e.pointerId);
+    const gg = Visor.geomPagina(caja.pag), W2 = gg.el.offsetWidth, H2 = gg.el.offsetHeight, x0 = e.clientX, fw0 = caja.fw;
+    asa.onpointermove = m => {
+      let fw2 = Math.max(0.03, fw0 + (m.clientX - x0) / W2);
+      fw2 = Math.min(fw2, 1 - caja.fx, (1 - caja.fy) * H2 * caja.asp / W2);   // que no se salga de la página
+      caja.fw = fw2; caja.fh = fw2 * W2 / (caja.asp * H2);
+      colocarCaja();
+    };
+    asa.onpointerup = asa.onpointercancel = () => { asa.onpointermove = null; };
+  };
+  el.querySelector(".fir-no").onclick = cancelarColocacion;
+  el.querySelector(".fir-ok").onclick = fijarCaja;
+  vigilarCaja();
+}
+
+/** Pone el recuadro en pantalla según sus fracciones de página (así sigue en su sitio al cambiar el zoom). */
+function colocarCaja() {
+  const g = caja && Visor.geomPagina(caja.pag); if (!g) return;
+  const W = g.el.offsetWidth, H = g.el.offsetHeight, s = caja.el.style;
+  s.left = Math.round(g.el.offsetLeft + caja.fx * W) + "px"; s.top = Math.round(g.el.offsetTop + caja.fy * H) + "px";
+  s.width = Math.round(caja.fw * W) + "px"; s.height = Math.round(caja.fh * H) + "px";
+  if (caja.item.tipo === "texto") caja.el.firstChild.style.fontSize = (caja.fh * H / ALTO_LINEA) + "px", caja.el.firstChild.style.lineHeight = (caja.fh * H) + "px";
+  caja.el.classList.toggle("fir-abajo", g.el.offsetTop + caja.fy * H < 56);   // si no cabe arriba, los botones van debajo
+  caja.esc = W;
+}
+/** Mientras hay recuadro: si cambia el zoom lo recoloca, y si la página desaparece (se cerró el documento) lo quita. */
+function vigilarCaja() {
+  cancelAnimationFrame(rafCaja);
+  const paso = () => {
+    if (!caja) return;
+    const g = Visor.geomPagina(caja.pag);
+    if (!g || !g.el.isConnected || !caja.el.isConnected) { cancelarColocacion(); return; }
+    if (g.el.offsetWidth !== caja.esc) colocarCaja();
+    rafCaja = requestAnimationFrame(paso);
+  };
+  rafCaja = requestAnimationFrame(paso);
+}
+
+// ---------------------------------------------------------------- pantalla → puntos del PDF
+/**
+ * Devuelve la función (u, v) → [x, y] que lleva un punto de la página tal como se VE (origen arriba a la izquierda, y hacia abajo,
+ * ya girada) a coordenadas del PDF (origen abajo a la izquierda de la caja visible, sin girar), más el tamaño visto (vw, vh) y el giro.
+ */
+function conversorPagina(pagina) {
+  const cb = pagina.getCropBox ? pagina.getCropBox() : pagina.getMediaBox();
+  const giro = ((pagina.getRotation().angle % 360) + 360) % 360, cw = cb.width, ch = cb.height;
+  const vw = giro % 180 ? ch : cw, vh = giro % 180 ? cw : ch;
+  const aPdf = (u, v) => {
+    let x, y;
+    if (giro === 90) { x = v; y = u; }
+    else if (giro === 180) { x = cw - u; y = v; }
+    else if (giro === 270) { x = cw - v; y = ch - u; }
+    else { x = u; y = ch - v; }
+    return [cb.x + x, cb.y + y];
+  };
+  return { aPdf, vw, vh, giro };
+}
+
+async function fijarCaja() {
+  if (!caja) return;
+  const { item, pag, fx, fy, fw, fh } = caja;
+  cancelarColocacion();
+  await editarDoc(async (d, L) => {
+    const pagina = d.getPage(pag), { aPdf, vw, vh, giro } = conversorPagina(pagina);
+    const u = fx * vw, v = fy * vh, w = fw * vw, h = fh * vh;
+    const rotate = L.degrees(giro);   // el contenido queda derecho tal como se ve en pantalla
+    const color = L.rgb(TINTA_PDF[0], TINTA_PDF[1], TINTA_PDF[2]);
+    if (item.tipo === "firma") {
+      const bin = atob(item.png.split(",")[1]), bytes = new Uint8Array(bin.length);
+      for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+      const img = await d.embedPng(bytes), [x, y] = aPdf(u, v + h);   // esquina inferior izquierda vista
+      pagina.drawImage(img, { x, y, width: w, height: h, rotate });
+    } else if (item.tipo === "texto") {
+      const font = await d.embedFont(L.StandardFonts.Helvetica), size = h / ALTO_LINEA;
+      const [x, y] = aPdf(u, v + h / 2 + 0.33 * size);                    // línea base del texto
+      pagina.drawText(item.texto, { x, y, size, font, color, rotate });
+    } else {
+      const P = (a, b) => { const [x, y] = aPdf(u + a * w, v + b * h); return { x, y }; };
+      const lineas = item.tipo === "si"
+        ? [[0.08, 0.55, 0.38, 0.88], [0.38, 0.88, 0.92, 0.12]]
+        : [[0.1, 0.1, 0.9, 0.9], [0.9, 0.1, 0.1, 0.9]];
+      const grosor = Math.min(w, h) * 0.12;
+      lineas.forEach(([a, b, c, e]) => pagina.drawLine({ start: P(a, b), end: P(c, e), thickness: grosor, color,
+        lineCap: L.LineCapStyle ? L.LineCapStyle.Round : undefined }));
+    }
+  });
+}

@@ -423,6 +423,8 @@ const Visor = (() => {
     iniciar, abrir, cerrar, irA, ajustar, bytesPdf, miniatura,
     zoomMas, zoomMenos, zoomA100, relayout: () => { calcularBase(); recolocar(true); crearMiniaturasSiHaceFalta(); },
     buscar, siguienteResultado, anteriorResultado, numResultados, indiceResultado, limpiarBusqueda,
+    geomPagina: i => (P[i] ? { el: P[i].el, w: P[i].w, h: P[i].h } : null),   // marco en pantalla y tamaño en puntos (con giro) de la página i
+    indiceDePagina: el => P.findIndex(p => p.el === el),
     pagina: () => actual, total: () => P.length, zoomPct: () => Math.round(zoom * 100), abierto: () => P.length > 0
   };
   function crearMiniaturasSiHaceFalta() { if (minis && P.length && !minis.children.length) crearMiniaturas(); }

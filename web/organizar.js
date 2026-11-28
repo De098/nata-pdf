@@ -88,14 +88,14 @@ function marcarTodoEnCuadricula() {
 
 // ---------------------------------------------------------------- cambios en el documento
 /** Aplica fn(pdfDoc, PDFLib) al documento, guarda en memoria y recarga el visor. fn puede devolver la nueva selección (array de índices). */
-async function editarDoc(fn) {
-  if (ocupadoOrg) return;
+async function editarDoc(fn) {   // devuelve true si el documento cambió
+  if (ocupadoOrg) return false;
   ocupado(true);
   try {
     const L = await cargarPdfLib();
     const d = await L.PDFDocument.load(bytesDoc);
     const nueva = await fn(d, L);
-    if (nueva === false) return;   // no había nada que hacer
+    if (nueva === false) return false;   // no había nada que hacer
     const salida = await d.save();
     const pag = Visor.pagina(), cuadricula = $("org-grid"), scroll = cuadricula ? cuadricula.scrollTop : 0;
     bytesDoc = salida; sucio = true;
@@ -105,7 +105,8 @@ async function editarDoc(fn) {
     Visor.irA(Math.min(pag, Visor.total() - 1));
     textoCabecera();
     if (grupoAbierto === "organizar") { abrirGrupo("organizar"); const g = $("org-grid"); if (g) g.scrollTop = scroll; }
-  } catch (e) { aviso(t("orgError")); }
+    return true;
+  } catch (e) { aviso(t("orgError")); return false; }
   finally { ocupado(false); }
 }
 

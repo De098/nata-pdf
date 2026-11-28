@@ -225,6 +225,7 @@ async function guardarPartes(partes) {
 
 // ---------------------------------------------------------------- guardar y avisar al salir
 async function guardarCambios() {
+  if (window.vaciarAnotar) await window.vaciarAnotar();   // dibujo a mano pendiente de Anotar
   if (!doc || !bytesDoc) return false;
   try {
     await Plataforma.guardarArchivo(doc.ref == null ? { nombre: doc.nombre } : doc.ref, bytesDoc);
@@ -233,6 +234,7 @@ async function guardarCambios() {
 }
 
 async function guardarCopiaCambios() {
+  if (window.vaciarAnotar) await window.vaciarAnotar();
   if (!doc || !bytesDoc) return;
   try {
     const ref = await Plataforma.guardarComo(nombreBase() + "_copia.pdf", bytesDoc);
@@ -242,6 +244,7 @@ async function guardarCopiaCambios() {
 
 /** true si se puede dejar el documento (sin cambios, guardados o descartados). */
 async function confirmarSalir() {
+  if (window.vaciarAnotar) await window.vaciarAnotar();
   if (!sucio) return true;
   const r = await dialogo({ titulo: t("salirTitulo"), texto: t("salirTexto"),
     botones: [{ texto: t("cancelar"), valor: null }, { texto: t("descartar"), valor: "descartar", clase: "peligro" }, { texto: t("guardar"), valor: "guardar", clase: "primario" }] });

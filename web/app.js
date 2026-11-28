@@ -26,6 +26,17 @@ const ICO = (() => {
     borrar: svg48(`<path d="M12,14 L14.5,40 a3,3 0 0 0 3,2.7 H30.5 a3,3 0 0 0 3,-2.7 L36,14" fill="#FFFFFF" stroke="${G}" stroke-width="3.4" stroke-linejoin="round"/>` + l(8, 13, 40, G, 3.4) + `<path d="M19,13 V8 H29 V13" fill="none" stroke="${G}" stroke-width="3.2" stroke-linejoin="round"/><g stroke="${C}" stroke-width="2.8" stroke-linecap="round"><line x1="20" y1="20" x2="20.8" y2="35"/><line x1="28" y1="20" x2="27.2" y2="35"/></g>`),
     rueda: svg48(`<path d="${d} Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.2" stroke-linejoin="round"/><circle cx="24" cy="24" r="6" fill="none" stroke="${C}" stroke-width="3.2"/>`),
     // nuevos con el mismo estilo
+    // iconos del grupo Anotar
+    resaltar: svg48(`<rect x="5" y="17" width="38" height="15" rx="3" fill="#FFE98A"/>` + l(9, 24, 39, G, 3.2) + l(9, 10, 30) + l(9, 39, 24)),
+    subrayar: svg48(l(8, 14, 40, C, 3.4) + l(8, 24, 32, C, 3.4) + l(8, 38, 40, AC, 4)),
+    tachar: svg48(l(8, 13, 40, C, 3.4) + l(8, 35, 36, C, 3.4) + l(6, 24, 42, AC, 4)),
+    lapiz: svg48(`<path d="M7,36 C13,10 19,42 25,22 S36,14 41,19" fill="none" stroke="${AC}" stroke-width="4" stroke-linecap="round"/><path d="M7,42 H22" stroke="${G}" stroke-width="3" stroke-linecap="round"/>`),
+    textoan: svg48(`<rect x="6" y="9" width="36" height="30" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><path d="M15,17 H33 M24,17 V32" stroke="${AC}" stroke-width="4" stroke-linecap="round" fill="none"/>`),
+    notaan: svg48(`<path d="M9,8 H39 V30 L29,40 H9 Z" fill="#FFE98A" stroke="${G}" stroke-width="3.2" stroke-linejoin="round"/><path d="M29,40 V30 H39" fill="${C}" stroke="${G}" stroke-width="3" stroke-linejoin="round"/>` + l(14, 17, 34, G, 3) + l(14, 24, 28, G, 3)),
+    rectan: svg48(`<rect x="7" y="11" width="34" height="26" rx="3" fill="${C}" fill-opacity=".35" stroke="${G}" stroke-width="3.6"/>`),
+    circuloan: svg48(`<ellipse cx="24" cy="24" rx="17" ry="14" fill="${C}" fill-opacity=".35" stroke="${G}" stroke-width="3.6"/>`),
+    flechaan: svg48(`<path d="M9,39 L38,10 M38,10 H24 M38,10 V24" fill="none" stroke="${G}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`),
+    deshacer: svg48(`<path d="M16,14 L7,23 L16,32" fill="none" stroke="${G}" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M8,23 H29 A10,10 0 0 1 29,43 H18" fill="none" stroke="${AC}" stroke-width="3.6" stroke-linecap="round"/>`),
     lupa: svg48(`<g transform="translate(-1.8 -1.8)"><circle cx="21" cy="21" r="12" fill="${C}" fill-opacity=".45" stroke="${G}" stroke-width="3.4"/><line x1="30" y1="30" x2="42" y2="42" stroke="${G}" stroke-width="4.6" stroke-linecap="round"/></g>`),
     organizar: svg48(`<rect x="15" y="6" width="26" height="30" rx="4" fill="${C}" stroke="${G}" stroke-width="3.2"/><rect x="7" y="13" width="26" height="30" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(13, 22, 27) + l(13, 29, 27) + l(13, 36, 21, AC, 3)),
     firmar: svg48(`<rect x="6" y="8" width="36" height="32" rx="5" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(12, 15, 28) + `<path d="M12,31 C16,22 19,22 19,28 C19,33 23,27 25,27 C27,27 28,31 31,29" fill="none" stroke="${AC}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` + l(12, 36, 36, G, 2.6)),
@@ -280,7 +291,7 @@ const GRUPOS = {
 };
 const pendienteProxima = c => { c.innerHTML += `<p class="nota">${eh(t("trabajando"))}</p>`; };
 // herramientasOrganizar (girar, borrar, reordenar, extraer y dividir) está en organizar.js
-function herramientasAnotar(c) { pendienteProxima(c); }      // resaltar, subrayar, dibujar, texto…
+// herramientasAnotar (resaltar, subrayar, tachar, dibujar, texto, nota y formas) está en anotar.js
 // herramientasFirmar (formularios, firma, texto, fecha y marcas) está en firmar.js
 function herramientasConvertir(c) { pendienteProxima(c); }   // PDF a imágenes, imágenes a PDF…
 
@@ -297,6 +308,7 @@ function pintarGrupos() {
   if (grupoAbierto) abrirGrupo(grupoAbierto);
 }
 function abrirGrupo(id) {
+  if (id !== "anotar" && typeof salirAnotar === "function") salirAnotar();   // al dejar Anotar se sueltan sus herramientas
   grupoAbierto = id;
   const caja = $("caja-bandeja");
   caja.innerHTML = `<h2>${eh(t(id))}</h2>`;

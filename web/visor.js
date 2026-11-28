@@ -210,6 +210,27 @@ const Visor = (() => {
       p.capa = capa; await capa.render();
       if (p.vivo && p.token === mi) resaltar(i);
     } catch (er) { /* sin texto: no pasa nada */ }
+    if (p.vivo && p.token === mi) pintarNotas(page, vp, p, mi);
+  }
+
+  /** Las notas (anotaciones /Text) pdf.js no las pinta en el lienzo: se pone su icono encima y al tocarlo se lee el texto. */
+  async function pintarNotas(page, vp, p, mi) {
+    let lista;
+    try { lista = await page.getAnnotations({ intent: "display" }); } catch (er) { return; }
+    if (!p.vivo || p.token !== mi) return;
+    lista.filter(a => a.annotationType === 1 && !(a.annotationFlags & 2)).forEach(a => {   // 1 = Text (nota); bandera 2 = oculta
+      const [x0, y0, x1, y1] = vp.convertToViewportRectangle(a.rect);
+      const lado = Math.max(14, Math.min(Math.abs(x1 - x0), Math.abs(y1 - y0)));
+      const c = a.color && a.color.length === 3 ? `rgb(${a.color[0]},${a.color[1]},${a.color[2]})` : "#ffdc1a";
+      const b = document.createElement("button");
+      b.className = "nota-pdf"; b.title = t("anNotaTitulo"); b.setAttribute("aria-label", t("anNotaTitulo"));
+      Object.assign(b.style, { left: Math.min(x0, x1) + "px", top: Math.min(y0, y1) + "px", width: lado + "px", height: lado + "px" });
+      b.innerHTML = `<svg viewBox="0 0 22 22" aria-hidden="true"><rect x=".5" y=".5" width="21" height="21" rx="2" fill="${c}" stroke="#333"/>` +
+        `<path d="M5 6.5H17M5 11H17M5 15.5H13" stroke="#333" stroke-width="1.4"/></svg>`;
+      const texto = (a.contentsObj && a.contentsObj.str) || "";
+      b.onclick = e => { e.stopPropagation(); dialogo({ titulo: t("anNotaTitulo"), texto: texto || "—", botones: [{ texto: t("cerrar"), valor: null, clase: "primario" }] }); };
+      p.el.appendChild(b);
+    });
   }
 
   function liberar(i) {
@@ -421,7 +442,7 @@ const Visor = (() => {
 
   return {
     iniciar, abrir, cerrar, irA, ajustar, bytesPdf, miniatura,
-    zoomMas, zoomMenos, zoomA100, relayout: () => { calcularBase(); recolocar(true); crearMiniaturasSiHaceFalta(); },
+    zoomMas, zoomMenos, zoomA100, ponerZoomPct: pct => ponerZoom(pct / 100), relayout: () => { calcularBase(); recolocar(true); crearMiniaturasSiHaceFalta(); },
     buscar, siguienteResultado, anteriorResultado, numResultados, indiceResultado, limpiarBusqueda,
     geomPagina: i => (P[i] ? { el: P[i].el, w: P[i].w, h: P[i].h } : null),   // marco en pantalla y tamaño en puntos (con giro) de la página i
     indiceDePagina: el => P.findIndex(p => p.el === el),

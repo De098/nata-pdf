@@ -1,0 +1,628 @@
+// Nata PDF: grupo «Anotar» de la bandeja del visor (resaltar, subrayar, tachar, dibujar, texto, nota y formas).
+// Son anotaciones PDF DE VERDAD (Highlight, Underline, StrikeOut, Ink, FreeText, Text, Square, Circle y Line), cada una con su aparato
+// de apariencia (/AP /N) para que se vean igual en Adobe, Firefox, Okular… Se escriben con pdf-lib en cuanto se confirman (editarDoc)
+// y pdf.js las pinta al recargar el visor. Las de ESTA sesión se guardan también en memoria (con su /NM único) para poder moverlas,
+// borrarlas y deshacer. Se carga después de firmar.js: usa de él conversorPagina() y de organizar.js editarDoc(), cargarPdfLib() y esPdf.
+// Todo va dentro de una función para no chocar con los nombres globales de los demás archivos.
+(() => {
+"use strict";
+
+const COLORES = {
+  amarillo: [1, 0.86, 0.1], verde: [0.2, 0.75, 0.35], azul: [0.2, 0.5, 0.95],
+  rosa: [1, 0.4, 0.7], rojo: [0.85, 0.1, 0.15], negro: [0.14, 0.12, 0.19]
+};
+const GROSORES = [1.5, 3.5, 7];          // puntos PDF, para el trazo a mano y las formas
+const TAMANOS = [11, 16, 24];            // puntos, para el cuadro de texto
+const ALTO_LINEA = 1.2, ALFA_RESALTE = 0.4, TAM_NOTA = 22;
+const PAUSA_TINTA = 900;                 // ms sin trazos para confirmar un dibujo a mano
+// grupos de herramientas: marca = se usa sobre texto seleccionado; arrastra = dibuja arrastrando; toca = un toque abre el recuadro de texto
+const HERR = {
+  resaltar: { ic: "resaltar", marca: true, color: true, sub: "Highlight" },
+  subrayar: { ic: "subrayar", marca: true, color: true, sub: "Underline" },
+  tachar: { ic: "tachar", marca: true, color: true, sub: "StrikeOut" },
+  dibujar: { ic: "lapiz", color: true, grosor: true, tinta: true },
+  texto: { ic: "textoan", color: true, tam: true, toca: true },
+  nota: { ic: "notaan", color: true, toca: true },
+  rect: { ic: "rectan", color: true, grosor: true, arrastra: true },
+  circulo: { ic: "circuloan", color: true, grosor: true, arrastra: true },
+  flecha: { ic: "flechaan", color: true, grosor: true, arrastra: true }
+};
+const hexDe = c => "#" + c.map(x => Math.round(x * 255).toString(16).padStart(2, "0")).join("");
+const num = x => +(+x).toFixed(3);
+const f2 = x => (+x).toFixed(2);
+
+let activo = false;                      // el grupo Anotar está en uso (aunque la bandeja esté cerrada en el móvil)
+let herr = null, color = "amarillo", grosor = 1;
+let items = [];                          // anotaciones hechas en esta sesión (geometría en fracciones de la página tal como se ve)
+let pila = [];                           // para deshacer: [{antes:[items], despues:[items]}]
+let sel = null;                          // id de la anotación seleccionada
+let tinta = null, temporizadorTinta = 0; // dibujo a mano pendiente de confirmar: {pag, trazos:[[ [fx,fy]… ]]}
+let gesto = null;                        // arrastre en curso
+let rafVigia = 0, barra = null, ocupadoAn = false;
+let fuenteMedir = null;                  // promesa con la fuente Helvetica de un documento de medida
+
+// ---------------------------------------------------------------- pantalla del grupo
+function herramientasAnotar(c) {
+  if (!Visor.abierto() || !esPdf) { c.insertAdjacentHTML("beforeend", `<p class="nota">${eh(t("orgSoloPdf"))}</p>`); return; }
+  activar();
+  c.insertAdjacentHTML("beforeend",
+    `<div id="an-herr" class="an-rej"></div><div id="an-opc"></div>` +
+    `<div class="org-fila"><button id="an-undo">${ic("deshacer")}<span>${eh(t("anDeshacer"))}</span></button>` +
+    `<button id="an-del" class="peligro">${ic("borrar")}<span>${eh(t("anBorrar"))}</span></button></div>` +
+    `<p class="nota" id="an-ayuda"></p>`);
+  $("an-herr").innerHTML = Object.keys(HERR).map(id =>
+    `<button data-h="${id}" class="an-h">${ic(HERR[id].ic)}<span>${eh(t("anH_" + id))}</span></button>`).join("");
+  $("an-herr").querySelectorAll("button").forEach(b => b.onclick = () => elegirHerr(b.dataset.h));
+  $("an-undo").onclick = deshacer;
+  $("an-del").onclick = borrarSeleccion;
+  refrescar();
+}
+
+function elegirHerr(id) {
+  vaciarTinta();
+  herr = herr === id ? null : id;
+  sel = null;
+  if (herr && HERR[herr].marca && color === "negro") color = "amarillo";
+  actualizarModo();
+  refrescar();
+  if (herr) {
+    aviso(t(HERR[herr].marca ? "anAvisoMarca" : HERR[herr].toca ? "anAvisoToca" : "anAvisoArrastra"));
+    if (window.innerWidth < 900) cerrarGrupo();   // en el móvil la bandeja tapa la página: se cierra, la barra flotante sigue
+  }
+}
+
+/** Pinta de nuevo botones, opciones, barra flotante y capas según el estado. */
+function refrescar() {
+  if ($("an-herr") && $("an-herr").isConnected) {
+    $("an-herr").querySelectorAll("button").forEach(b => b.classList.toggle("este", b.dataset.h === herr));
+    const h = herr && HERR[herr], cont = $("an-opc");
+    let o = "";
+    if (h && h.color) {
+      const nombres = Object.keys(COLORES).filter(n => !(h.marca && n === "negro"));
+      o += `<p class="nota"><b>${eh(t("anColor"))}</b></p><div class="circulos an-col">` +
+        nombres.map(n => `<button data-c="${n}" class="${n === color ? "este" : ""}" style="background:${hexDe(COLORES[n])}" title="${eh(t("anC_" + n))}" aria-label="${eh(t("anC_" + n))}"></button>`).join("") + `</div>`;
+    }
+    if (h && (h.grosor || h.tam)) {
+      o += `<p class="nota"><b>${eh(t(h.tam ? "anTamano" : "anGrosor"))}</b></p><div class="org-fila an-gro">` +
+        [0, 1, 2].map(k => `<button data-g="${k}" class="${k === grosor ? "este" : ""}" aria-label="${eh(t("anG_" + k))}" title="${eh(t("anG_" + k))}">` +
+          (h.tam ? `<span style="font-size:${[.9, 1.25, 1.7][k]}rem;font-weight:800">A</span>` : `<i style="height:${[2, 5, 9][k]}px"></i>`) + `</button>`).join("") + `</div>`;
+    }
+    if (h && h.marca) o += `<div class="org-fila"><button id="an-aplicar" class="primario">${eh(t("anAplicar"))}</button></div>`;
+    cont.innerHTML = o;
+    cont.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { color = b.dataset.c; refrescar(); });
+    cont.querySelectorAll("[data-g]").forEach(b => b.onclick = () => { grosor = +b.dataset.g; refrescar(); });
+    const ap = $("an-aplicar"); if (ap) ap.onclick = aplicarMarca;
+    $("an-undo").disabled = !pila.length;
+    $("an-del").disabled = !sel;
+    $("an-ayuda").textContent = herr ? "" : t("anAyudaToca");
+  }
+  pintarBarra();
+  pintarCapas();
+}
+
+// ---------------------------------------------------------------- activar / salir
+function activar() {
+  if (activo) return;
+  activo = true;
+  const lz = $("lienzo");
+  lz.addEventListener("pointerdown", alPulsar, true);
+  lz.addEventListener("touchstart", alTocarDedo, true);
+  document.addEventListener("keydown", alTecla);
+  barra = document.createElement("div");
+  barra.id = "an-barra";
+  barra.addEventListener("mousedown", e => e.preventDefault());   // que pulsar un botón no deseleccione el texto
+  $("vcuerpo").appendChild(barra);
+  vigilar();
+}
+
+/** Se llama desde app.js al abrir otro grupo: se suelta todo (lo ya escrito en el PDF se queda). */
+function salirAnotar() {
+  if (!activo) return;
+  if (tinta) confirmarTinta(false);
+  activo = false; herr = null; items = []; pila = []; sel = null; gesto = null;
+  cancelAnimationFrame(rafVigia);
+  const lz = $("lienzo");
+  lz.removeEventListener("pointerdown", alPulsar, true);
+  lz.removeEventListener("touchstart", alTocarDedo, true);
+  lz.classList.remove("an-dib");
+  document.removeEventListener("keydown", alTecla);
+  lz.querySelectorAll(".an-capa").forEach(e => e.remove());
+  if (barra) { barra.remove(); barra = null; }
+}
+
+function alTecla(e) {
+  if (e.key === "Escape" && herr) { vaciarTinta(); herr = null; actualizarModo(); refrescar(); }
+  else if ((e.key === "Delete" || e.key === "Backspace") && sel && !/INPUT|TEXTAREA/.test((e.target || {}).tagName || "")) borrarSeleccion();
+}
+
+/** Con una herramienta de dibujo el desplazamiento táctil de las páginas se bloquea (touch-action); al salir vuelve. */
+function actualizarModo() {
+  const h = herr && HERR[herr];
+  $("lienzo").classList.toggle("an-dib", !!(h && (h.tinta || h.arrastra || h.toca)));
+}
+/** Los dos dedos (pellizco del visor) no deben llegar al visor mientras se dibuja. */
+function alTocarDedo(e) {
+  const h = herr && HERR[herr];
+  if (h && (h.tinta || h.arrastra || h.toca) && e.target.closest && e.target.closest(".pagina")) e.stopPropagation();
+}
+
+/** Mientras está activo: sigue a las páginas si cambia el zoom y se va si se cierra el documento. */
+function vigilar() {
+  const paso = () => {
+    if (!activo) return;
+    if (!Visor.abierto()) {   // mientras se recarga tras un cambio nuestro el visor está un instante cerrado: no es salir
+      if (!ocupadoAn) { salirAnotar(); return; }
+      rafVigia = requestAnimationFrame(paso); return;
+    }
+    document.querySelectorAll("#lienzo .an-capa").forEach(cp => {
+      const g = Visor.geomPagina(+cp.dataset.pag);
+      if (!g || !g.el.isConnected) { cp.remove(); return; }
+      const s = cp.style, l = g.el.offsetLeft + "px", tp = g.el.offsetTop + "px", w = g.el.offsetWidth + "px", h = g.el.offsetHeight + "px";
+      if (s.left !== l) s.left = l; if (s.top !== tp) s.top = tp; if (s.width !== w) s.width = w; if (s.height !== h) s.height = h;
+    });
+    rafVigia = requestAnimationFrame(paso);
+  };
+  cancelAnimationFrame(rafVigia);
+  rafVigia = requestAnimationFrame(paso);
+}
+
+// ---------------------------------------------------------------- barra flotante (para cuando la bandeja está cerrada)
+function pintarBarra() {
+  if (!barra) return;
+  const h = herr && HERR[herr];
+  barra.innerHTML =
+    `<span class="an-etq">${herr ? ic(h.ic) + `<b>${eh(t("anH_" + herr))}</b>` : `<b>${eh(t("anotar"))}</b>`}</span>` +
+    (h && h.marca ? `<button id="anb-aplicar" class="primario">${eh(t("anAplicar"))}</button>` : "") +
+    `<button id="anb-undo" title="${eh(t("anDeshacer"))}" aria-label="${eh(t("anDeshacer"))}"${pila.length ? "" : " disabled"}>${ic("deshacer")}</button>` +
+    `<button id="anb-del" class="peligro" title="${eh(t("anBorrar"))}" aria-label="${eh(t("anBorrar"))}"${sel ? "" : " disabled"}>${ic("borrar")}</button>` +
+    `<button id="anb-herr" class="an-solo-movil" title="${eh(t("anHerramientas"))}" aria-label="${eh(t("anHerramientas"))}">⋯</button>`;
+  const ap = $("anb-aplicar"); if (ap) ap.onclick = aplicarMarca;
+  $("anb-undo").onclick = deshacer; $("anb-del").onclick = borrarSeleccion;
+  $("anb-herr").onclick = () => abrirGrupo("anotar");
+}
+
+// ---------------------------------------------------------------- capas sobre las páginas (cajas para tocar lo hecho en esta sesión)
+function capaDe(pag) {
+  const lz = $("lienzo");
+  let cp = lz.querySelector(`.an-capa[data-pag="${pag}"]`);
+  const g = Visor.geomPagina(pag);
+  if (!g) return null;
+  if (!cp) {
+    cp = document.createElement("div");
+    cp.className = "an-capa"; cp.dataset.pag = pag;
+    cp.innerHTML = `<svg class="an-svg" xmlns="http://www.w3.org/2000/svg"></svg>`;
+    lz.appendChild(cp);
+  }
+  const s = cp.style;
+  s.left = g.el.offsetLeft + "px"; s.top = g.el.offsetTop + "px"; s.width = g.el.offsetWidth + "px"; s.height = g.el.offsetHeight + "px";
+  return cp;
+}
+
+/** Rehace las cajas de las anotaciones de la sesión (tras recargar el visor las capas desaparecen). */
+function pintarCapas() {
+  if (!activo) return;
+  const lz = $("lienzo");
+  lz.querySelectorAll(".an-hit").forEach(e => e.remove());
+  if (herr) return;   // con una herramienta puesta no se tocan anotaciones
+  items.forEach(it => {
+    const cp = capaDe(it.pag); if (!cp) return;
+    const b = cajaDe(it), el = document.createElement("div");
+    el.className = "an-hit" + (it.id === sel ? " an-sel" : "");
+    el.style.left = (b.x * 100) + "%"; el.style.top = (b.y * 100) + "%"; el.style.width = (b.w * 100) + "%"; el.style.height = (b.h * 100) + "%";
+    el.onpointerdown = e => empezarMover(e, it, el);
+    cp.appendChild(el);
+  });
+}
+
+/** Caja que envuelve a la anotación, en fracciones de la página (con un margen para poder tocarla). */
+function cajaDe(it) {
+  let x0, y0, x1, y1, m = 0;
+  if (it.tipo === "marca") {
+    x0 = Math.min(...it.quads.map(q => q[0])); y0 = Math.min(...it.quads.map(q => q[1]));
+    x1 = Math.max(...it.quads.map(q => q[0] + q[2])); y1 = Math.max(...it.quads.map(q => q[1] + q[3]));
+  } else if (it.tipo === "tinta") {
+    const p = [].concat(...it.trazos);
+    x0 = Math.min(...p.map(a => a[0])); y0 = Math.min(...p.map(a => a[1])); x1 = Math.max(...p.map(a => a[0])); y1 = Math.max(...p.map(a => a[1]));
+    m = GROSORES[it.grosor] / 2 + 3;
+  } else if (it.tipo === "flecha") {
+    x0 = Math.min(it.x1, it.x2); x1 = Math.max(it.x1, it.x2); y0 = Math.min(it.y1, it.y2); y1 = Math.max(it.y1, it.y2); m = 8;
+  } else { x0 = it.x; y0 = it.y; x1 = it.x + it.w; y1 = it.y + it.h; m = it.tipo === "rect" || it.tipo === "circulo" ? GROSORES[it.grosor] / 2 + 2 : 0; }
+  const mx = m / it.vw, my = m / it.vh;
+  x0 = Math.max(0, x0 - mx); y0 = Math.max(0, y0 - my); x1 = Math.min(1, x1 + mx); y1 = Math.min(1, y1 + my);
+  return { x: x0, y: y0, w: Math.max(0.01, x1 - x0), h: Math.max(0.01, y1 - y0) };
+}
+
+// ---------------------------------------------------------------- mover y seleccionar lo hecho en esta sesión
+function empezarMover(e, it, el) {
+  if (herr || ocupadoAn) return;
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  e.preventDefault(); e.stopPropagation();
+  el.setPointerCapture(e.pointerId);
+  const g = Visor.geomPagina(it.pag); if (!g) return;
+  const W = g.el.offsetWidth, H = g.el.offsetHeight, x0 = e.clientX, y0 = e.clientY;
+  if (sel !== it.id) { sel = it.id; document.querySelectorAll(".an-hit").forEach(h => h.classList.toggle("an-sel", h === el)); pintarBarra(); if ($("an-del")) $("an-del").disabled = false; }
+  const b = cajaDe(it);
+  let dx = 0, dy = 0, movido = false;
+  el.onpointermove = m => {
+    dx = (m.clientX - x0) / W; dy = (m.clientY - y0) / H;
+    dx = Math.min(Math.max(dx, -b.x), 1 - b.x - b.w); dy = Math.min(Math.max(dy, -b.y), 1 - b.y - b.h);   // sin salirse de la página
+    if (Math.abs(m.clientX - x0) + Math.abs(m.clientY - y0) > 4) movido = true;
+    el.style.transform = `translate(${dx * W}px, ${dy * H}px)`;
+  };
+  el.onpointerup = el.onpointercancel = async () => {
+    el.onpointermove = el.onpointerup = el.onpointercancel = null;
+    if (!movido || (Math.abs(dx * W) < 2 && Math.abs(dy * H) < 2)) { el.style.transform = ""; return; }
+    const nuevo = trasladar(it, dx, dy);
+    if (!(await cambiar([it], [nuevo]))) { el.style.transform = ""; }
+  };
+}
+
+function trasladar(it, dx, dy) {
+  const n = JSON.parse(JSON.stringify(it));
+  if (n.tipo === "marca") n.quads.forEach(q => { q[0] += dx; q[1] += dy; });
+  else if (n.tipo === "tinta") n.trazos.forEach(t2 => t2.forEach(p => { p[0] += dx; p[1] += dy; }));
+  else if (n.tipo === "flecha") { n.x1 += dx; n.x2 += dx; n.y1 += dy; n.y2 += dy; }
+  else { n.x += dx; n.y += dy; }
+  return n;
+}
+
+// ---------------------------------------------------------------- deshacer y borrar
+async function deshacer() {
+  await vaciarTinta();
+  if (!pila.length || ocupadoAn) { if (!pila.length) aviso(t("anNadaDeshacer")); return; }
+  const op = pila[pila.length - 1];
+  if (await cambiar(op.despues, op.antes, false)) { pila.pop(); sel = null; refrescar(); }
+}
+async function borrarSeleccion() {
+  await vaciarTinta();
+  const it = items.find(x => x.id === sel);
+  if (!it) { aviso(t("anNadaSel")); return; }
+  sel = null;
+  await cambiar([it], []);
+}
+
+// ---------------------------------------------------------------- cambios en el documento (siempre por aquí)
+/** Quita las anotaciones «antes» y escribe las «despues» (mismos /NM para mover). Registra para deshacer si «registrar». */
+async function cambiar(antes, despues, registrar = true) {
+  if (ocupadoAn) return false;
+  ocupadoAn = true;
+  const area = $("area"), st = area.scrollTop, sl = area.scrollLeft, pct = Visor.zoomPct();
+  try {
+    const hecho = await editarDoc(async (d, L) => {
+      for (const a of antes) quitarAnot(d, L, a);
+      for (const b of despues) await escribirAnot(d, L, b);
+    });
+    if (!hecho) return false;
+    if (Visor.zoomPct() !== pct && Visor.ponerZoomPct) Visor.ponerZoomPct(pct);
+    area.scrollTop = st; area.scrollLeft = sl;   // editarDoc salta al principio de la página: se vuelve a donde estaba
+    if (activo) {
+      const quitar = new Set(antes.map(x => x.id));
+      items = items.filter(x => !quitar.has(x.id)).concat(despues);
+      if (registrar) pila.push({ antes, despues });
+      if (pila.length > 50) pila.shift();
+      refrescar();
+    }
+    return true;
+  } finally { ocupadoAn = false; }
+}
+
+// ---------------------------------------------------------------- 1. marcar texto seleccionado
+async function aplicarMarca() {
+  const h = herr && HERR[herr];
+  if (!h || !h.marca) return;
+  const s = window.getSelection();
+  if (!s || s.isCollapsed || !s.rangeCount) { aviso(t("anSinSeleccion")); return; }
+  const rg = s.getRangeAt(0), rects = rectsDeTexto(rg);
+  if (!rects.length) { aviso(t("anSinSeleccion")); return; }
+  // se reparten los rectángulos por página (en fracciones de la página tal como se ve)
+  const marcos = Array.from(document.querySelectorAll("#lienzo .pagina")).map(el => ({ el, r: el.getBoundingClientRect() }));
+  const porPag = new Map();
+  rects.forEach(q => {
+    const cx = (q.left + q.right) / 2, cy = (q.top + q.bottom) / 2;
+    const m = marcos.find(k => cx >= k.r.left && cx <= k.r.right && cy >= k.r.top && cy <= k.r.bottom);
+    if (!m) return;
+    const i = Visor.indiceDePagina(m.el); if (i < 0) return;
+    if (!porPag.has(i)) porPag.set(i, []);
+    porPag.get(i).push([(q.left - m.r.left) / m.r.width, (q.top - m.r.top) / m.r.height, q.width / m.r.width, q.height / m.r.height]);
+  });
+  const nuevos = [];
+  porPag.forEach((qs, pag) => {
+    const g = Visor.geomPagina(pag);
+    nuevos.push({ id: nuevoId(), tipo: "marca", sub: h.sub, pag, color, vw: g.w, vh: g.h, quads: unirLineas(qs) });
+  });
+  if (!nuevos.length) { aviso(t("anSinSeleccion")); return; }
+  s.removeAllRanges();
+  await cambiar([], nuevos);
+}
+
+/** Rectángulos de pantalla del texto de la selección (solo nodos de texto de la capa de texto de pdf.js). */
+function rectsDeTexto(rg) {
+  const raiz = rg.commonAncestorContainer.nodeType === 3 ? rg.commonAncestorContainer.parentNode : rg.commonAncestorContainer;
+  const out = [], tw = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT);
+  const una = n => {
+    if (!rg.intersectsNode(n) || !n.parentElement || !n.parentElement.closest(".textLayer")) return;
+    const r = document.createRange(); r.selectNodeContents(n);
+    if (n === rg.startContainer) r.setStart(n, rg.startOffset);
+    if (n === rg.endContainer) r.setEnd(n, rg.endOffset);
+    for (const q of r.getClientRects()) if (q.width > 1 && q.height > 2) out.push(q);
+  };
+  if (raiz.nodeType === 3) una(raiz);
+  while (tw.nextNode()) una(tw.currentNode);
+  return out;
+}
+
+/** Junta los trozos de una misma línea (varios spans) para que el resaltado no se oscurezca donde se tocan. */
+function unirLineas(qs) {
+  qs.sort((a, b) => (a[1] - b[1]) || (a[0] - b[0]));
+  const res = [];
+  qs.forEach(q => {
+    const u = res.find(r => Math.abs(r[1] - q[1]) < r[3] * 0.4 && Math.abs((r[1] + r[3]) - (q[1] + q[3])) < r[3] * 0.4 && q[0] <= r[0] + r[2] + r[3] * 0.8 && q[0] + q[2] >= r[0] - r[3] * 0.8);
+    if (!u) { res.push(q.slice()); return; }
+    const x0 = Math.min(u[0], q[0]), y0 = Math.min(u[1], q[1]), x1 = Math.max(u[0] + u[2], q[0] + q[2]), y1 = Math.max(u[1] + u[3], q[1] + q[3]);
+    u[0] = x0; u[1] = y0; u[2] = x1 - x0; u[3] = y1 - y0;
+  });
+  return res;
+}
+
+function nuevoId() { return "nata-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+// ---------------------------------------------------------------- 2-4. dibujar, texto, nota y formas con el puntero
+function alPulsar(e) {
+  if (!activo || ocupadoAn) return;
+  const h = herr && HERR[herr];
+  if (!h) { if (!(e.target.closest && e.target.closest(".an-hit")) && sel) { sel = null; refrescar(); } return; }
+  if (h.marca) return;                            // seleccionar texto: lo hace el navegador
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  if (gesto) return;                              // un segundo dedo no hace nada
+  const marco = e.target.closest ? e.target.closest(".pagina") : null; if (!marco) return;
+  const pag = Visor.indiceDePagina(marco); if (pag < 0) return;
+  e.preventDefault(); e.stopPropagation();
+  if (tinta && tinta.pag !== pag) vaciarTinta();
+  clearTimeout(temporizadorTinta);
+  const g = Visor.geomPagina(pag), r = g.el.getBoundingClientRect(), lz = $("lienzo");
+  const fx = x => Math.min(1, Math.max(0, (x - r.left) / r.width)), fy = y => Math.min(1, Math.max(0, (y - r.top) / r.height));
+  const cp = capaDe(pag), svg = cp.querySelector(".an-svg");
+  svg.setAttribute("viewBox", `0 0 ${r.width} ${r.height}`);
+  const px = (GROSORES[grosor] * r.width) / g.w;   // grosor del trazo en píxeles de pantalla
+  const col = hexDe(COLORES[color]);
+  gesto = { pag, id: e.pointerId, x0: e.clientX, y0: e.clientY, p0: [fx(e.clientX), fy(e.clientY)], pts: [[fx(e.clientX), fy(e.clientY)]], movido: 0 };
+  let prev = null;
+  if (h.tinta) {
+    prev = ns("polyline", { fill: "none", stroke: col, "stroke-width": px, "stroke-linecap": "round", "stroke-linejoin": "round" });
+    svg.appendChild(prev);
+  } else if (h.arrastra) {
+    prev = ns(herr === "rect" ? "rect" : herr === "circulo" ? "ellipse" : "line", { fill: "none", stroke: col, "stroke-width": px, "stroke-linecap": "round" });
+    svg.appendChild(prev);
+  }
+  try { lz.setPointerCapture(e.pointerId); } catch (er) { /* sin captura */ }
+  const mover = m => {
+    if (!gesto || m.pointerId !== gesto.id) return;
+    m.preventDefault();
+    const x = fx(m.clientX), y = fy(m.clientY);
+    gesto.movido = Math.max(gesto.movido, Math.hypot(m.clientX - gesto.x0, m.clientY - gesto.y0));
+    if (h.tinta) {
+      const u = gesto.pts[gesto.pts.length - 1];
+      if (Math.hypot((x - u[0]) * r.width, (y - u[1]) * r.height) >= 2) {
+        gesto.pts.push([x, y]);
+        prev.setAttribute("points", gesto.pts.map(p => `${p[0] * r.width},${p[1] * r.height}`).join(" "));
+      }
+    } else if (h.arrastra) {
+      const a = gesto.p0, ax = a[0] * r.width, ay = a[1] * r.height, bx = x * r.width, by = y * r.height;
+      if (herr === "rect") setA(prev, { x: Math.min(ax, bx), y: Math.min(ay, by), width: Math.abs(bx - ax), height: Math.abs(by - ay) });
+      else if (herr === "circulo") setA(prev, { cx: (ax + bx) / 2, cy: (ay + by) / 2, rx: Math.abs(bx - ax) / 2, ry: Math.abs(by - ay) / 2 });
+      else setA(prev, { x1: ax, y1: ay, x2: bx, y2: by, "marker-end": "" });
+      gesto.fin = [x, y];
+    }
+  };
+  const soltar = async m => {
+    if (!gesto || m.pointerId !== gesto.id) return;
+    lz.removeEventListener("pointermove", mover); lz.removeEventListener("pointerup", soltar); lz.removeEventListener("pointercancel", soltar);
+    const G = gesto; gesto = null;
+    try { lz.releasePointerCapture(G.id); } catch (er) { /* ya suelto */ }
+    if (m.type === "pointercancel") { if (prev) prev.remove(); return; }
+    if (h.tinta) {
+      if (G.pts.length === 1) G.pts.push([G.pts[0][0] + 0.0005, G.pts[0][1]]);   // un toque deja un punto
+      if (!tinta) tinta = { pag, trazos: [], color, grosor };
+      tinta.trazos.push(G.pts);
+      temporizadorTinta = setTimeout(() => confirmarTinta(true), PAUSA_TINTA);   // el trazo (polilínea) queda a la vista hasta confirmar
+    } else if (h.arrastra) {
+      if (prev) prev.remove();
+      const fin = G.fin || G.p0, a = G.p0;
+      const dxp = Math.abs(fin[0] - a[0]) * r.width, dyp = Math.abs(fin[1] - a[1]) * r.height;
+      if (herr === "flecha" ? Math.hypot(dxp, dyp) < 12 : (dxp < 6 || dyp < 6)) return;
+      const base = { id: nuevoId(), pag, color, grosor, vw: g.w, vh: g.h };
+      const it = herr === "flecha" ? { ...base, tipo: "flecha", x1: a[0], y1: a[1], x2: fin[0], y2: fin[1] }
+        : { ...base, tipo: herr, x: Math.min(a[0], fin[0]), y: Math.min(a[1], fin[1]), w: Math.abs(fin[0] - a[0]), h: Math.abs(fin[1] - a[1]) };
+      await cambiar([], [it]);
+    } else if (h.toca) {
+      if (G.movido > 10) return;
+      await pedirTexto(pag, G.p0, g);
+    }
+  };
+  lz.addEventListener("pointermove", mover); lz.addEventListener("pointerup", soltar); lz.addEventListener("pointercancel", soltar);
+}
+
+function ns(tag, at) { const el = document.createElementNS("http://www.w3.org/2000/svg", tag); setA(el, at); return el; }
+function setA(el, at) { Object.keys(at).forEach(k => el.setAttribute(k, at[k])); }
+
+/** Escribe en el PDF el dibujo a mano pendiente (varios trazos = una sola anotación Ink con varias listas). */
+async function confirmarTinta(registrar) {
+  clearTimeout(temporizadorTinta);
+  const tt = tinta; tinta = null;
+  if (!tt) return;
+  const cp = document.querySelector(`#lienzo .an-capa[data-pag="${tt.pag}"] .an-svg`);
+  const g = Visor.geomPagina(tt.pag);
+  if (!g) return;
+  const it = { id: nuevoId(), tipo: "tinta", pag: tt.pag, color: tt.color, grosor: tt.grosor, vw: g.w, vh: g.h, trazos: tt.trazos };
+  const ok = await cambiar([], [it], registrar !== false);
+  if (cp && cp.isConnected) cp.querySelectorAll("polyline").forEach(p => p.remove());
+}
+/** Confirma ya lo pendiente (antes de cambiar de herramienta, deshacer o guardar). */
+async function vaciarTinta() { if (tinta) await confirmarTinta(true); }
+
+// ---------------------------------------------------------------- texto y notas
+async function medirTexto(texto, tam, maxAncho) {
+  const L = await cargarPdfLib();
+  if (!fuenteMedir) fuenteMedir = L.PDFDocument.create().then(dd => dd.embedFont(L.StandardFonts.Helvetica));
+  const f = await fuenteMedir;
+  const ancho = s => f.widthOfTextAtSize(s, tam);   // lanza si hay caracteres que Helvetica no tiene
+  const lineas = [];
+  let cur = "";
+  texto.replace(/\s+/g, " ").trim().split(" ").forEach(pal => {
+    const prueba = cur ? cur + " " + pal : pal;
+    if (cur && ancho(prueba) > maxAncho) { lineas.push(cur); cur = pal; } else cur = prueba;
+  });
+  if (cur) lineas.push(cur);
+  const w = Math.max(...lineas.map(ancho)) + 6, h = lineas.length * tam * ALTO_LINEA + 4;
+  return { lineas, w, h };
+}
+
+async function pedirTexto(pag, p0, g) {
+  const esNota = herr === "nota";
+  const r = await dialogo({ titulo: t(esNota ? "anNotaTitulo" : "anTextoTitulo"), campo: { valor: "" },
+    botones: [{ texto: t("cancelar"), valor: null }, { texto: t("aceptar"), valor: "ok", clase: "primario" }] });
+  const texto = (r.valor || "").trim();
+  if (r.boton !== "ok" || !texto) return;
+  const base = { id: nuevoId(), pag, color, grosor, vw: g.w, vh: g.h };
+  if (esNota) {
+    try { await medirTexto(texto, 12, 100); } catch (e) { aviso(t("firCaracteres")); return; }
+    const w = TAM_NOTA / g.w, h = TAM_NOTA / g.h;
+    await cambiar([], [{ ...base, tipo: "nota", texto, x: Math.min(p0[0], 1 - w), y: Math.min(p0[1], 1 - h), w, h }]);
+    return;
+  }
+  const tam = TAMANOS[grosor];
+  let m;
+  try { m = await medirTexto(texto, tam, Math.min(g.w * 0.7, g.w * (1 - p0[0]) < 80 ? g.w * 0.7 : g.w * (1 - p0[0]) - 4)); }
+  catch (e) { aviso(t("firCaracteres")); return; }
+  const w = Math.min(m.w / g.w, 1), h = Math.min(m.h / g.h, 1);
+  await cambiar([], [{ ...base, tipo: "texto", texto, tam, lineas: m.lineas, x: Math.min(p0[0], 1 - w), y: Math.min(p0[1], 1 - h), w, h }]);
+}
+
+// ================================================================ ESCRIBIR EN EL PDF (pdf-lib, a mano)
+function fechaPdf() {
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  return `D:${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}Z`;
+}
+function anotsDe(pagina, L) {
+  let a = pagina.node.lookupMaybe(L.PDFName.of("Annots"), L.PDFArray);
+  if (!a) { a = pagina.doc.context.obj([]); pagina.node.set(L.PDFName.of("Annots"), a); }
+  return a;
+}
+const nombreNM = (d, L) => { const v = d.lookupMaybe(L.PDFName.of("NM"), L.PDFString, L.PDFHexString); return v ? v.decodeText() : null; };
+
+/** Quita de la página la anotación con ese /NM. */
+function quitarAnot(d, L, it) {
+  const pagina = d.getPage(it.pag), arr = pagina.node.lookupMaybe(L.PDFName.of("Annots"), L.PDFArray);
+  if (!arr) return;
+  for (let k = arr.size() - 1; k >= 0; k--) {
+    const dic = arr.lookupMaybe(k, L.PDFDict);
+    if (dic && nombreNM(dic, L) === it.id) { const ref = arr.get(k); arr.remove(k); if (ref instanceof L.PDFRef) d.context.delete(ref); }
+  }
+}
+
+const rgbOp = (c, trazo) => c.map(f2).join(" ") + (trazo ? " RG" : " rg");
+function caja(pts, pad = 0) {
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  return [Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) + pad, Math.max(...ys) + pad];
+}
+
+/** Crea la anotación (con su apariencia) y la añade a /Annots de su página. */
+async function escribirAnot(d, L, it) {
+  const pagina = d.getPage(it.pag), ctx = d.context, { aPdf, vw, vh, giro } = conversorPagina(pagina);
+  const V = (fx, fy) => aPdf(fx * vw, fy * vh);   // fracción de la página vista → punto PDF
+  const col = COLORES[it.color], lw = GROSORES[it.grosor];
+  let sub, rect, extra = {}, cont = "", recursos = {};
+
+  if (it.tipo === "marca") {
+    sub = it.sub;
+    const quads = [], pts = [];
+    let c = it.sub === "Highlight" ? "/GS gs " + rgbOp(col) + "\n" : rgbOp(col, true) + "\n";
+    it.quads.forEach(q => {
+      const TL = V(q[0], q[1]), TR = V(q[0] + q[2], q[1]), BL = V(q[0], q[1] + q[3]), BR = V(q[0] + q[2], q[1] + q[3]);
+      quads.push(...TL, ...TR, ...BL, ...BR); pts.push(TL, TR, BL, BR);
+      if (it.sub === "Highlight") c += `${f2(TL[0])} ${f2(TL[1])} m ${f2(TR[0])} ${f2(TR[1])} l ${f2(BR[0])} ${f2(BR[1])} l ${f2(BL[0])} ${f2(BL[1])} l h f\n`;
+      else {
+        const alto = q[3] * vh, grueso = Math.min(2, Math.max(0.7, alto * 0.08));
+        const fy = it.sub === "Underline" ? q[1] + q[3] - (grueso / vh) : q[1] + q[3] * 0.55;
+        const A = V(q[0], fy), B = V(q[0] + q[2], fy);
+        c += `${f2(grueso)} w ${f2(A[0])} ${f2(A[1])} m ${f2(B[0])} ${f2(B[1])} l S\n`;
+      }
+    });
+    cont = c; rect = caja(pts, 1.5);
+    extra = { QuadPoints: quads.map(num) };
+    if (it.sub === "Highlight") {
+      extra.CA = ALFA_RESALTE;
+      recursos = { ExtGState: { GS: { Type: "ExtGState", BM: "Multiply", ca: ALFA_RESALTE, CA: ALFA_RESALTE } } };
+    }
+  } else if (it.tipo === "tinta") {
+    sub = "Ink";
+    const listas = it.trazos.map(tr => tr.map(p => V(p[0], p[1])));
+    cont = `${f2(lw)} w 1 J 1 j ${rgbOp(col, true)}\n` + listas.map(l => l.map((p, k) => `${f2(p[0])} ${f2(p[1])} ${k ? "l" : "m"}`).join(" ") + " S").join("\n");
+    rect = caja([].concat(...listas), lw / 2 + 1);
+    extra = { InkList: listas.map(l => [].concat(...l).map(num)), BS: { Type: "Border", W: lw }, CA: 1 };
+  } else if (it.tipo === "rect" || it.tipo === "circulo") {
+    sub = it.tipo === "rect" ? "Square" : "Circle";
+    const A = V(it.x, it.y), B = V(it.x + it.w, it.y + it.h), s = caja([A, B]);   // forma real
+    const m = lw / 2;
+    rect = [s[0] - m, s[1] - m, s[2] + m, s[3] + m];
+    cont = `${f2(lw)} w ${rgbOp(col, true)}\n`;
+    if (it.tipo === "rect") cont += `${f2(s[0])} ${f2(s[1])} ${f2(s[2] - s[0])} ${f2(s[3] - s[1])} re S`;
+    else {
+      const cx = (s[0] + s[2]) / 2, cy = (s[1] + s[3]) / 2, rx = (s[2] - s[0]) / 2, ry = (s[3] - s[1]) / 2, k = 0.5523;
+      cont += `${f2(cx + rx)} ${f2(cy)} m ` +
+        `${f2(cx + rx)} ${f2(cy + ry * k)} ${f2(cx + rx * k)} ${f2(cy + ry)} ${f2(cx)} ${f2(cy + ry)} c ` +
+        `${f2(cx - rx * k)} ${f2(cy + ry)} ${f2(cx - rx)} ${f2(cy + ry * k)} ${f2(cx - rx)} ${f2(cy)} c ` +
+        `${f2(cx - rx)} ${f2(cy - ry * k)} ${f2(cx - rx * k)} ${f2(cy - ry)} ${f2(cx)} ${f2(cy - ry)} c ` +
+        `${f2(cx + rx * k)} ${f2(cy - ry)} ${f2(cx + rx)} ${f2(cy - ry * k)} ${f2(cx + rx)} ${f2(cy)} c S`;
+    }
+    extra = { BS: { Type: "Border", W: lw }, RD: [m, m, m, m], CA: 1 };
+  } else if (it.tipo === "flecha") {
+    sub = "Line";
+    const A = V(it.x1, it.y1), B = V(it.x2, it.y2), ang = Math.atan2(B[1] - A[1], B[0] - A[0]), hl = Math.max(9, lw * 4.5);
+    const W1 = [B[0] + hl * Math.cos(ang + Math.PI - 0.5), B[1] + hl * Math.sin(ang + Math.PI - 0.5)];
+    const W2 = [B[0] + hl * Math.cos(ang + Math.PI + 0.5), B[1] + hl * Math.sin(ang + Math.PI + 0.5)];
+    cont = `${f2(lw)} w 1 J 1 j ${rgbOp(col, true)}\n${f2(A[0])} ${f2(A[1])} m ${f2(B[0])} ${f2(B[1])} l S\n` +
+      `${f2(W1[0])} ${f2(W1[1])} m ${f2(B[0])} ${f2(B[1])} l ${f2(W2[0])} ${f2(W2[1])} l S`;
+    rect = caja([A, B, W1, W2], lw / 2 + 1);
+    extra = { L: [...A, ...B].map(num), LE: ["None", "OpenArrow"], BS: { Type: "Border", W: lw }, CA: 1 };
+  } else {   // «texto» (FreeText) y «nota» (Text): se dibujan en un recuadro local con el origen abajo a la izquierda, ya girado como la página
+    const u = it.x * vw, v = it.y * vh, w = it.w * vw, h = it.h * vh;
+    const [ox, oy] = aPdf(u, v + h), cs = [1, 0, -1, 0][giro / 90], sn = [0, 1, 0, -1][giro / 90];
+    const giroCm = `${cs} ${sn} ${-sn || 0} ${cs} ${f2(ox)} ${f2(oy)} cm`;
+    rect = caja([aPdf(u, v), aPdf(u + w, v + h)]);
+    if (it.tipo === "nota") {
+      sub = "Text";
+      cont = `q ${giroCm}\n${rgbOp(col)} 0.5 0.5 ${f2(w - 1)} ${f2(h - 1)} re f 0.2 0.2 0.2 RG 1 w 0.5 0.5 ${f2(w - 1)} ${f2(h - 1)} re S\n` +
+        [0.28, 0.5, 0.72].map(k => `1.2 w ${f2(w * 0.22)} ${f2(h * k)} m ${f2(w * 0.78)} ${f2(h * k)} l S`).join("\n") + "\nQ";
+      extra = { Contents: L.PDFHexString.fromText(it.texto), Name: "Note", Open: false, CA: 1 };
+    } else {
+      sub = "FreeText";
+      const font = await fuenteDe(d, L);
+      cont = `q ${giroCm}\nBT /Helv ${it.tam} Tf ${rgbOp(col)}\n` +
+        it.lineas.map((ln, k) => `1 0 0 1 3 ${f2(h - 2 - it.tam * 0.8 - k * it.tam * ALTO_LINEA)} Tm ${font.encodeText(ln).toString()} Tj`).join("\n") + "\nET Q";
+      recursos = { Font: { Helv: font.ref } };
+      extra = { Contents: L.PDFHexString.fromText(it.texto), DA: L.PDFString.of(`/Helv ${it.tam} Tf ${rgbOp(col)}`), Q: 0, Border: [0, 0, 0] };
+    }
+  }
+
+  const ap = ctx.register(ctx.stream(cont, { Type: "XObject", Subtype: "Form", BBox: rect.map(num), Resources: recursos }));
+  const datos = {
+    Type: "Annot", Subtype: sub, Rect: rect.map(num), F: 4,
+    NM: L.PDFString.of(it.id), T: L.PDFString.of("Nata PDF"), M: L.PDFString.of(fechaPdf()),
+    C: col.map(num), P: pagina.ref, AP: { N: ap }, ...extra
+  };
+  if (sub === "FreeText") delete datos.C;   // en FreeText /C sería el color de FONDO del recuadro
+  const dic = ctx.obj(datos);
+  anotsDe(pagina, L).push(ctx.register(dic));
+}
+
+const fuentes = new WeakMap();   // una fuente Helvetica por documento abierto en pdf-lib
+function fuenteDe(d, L) {
+  if (!fuentes.has(d)) fuentes.set(d, d.embedFont(L.StandardFonts.Helvetica));
+  return fuentes.get(d);
+}
+
+window.herramientasAnotar = herramientasAnotar;
+window.salirAnotar = salirAnotar;
+window.vaciarAnotar = vaciarTinta;
+})();

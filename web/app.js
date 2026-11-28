@@ -135,10 +135,10 @@ function fueraMenu(e) { if (!$("menu").contains(e.target)) cerrarMenu(); }
 function cerrarMenu() { document.removeEventListener("pointerdown", fueraMenu, true); if (cierraMenu) cierraMenu(); }
 
 // ---------------------------------------------------------------- pantallas y botón atrás
-const pantallaActiva = () => ["inicio", "visor", "ajustes"].find(p => !$(p).hidden);
+const pantallaActiva = () => ["inicio", "visor", "ajustes", "crear"].find(p => !$(p).hidden);
 let pantallaPrevia = "inicio";   // a dónde vuelve Ajustes
 function mostrar(nombre) {
-  ["inicio", "visor", "ajustes"].forEach(p => { $(p).hidden = p !== nombre; });
+  ["inicio", "visor", "ajustes", "crear"].forEach(p => { $(p).hidden = p !== nombre; });
   Plataforma.pantallaEncendida(nombre === "visor" && !!AJ.pantalla);
   if (nombre === "visor") setTimeout(() => Visor.relayout(), 0);
 }
@@ -149,6 +149,7 @@ window.atras = function () {
   if (cierraDialogo) { cierraDialogo(); return true; }
   const p = pantallaActiva();
   if (p === "ajustes") { mostrar(pantallaPrevia); return true; }
+  if (p === "crear") { cerrarCrear(); return true; }
   if (p === "visor") {
     if (!$("bandeja").hidden) { cerrarGrupo(); return true; }
     if (!$("vbuscar").hidden) { cerrarBusqueda(); return true; }
@@ -289,11 +290,10 @@ const GRUPOS = {
   firmar: { icono: "firmar", rellenar: herramientasFirmar },
   convertir: { icono: "convertir", rellenar: herramientasConvertir }
 };
-const pendienteProxima = c => { c.innerHTML += `<p class="nota">${eh(t("trabajando"))}</p>`; };
 // herramientasOrganizar (girar, borrar, reordenar, extraer y dividir) está en organizar.js
 // herramientasAnotar (resaltar, subrayar, tachar, dibujar, texto, nota y formas) está en anotar.js
 // herramientasFirmar (formularios, firma, texto, fecha y marcas) está en firmar.js
-function herramientasConvertir(c) { pendienteProxima(c); }   // PDF a imágenes, imágenes a PDF…
+// herramientasConvertir (PDF a imágenes, texto, blanco y negro, comprimir) y la pantalla «Crear» están en convertir.js
 
 let grupoAbierto = null;
 function pintarGrupos() {
@@ -319,7 +319,7 @@ function abrirGrupo(id) {
   $("bandeja").onclick = e => { if (e.target === $("bandeja")) cerrarGrupo(); };
 }
 function cerrarGrupo() {
-  grupoAbierto = null; $("bandeja").hidden = true;
+  grupoAbierto = null; cvVista = null; $("bandeja").hidden = true;   // cvVista: Convertir vuelve a su lista al reabrirse
   $("grupos").querySelectorAll("button").forEach(b => b.classList.remove("este"));
 }
 
@@ -364,7 +364,9 @@ function enlazar() {
   $("blupa").onclick = () => { if ($("filtro").hidden) { $("filtro").hidden = false; $("blupa").classList.add("abierta"); $("ifiltro").focus(); } else cerrarFiltro(); };
   $("ifiltro").oninput = () => { filtroTexto = $("ifiltro").value; pintarRecientes(); };
   $("brueda").onclick = () => irAjustes("inicio");
-  $("bunir").onclick = $("bimagenes").onclick = () => aviso(t("proximaVersion"));
+  $("bunir").onclick = () => abrirCrear("unir");
+  $("bimagenes").onclick = () => abrirCrear("imagenes");
+  $("crAtras").onclick = () => window.atras();
   $("aatras").onclick = () => window.atras();
   $("vatras").onclick = () => volverAlInicio();
   $("vlupa").onclick = () => ($("vbuscar").hidden ? abrirBusqueda() : cerrarBusqueda());

@@ -70,6 +70,8 @@ const Plataforma = (() => {
 
   const nombreDeRuta = r => String(r).split(/[\\/]/).pop();
   const TIPOS_DEF = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+  // guardarComo: tipo → [mime, extensión, nombre del filtro]
+  const TIPOS_SALIDA = { pdf: ["application/pdf", "pdf", "PDF"], png: ["image/png", "png", "PNG"], jpg: ["image/jpeg", "jpg", "JPG"], zip: ["application/zip", "zip", "ZIP"], txt: ["text/plain", "txt", "TXT"] };
   const EXT_DEF = ["pdf", "jpg", "jpeg", "png", "webp"];
 
   return {
@@ -83,7 +85,7 @@ const Plataforma = (() => {
         return (await p).archivos;
       }
       if (tauri) {
-        const r = await window.__TAURI__.dialog.open({ multiple: !!multiple, filters: [{ name: "PDF / imágenes", extensions: EXT_DEF }] });
+        const r = await window.__TAURI__.dialog.open({ multiple: !!multiple, filters: [{ name: "PDF / imágenes", extensions: tipos.every(x => x === "application/pdf") ? ["pdf"] : tipos.every(x => x.startsWith("image/")) ? ["jpg", "jpeg", "png", "webp"] : EXT_DEF }] });
         if (!r) return [];
         return (Array.isArray(r) ? r : [r]).map(x => ({ ref: x, nombre: nombreDeRuta(x), tam: 0, mime: "" }));
       }
@@ -119,18 +121,19 @@ const Plataforma = (() => {
       descargarNavegador(nombreDeRuta(ref && ref.nombre ? ref.nombre : "documento.pdf"), bytes);
     },
 
-    /** «Guardar como»: pide dónde y guarda. Devuelve la nueva ref (o null si se cancela). */
-    async guardarComo(nombreSugerido, bytes) {
+    /** «Guardar como»: pide dónde y guarda (tipo: pdf, png, jpg, zip o txt; por defecto pdf). Devuelve la nueva ref (o null si se cancela). */
+    async guardarComo(nombreSugerido, bytes, tipo = "pdf") {
+      const [mime, ext, nombreFiltro] = TIPOS_SALIDA[tipo] || TIPOS_SALIDA.pdf;
       if (android) {
         const [id, p] = nuevaLlamada();
-        window.NataAndroid.pedirDestino(id, nombreSugerido, "application/pdf");
+        window.NataAndroid.pedirDestino(id, nombreSugerido, mime);
         const m = await p;
         if (!m.ref) return null;
         await this.guardarArchivo(m.ref, bytes);
         return m.ref;
       }
       if (tauri) {
-        const r = await window.__TAURI__.dialog.save({ defaultPath: nombreSugerido, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+        const r = await window.__TAURI__.dialog.save({ defaultPath: nombreSugerido, filters: [{ name: nombreFiltro, extensions: [ext] }] });
         if (!r) return null;
         await window.__TAURI__.fs.writeFile(r, bytes);
         return r;

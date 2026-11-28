@@ -1,7 +1,7 @@
 // Nata PDF: la aplicación (pantallas Inicio, Visor y Ajustes). Todo lo que depende del sistema va en plataforma.js.
 "use strict";
 
-const VERSION = "0.1";
+const VERSION = "0.2";
 const URL_CODIGO = "https://github.com/De098/nata-pdf";
 const $ = id => document.getElementById(id);
 const eh = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -37,6 +37,7 @@ const ICO = (() => {
     circuloan: svg48(`<ellipse cx="24" cy="24" rx="17" ry="14" fill="${C}" fill-opacity=".35" stroke="${G}" stroke-width="3.6"/>`),
     flechaan: svg48(`<path d="M9,39 L38,10 M38,10 H24 M38,10 V24" fill="none" stroke="${G}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`),
     deshacer: svg48(`<path d="M16,14 L7,23 L16,32" fill="none" stroke="${G}" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M8,23 H29 A10,10 0 0 1 29,43 H18" fill="none" stroke="${AC}" stroke-width="3.6" stroke-linecap="round"/>`),
+    rehacer: svg48(`<g transform="translate(48,0) scale(-1,1)"><path d="M16,14 L7,23 L16,32" fill="none" stroke="${G}" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M8,23 H29 A10,10 0 0 1 29,43 H18" fill="none" stroke="${AC}" stroke-width="3.6" stroke-linecap="round"/></g>`),
     lupa: svg48(`<g transform="translate(-1.8 -1.8)"><circle cx="21" cy="21" r="12" fill="${C}" fill-opacity=".45" stroke="${G}" stroke-width="3.4"/><line x1="30" y1="30" x2="42" y2="42" stroke="${G}" stroke-width="4.6" stroke-linecap="round"/></g>`),
     organizar: svg48(`<rect x="15" y="6" width="26" height="30" rx="4" fill="${C}" stroke="${G}" stroke-width="3.2"/><rect x="7" y="13" width="26" height="30" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(13, 22, 27) + l(13, 29, 27) + l(13, 36, 21, AC, 3)),
     firmar: svg48(`<rect x="6" y="8" width="36" height="32" rx="5" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(12, 15, 28) + `<path d="M12,31 C16,22 19,22 19,28 C19,33 23,27 25,27 C27,27 28,31 31,29" fill="none" stroke="${AC}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>` + l(12, 36, 36, G, 2.6)),
@@ -283,7 +284,7 @@ async function abrirDocumento(ref, nombre) {
     const info = await Visor.abrir(bytes.slice(), { tamAbrir: AJ.tamAbrir });   // copia: pdf.js se queda con la suya
     doc = { ref, nombre };
     Visor.irAPosicion(leerPosiciones()[posId(doc)]);
-    bytesDoc = bytes; esPdf = info.tipo === "pdf"; sucio = false; selOrg = new Set();
+    bytesDoc = bytes; esPdf = info.tipo === "pdf"; sucio = false; selOrg = new Set(); reiniciarHistorial();
     Visor.limpiarBusqueda(); cerrarBusqueda(); cerrarGrupo();
     textoCabecera();
     await Plataforma.anotarReciente(ref, { nombre, paginas: info.paginas, tipo: info.tipo });
@@ -297,7 +298,7 @@ async function abrirDocumento(ref, nombre) {
 async function volverAlInicio() {
   if (!(await confirmarSalir())) return;
   clearTimeout(tPos); guardarPosicion();
-  cerrarGrupo(); cerrarBusqueda(); Visor.cerrar(); doc = null; bytesDoc = null; esPdf = false; sucio = false; selOrg = new Set();
+  cerrarGrupo(); cerrarBusqueda(); Visor.cerrar(); doc = null; bytesDoc = null; esPdf = false; sucio = false; selOrg = new Set(); reiniciarHistorial();
   mostrar("inicio"); pintarRecientes();
 }
 
@@ -348,6 +349,9 @@ function menuVisor() {
     { texto: t("irPagina"), icono: "pagina", accion: irAPagina },
     { texto: t("compartir"), icono: "compartir", accion: compartirDoc },
     { texto: t("ajustes"), icono: "rueda", accion: () => irAjustes("visor") },
+    "sep",
+    { texto: t("deshacer"), icono: "deshacer", desactivado: !hayDeshacer(), accion: deshacerDoc },
+    { texto: t("rehacer"), icono: "rehacer", desactivado: !hayRehacer(), accion: rehacerDoc },
     "sep",
     { texto: t("guardar"), icono: "editar", desactivado: !sucio, accion: guardarCambios },
     { texto: t("guardarCopia"), icono: "doc", desactivado: !esPdf, accion: guardarCopiaCambios }
@@ -476,6 +480,17 @@ function enlazar() {
     else if ((e.ctrlKey || e.metaKey) && (e.key === "+" || e.key === "=")) { e.preventDefault(); Visor.zoomMas(); }
     else if ((e.ctrlKey || e.metaKey) && e.key === "-") { e.preventDefault(); Visor.zoomMenos(); }
     else if ((e.ctrlKey || e.metaKey) && e.key === "0") { e.preventDefault(); Visor.zoomA100(); }
+  });
+  // Ctrl+Z deshacer · Ctrl+Y o Ctrl+Mayús+Z rehacer · Ctrl+S guardar · Ctrl+Mayús+S guardar copia (Cmd en Mac).
+  // Dentro de un cuadro de texto, Ctrl+Z/Y son los del propio cuadro. Con un menú o diálogo abierto no hacen nada.
+  document.addEventListener("keydown", e => {
+    if ($("visor").hidden || !(e.ctrlKey || e.metaKey) || e.altKey || cierraMenu || cierraDialogo) return;
+    const k = e.key.toLowerCase(), el = e.target;
+    const enTexto = el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+    if (k === "s") { e.preventDefault(); if (e.shiftKey) { if (esPdf) guardarCopiaCambios(); } else if (sucio) guardarCambios(); else aviso(t("nadaGuardar")); }
+    else if (enTexto) return;
+    else if (k === "z" && !e.shiftKey) { e.preventDefault(); deshacerDoc(); }
+    else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); rehacerDoc(); }
   });
   matchMedia("(min-width: 900px)").addEventListener("change", () => Visor.relayout());
   // al irse la app a segundo plano o cerrarse la ventana, se apunta dónde estaba el documento

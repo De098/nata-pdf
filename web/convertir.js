@@ -237,6 +237,7 @@ async function rehacerComoImagenes(o) {
     const salida = await nuevo.save();
     if (o.comprimir && salida.length >= bytesDoc.length) { aviso(t("cvNoMenor", formatoTam(bytesDoc.length), formatoTam(salida.length))); return; }
     const antes = bytesDoc.length, pag = Visor.pagina();
+    apuntarCambio();
     bytesDoc = salida; sucio = true;
     await Visor.abrir(salida.slice(), { tamAbrir: AJ.tamAbrir });
     Visor.limpiarBusqueda(); cerrarBusqueda();

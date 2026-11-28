@@ -88,6 +88,43 @@ function marcarTodoEnCuadricula() {
 
 // ---------------------------------------------------------------- cambios en el documento
 /** Aplica fn(pdfDoc, PDFLib) al documento, guarda en memoria y recarga el visor. fn puede devolver la nueva selección (array de índices). */
+// ---------------------------------------------------------------- deshacer / rehacer (todas las herramientas)
+// Cada cambio guarda la versión anterior ENTERA del documento (bytes + páginas marcadas + estado de Anotar), así
+// deshacer y rehacer valen igual para Organizar, Firmar, Anotar y Convertir. Máximo 30 pasos hacia atrás.
+// «sucio» se calcula comparando con la última versión guardada: si se deshace hasta ella, ya no hay cambios.
+const hist = { atras: [], adelante: [], guardado: null };
+const HIST_MAX = 30;
+function fotoDoc() { return { bytes: bytesDoc, sel: [...selOrg], anotar: window.fotoAnotar ? window.fotoAnotar() : null }; }
+function apuntarCambio() {
+  hist.atras.push(fotoDoc()); if (hist.atras.length > HIST_MAX) hist.atras.shift();
+  hist.adelante = [];
+}
+function reiniciarHistorial() { hist.atras = []; hist.adelante = []; hist.guardado = bytesDoc; }
+const hayDeshacer = () => hist.atras.length > 0, hayRehacer = () => hist.adelante.length > 0;
+let ocupadoHist = false;
+async function moverHistorial(desde, hacia, nada) {
+  if (window.vaciarAnotar) await window.vaciarAnotar();   // un trazo a medias cuenta como cambio antes de deshacer
+  if (!doc || !bytesDoc || ocupadoOrg || ocupadoHist) return;
+  if (!desde.length) { aviso(t(nada)); return; }
+  ocupadoHist = true; ocupado(true);
+  const v = desde.pop();
+  hacia.push(fotoDoc());
+  const area = $("area"), st = area.scrollTop, sl = area.scrollLeft, pct = Visor.zoomPct(), pag = Visor.pagina();
+  try {
+    bytesDoc = v.bytes; sucio = bytesDoc !== hist.guardado; selOrg = new Set(v.sel);
+    await Visor.abrir(bytesDoc.slice(), { tamAbrir: AJ.tamAbrir });
+    Visor.limpiarBusqueda(); cerrarBusqueda();
+    if (Visor.zoomPct() !== pct && Visor.ponerZoomPct) Visor.ponerZoomPct(pct);
+    if (pag < Visor.total()) { area.scrollTop = st; area.scrollLeft = sl; } else Visor.irA(Visor.total() - 1);
+    textoCabecera();
+    if (window.ponerFotoAnotar) window.ponerFotoAnotar(v.anotar);
+    if (grupoAbierto === "organizar") { const g = $("org-grid"), sc = g ? g.scrollTop : 0; abrirGrupo("organizar"); const g2 = $("org-grid"); if (g2) g2.scrollTop = sc; }
+  } catch (e) { aviso(t("orgError")); }
+  finally { ocupadoHist = false; ocupado(false); }
+}
+const deshacerDoc = () => moverHistorial(hist.atras, hist.adelante, "nadaDeshacer");
+const rehacerDoc = () => moverHistorial(hist.adelante, hist.atras, "nadaRehacer");
+
 async function editarDoc(fn) {   // devuelve true si el documento cambió
   if (ocupadoOrg) return false;
   ocupado(true);
@@ -98,6 +135,7 @@ async function editarDoc(fn) {   // devuelve true si el documento cambió
     if (nueva === false) return false;   // no había nada que hacer
     const salida = await d.save();
     const pag = Visor.pagina(), cuadricula = $("org-grid"), scroll = cuadricula ? cuadricula.scrollTop : 0;
+    apuntarCambio();
     bytesDoc = salida; sucio = true;
     if (nueva) selOrg = new Set(nueva);
     await Visor.abrir(salida.slice(), { tamAbrir: AJ.tamAbrir });
@@ -229,7 +267,7 @@ async function guardarCambios() {
   if (!doc || !bytesDoc) return false;
   try {
     await Plataforma.guardarArchivo(doc.ref == null ? { nombre: doc.nombre } : doc.ref, bytesDoc);
-    sucio = false; aviso(t("guardado")); return true;
+    sucio = false; hist.guardado = bytesDoc; aviso(t("guardado")); return true;
   } catch (e) { aviso(t("errGuardar")); return false; }
 }
 

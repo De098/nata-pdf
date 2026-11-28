@@ -34,7 +34,6 @@ const f2 = x => (+x).toFixed(2);
 let activo = false;                      // el grupo Anotar está en uso (aunque la bandeja esté cerrada en el móvil)
 let herr = null, color = "amarillo", grosor = 1;
 let items = [];                          // anotaciones hechas en esta sesión (geometría en fracciones de la página tal como se ve)
-let pila = [];                           // para deshacer: [{antes:[items], despues:[items]}]
 let sel = null;                          // id de la anotación seleccionada
 let tinta = null, temporizadorTinta = 0; // dibujo a mano pendiente de confirmar: {pag, trazos:[[ [fx,fy]… ]]}
 let gesto = null;                        // arrastre en curso
@@ -92,7 +91,7 @@ function refrescar() {
     cont.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { color = b.dataset.c; refrescar(); });
     cont.querySelectorAll("[data-g]").forEach(b => b.onclick = () => { grosor = +b.dataset.g; refrescar(); });
     const ap = $("an-aplicar"); if (ap) ap.onclick = aplicarMarca;
-    $("an-undo").disabled = !pila.length;
+    $("an-undo").disabled = !hayDeshacer();
     $("an-del").disabled = !sel;
     $("an-ayuda").textContent = herr ? "" : t("anAyudaToca");
   }
@@ -119,7 +118,7 @@ function activar() {
 function salirAnotar() {
   if (!activo) return;
   if (tinta) confirmarTinta(false);
-  activo = false; herr = null; items = []; pila = []; sel = null; gesto = null;
+  activo = false; herr = null; items = []; sel = null; gesto = null;
   cancelAnimationFrame(rafVigia);
   const lz = $("lienzo");
   lz.removeEventListener("pointerdown", alPulsar, true);
@@ -151,7 +150,7 @@ function vigilar() {
   const paso = () => {
     if (!activo) return;
     if (!Visor.abierto()) {   // mientras se recarga tras un cambio nuestro el visor está un instante cerrado: no es salir
-      if (!ocupadoAn) { salirAnotar(); return; }
+      if (!ocupadoAn && !ocupadoHist) { salirAnotar(); return; }   // ocupadoHist: deshacer/rehacer (organizar.js)
       rafVigia = requestAnimationFrame(paso); return;
     }
     document.querySelectorAll("#lienzo .an-capa").forEach(cp => {
@@ -173,11 +172,12 @@ function pintarBarra() {
   barra.innerHTML =
     `<span class="an-etq">${herr ? ic(h.ic) + `<b>${eh(t("anH_" + herr))}</b>` : `<b>${eh(t("anotar"))}</b>`}</span>` +
     (h && h.marca ? `<button id="anb-aplicar" class="primario">${eh(t("anAplicar"))}</button>` : "") +
-    `<button id="anb-undo" title="${eh(t("anDeshacer"))}" aria-label="${eh(t("anDeshacer"))}"${pila.length ? "" : " disabled"}>${ic("deshacer")}</button>` +
+    `<button id="anb-undo" title="${eh(t("anDeshacer"))}" aria-label="${eh(t("anDeshacer"))}"${hayDeshacer() ? "" : " disabled"}>${ic("deshacer")}</button>` +
+    `<button id="anb-redo" title="${eh(t("rehacer"))}" aria-label="${eh(t("rehacer"))}"${hayRehacer() ? "" : " disabled"}>${ic("rehacer")}</button>` +
     `<button id="anb-del" class="peligro" title="${eh(t("anBorrar"))}" aria-label="${eh(t("anBorrar"))}"${sel ? "" : " disabled"}>${ic("borrar")}</button>` +
     `<button id="anb-herr" class="an-solo-movil" title="${eh(t("anHerramientas"))}" aria-label="${eh(t("anHerramientas"))}">⋯</button>`;
   const ap = $("anb-aplicar"); if (ap) ap.onclick = aplicarMarca;
-  $("anb-undo").onclick = deshacer; $("anb-del").onclick = borrarSeleccion;
+  $("anb-undo").onclick = deshacer; $("anb-redo").onclick = rehacerDoc; $("anb-del").onclick = borrarSeleccion;
   $("anb-herr").onclick = () => abrirGrupo("anotar");
 }
 
@@ -267,12 +267,11 @@ function trasladar(it, dx, dy) {
 }
 
 // ---------------------------------------------------------------- deshacer y borrar
-async function deshacer() {
-  await vaciarTinta();
-  if (!pila.length || ocupadoAn) { if (!pila.length) aviso(t("anNadaDeshacer")); return; }
-  const op = pila[pila.length - 1];
-  if (await cambiar(op.despues, op.antes, false)) { pila.pop(); sel = null; refrescar(); }
-}
+// Deshacer y rehacer son los comunes (organizar.js); aquí solo se guarda y se repone la lista de anotaciones de
+// esta sesión, para que mover y borrar sigan funcionando con lo que haya en cada versión.
+async function deshacer() { if (!ocupadoAn) await deshacerDoc(); }
+window.fotoAnotar = () => (activo ? items.map(x => ({ ...x })) : null);
+window.ponerFotoAnotar = f => { if (!activo) return; items = f ? f.map(x => ({ ...x })) : []; sel = null; refrescar(); };
 async function borrarSeleccion() {
   await vaciarTinta();
   const it = items.find(x => x.id === sel);
@@ -282,8 +281,8 @@ async function borrarSeleccion() {
 }
 
 // ---------------------------------------------------------------- cambios en el documento (siempre por aquí)
-/** Quita las anotaciones «antes» y escribe las «despues» (mismos /NM para mover). Registra para deshacer si «registrar». */
-async function cambiar(antes, despues, registrar = true) {
+/** Quita las anotaciones «antes» y escribe las «despues» (mismos /NM para mover). El historial común lo apunta editarDoc(). */
+async function cambiar(antes, despues) {
   if (ocupadoAn) return false;
   ocupadoAn = true;
   const area = $("area"), st = area.scrollTop, sl = area.scrollLeft, pct = Visor.zoomPct();
@@ -298,8 +297,6 @@ async function cambiar(antes, despues, registrar = true) {
     if (activo) {
       const quitar = new Set(antes.map(x => x.id));
       items = items.filter(x => !quitar.has(x.id)).concat(despues);
-      if (registrar) pila.push({ antes, despues });
-      if (pila.length > 50) pila.shift();
       refrescar();
     }
     return true;

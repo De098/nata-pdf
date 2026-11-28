@@ -106,7 +106,7 @@ function activar() {
   activo = true;
   const lz = $("lienzo");
   lz.addEventListener("pointerdown", alPulsar, true);
-  lz.addEventListener("touchstart", alTocarDedo, true);
+  lz.addEventListener("touchstart", alTocarDedo, { capture: true, passive: true });   // pasiva: no frena el desplazamiento
   document.addEventListener("keydown", alTecla);
   barra = document.createElement("div");
   barra.id = "an-barra";

@@ -1,6 +1,10 @@
 // Visor de PDF e imágenes con pdf.js (build «legacy», para WebView viejos).
-// - Páginas seguidas con desplazamiento vertical, dibujadas PEREZOSAMENTE: solo las visibles + 1 arriba y 1 abajo;
-//   las lejanas se liberan (canvas a 0 y capa de texto fuera) para que un PDF de 300 páginas no reviente la memoria.
+// - Páginas seguidas con desplazamiento vertical, dibujadas PEREZOSAMENTE: las que caen hasta una pantalla por arriba
+//   y por abajo; se liberan (canvas a 0 y capa de texto fuera) al alejarse más de 2,5 pantallas (margen para no
+//   repintar al ir y volver), así un PDF de 300 páginas no revienta la memoria.
+// - Fluidez: escuchas táctiles pasivas (el móvil desplaza sin esperar al JS), cada página se pinta aparte y se pone
+//   entera al terminar, la capa de texto espera a que se pare el desplazamiento y al cambiar el zoom se queda la
+//   imagen vieja estirada hasta que llega la nueva (sin parpadeo en blanco).
 // - Zoom: pellizco (móvil), Ctrl+rueda y botones (PC). Nitidez según devicePixelRatio (con tope de píxeles por página).
 // - Capa de texto de pdf.js: se puede seleccionar y copiar. Búsqueda en todo el documento con resalte.
 // - pdf.js se carga con import() dinámico (así este archivo sigue siendo un script normal).
@@ -21,6 +25,8 @@ const Visor = (() => {
   let tops = [], altoTotal = 0;
   let busq = { token: 0, res: [], k: -1, texto: "" };
   let miniObs = null, miniCola = Promise.resolve();
+  let ultimoScroll = 0;
+  const PINTAR = 1, GUARDAR = 2.5;           // pantallas por arriba/abajo: se pintan / se conservan
 
   async function cargarPdfjs() {
     if (pdfjs) return pdfjs;
@@ -34,7 +40,7 @@ const Visor = (() => {
   /** Enlaza el visor con la página: contenedor con scroll, lienzo (donde van las páginas) y columna de miniaturas. */
   function iniciar(o) {
     cont = o.contenedor; lienzo = o.lienzo; minis = o.miniaturas || null; cb = o.alCambiar || {};
-    cont.addEventListener("scroll", () => { if (!pendiente) { pendiente = true; requestAnimationFrame(() => { pendiente = false; actualizar(); }); } }, { passive: true });
+    cont.addEventListener("scroll", () => { ultimoScroll = performance.now(); if (!pendiente) { pendiente = true; requestAnimationFrame(() => { pendiente = false; actualizar(); }); } }, { passive: true });
     gestos();
     let anchoPrev = 0, t = null;
     new ResizeObserver(() => {
@@ -103,11 +109,16 @@ const Visor = (() => {
   async function tamanosEnSegundoPlano() {
     const d = doc;
     for (let i = 1; i < P.length; i += 25) {
+      let cambio = false;
       for (let j = i; j < Math.min(i + 25, P.length); j++) {
-        try { const v = (await d.getPage(j + 1)).getViewport({ scale: 1 }); P[j].w = v.width; P[j].h = v.height; } catch (e) { return; }
-        if (doc !== d) return;
+        try {
+          const v = (await d.getPage(j + 1)).getViewport({ scale: 1 });
+          if (doc !== d) return;
+          if (P[j].w !== v.width || P[j].h !== v.height) { P[j].w = v.width; P[j].h = v.height; cambio = true; }
+        } catch (e) { return; }
       }
-      recolocar(true);
+      // tocar el scroll a mitad de un deslizamiento lo frena en seco: solo si de verdad hay páginas de otro tamaño
+      if (cambio) recolocar(true);
       await new Promise(r => setTimeout(r, 0));
     }
   }
@@ -118,7 +129,7 @@ const Visor = (() => {
     P.forEach((p, i) => {
       const el = document.createElement("div");
       el.className = "pagina"; el.dataset.n = i + 1;
-      p.el = el; p.vivo = false; p.token = 0; p.tarea = null; p.capa = null;
+      p.el = el; p.vivo = false; p.viejo = false; p.token = 0; p.tarea = null; p.capa = null;
       lienzo.appendChild(el);
     });
   }
@@ -145,9 +156,9 @@ const Visor = (() => {
       const t = y; y += h + HUECO; return t;
     });
     altoTotal = y - HUECO + MARGEN;
-    if (conservar) cont.scrollTop = tops[ancla] + frac * P[ancla].h * e;
-    // si cambió la escala, lo dibujado ya no vale
-    P.forEach((p, i) => { if (p.vivo && p.escDibujada !== e) liberar(i); });
+    if (conservar) { const y = tops[ancla] + frac * P[ancla].h * e; if (Math.abs(cont.scrollTop - y) >= 1) cont.scrollTop = y; }
+    // si cambió la escala, lo dibujado ya no vale (pero la imagen vieja se queda estirada hasta que llegue la nueva)
+    P.forEach((p, i) => { if (p.vivo && p.escDibujada !== e) caducar(i); });
     actualizar();
     cb.zoom && cb.zoom(Math.round(zoom * 100));
   }
@@ -162,13 +173,13 @@ const Visor = (() => {
   // ---------------------------------------------------------------- dibujo perezoso
   function actualizar() {
     if (!P.length || !cont.clientHeight) return;
-    const y0 = cont.scrollTop, y1 = y0 + cont.clientHeight;
-    const a = paginaEn(y0), b = paginaEn(y1);
-    desde = Math.max(0, a - 1); hasta = Math.min(P.length - 1, b + 1);
+    const H = cont.clientHeight, y0 = cont.scrollTop, y1 = y0 + H;
+    desde = paginaEn(Math.max(0, y0 - PINTAR * H)); hasta = paginaEn(y1 + PINTAR * H);
+    const gDesde = paginaEn(Math.max(0, y0 - GUARDAR * H)), gHasta = paginaEn(y1 + GUARDAR * H);
     // la «actual» es la que cruza el primer tercio de la pantalla
-    const n = paginaEn(y0 + cont.clientHeight * 0.33);
+    const n = paginaEn(y0 + H * 0.33);
     if (n !== actual || cb.primera !== true) { actual = n; cb.primera = true; cb.pagina && cb.pagina(actual, P.length); marcarMiniatura(); }
-    P.forEach((p, i) => { if (p.vivo && (i < desde || i > hasta)) liberar(i); });
+    P.forEach((p, i) => { if ((p.vivo || p.viejo) && (i < gDesde || i > gHasta)) liberar(i); });
     for (let i = desde; i <= hasta; i++) if (!P[i].vivo && !cola.includes(i)) cola.push(i);
     cola.sort((x, y) => Math.abs(x - actual) - Math.abs(y - actual));
     bombear();
@@ -194,12 +205,21 @@ const Visor = (() => {
     const vp = page.getViewport({ scale: e });
     let f = Math.min(window.devicePixelRatio || 1, 3);
     while (f > 1 && vp.width * f * vp.height * f > MAX_PIXELES) f -= 0.25;
+    // se pinta en un canvas fuera de la página y se pone entero al acabar (sin ver media página ni un hueco en blanco)
     const cv = document.createElement("canvas");
     cv.width = Math.max(1, Math.floor(vp.width * f)); cv.height = Math.max(1, Math.floor(vp.height * f));
-    cv.style.width = Math.round(vp.width) + "px"; cv.style.height = Math.round(vp.height) + "px";
-    p.el.replaceChildren(cv);
-    p.tarea = page.render({ canvasContext: cv.getContext("2d"), viewport: vp, transform: [f, 0, 0, f, 0, 0] });
-    try { await p.tarea.promise; } catch (er) { return; }   // cancelada al liberar
+    p.tarea = page.render({ canvasContext: cv.getContext("2d", { alpha: false }), viewport: vp, transform: [f, 0, 0, f, 0, 0], background: "#fff" });
+    try { await p.tarea.promise; } catch (er) { cv.width = 0; cv.height = 0; return; }   // cancelada al liberar
+    if (!p.vivo || p.token !== mi) { cv.width = 0; cv.height = 0; return; }
+    p.tarea = null;
+    vaciarCanvas(p); p.el.replaceChildren(cv); p.viejo = false;
+    // la capa de texto son cientos de elementos: se monta cuando se para el desplazamiento (sin ocupar el hueco de pintado)
+    capaTexto(i, page, vp, e, mi);
+  }
+
+  async function capaTexto(i, page, vp, e, mi) {
+    const p = P[i];
+    await quieto();
     if (!p.vivo || p.token !== mi) return;
     // capa de texto (seleccionar y copiar, y resalte de la búsqueda)
     const div = document.createElement("div");
@@ -233,12 +253,27 @@ const Visor = (() => {
     });
   }
 
-  function liberar(i) {
-    const p = P[i]; p.vivo = false; p.token++;
+  /** Espera a que el desplazamiento lleve un rato quieto. */
+  function quieto() {
+    return new Promise(ok => { const mira = () => { const r = 180 - (performance.now() - ultimoScroll); if (r <= 0) ok(); else setTimeout(mira, r + 10); }; mira(); });
+  }
+  function vaciarCanvas(p) { p.el.querySelectorAll("canvas").forEach(c => { c.width = 0; c.height = 0; }); }
+  /** Para lo que se esté pintando y quita la capa de texto y las notas (para volver a pintar o para liberar). */
+  function parar(p) {
+    p.vivo = false; p.token++;
     try { if (p.tarea) p.tarea.cancel(); } catch (e) { /* ya terminada */ }
     p.tarea = null;
     if (p.capa) { try { p.capa.cancel(); } catch (e) { /* ya terminada */ } p.capa = null; }
-    p.el.querySelectorAll("canvas").forEach(c => { c.width = 0; c.height = 0; });
+  }
+  /** La escala cambió: se queda solo la imagen vieja (se estira con el marco) hasta que se pinte la nueva. */
+  function caducar(i) {
+    const p = P[i]; parar(p);
+    p.el.querySelectorAll(".textLayer, .nota-pdf").forEach(e => e.remove());
+    p.viejo = !!p.el.querySelector("canvas, img");
+  }
+  function liberar(i) {
+    const p = P[i]; parar(p); p.viejo = false;
+    vaciarCanvas(p);
     p.el.replaceChildren();
     if (doc) doc.getPage(i + 1).then(pg => pg.cleanup()).catch(() => {});
   }
@@ -258,8 +293,9 @@ const Visor = (() => {
   const zoomA100 = () => ponerZoom(1);
 
   /** Vista previa del zoom con una transformación CSS (barata); se confirma al soltar. */
-  function previsualizar(f, cx, cy) {
-    lienzo.style.transformOrigin = (cont.scrollLeft + cx) + "px " + (cont.scrollTop + cy) + "px";
+  function previsualizar(f, cx, cy) { previsualizarEn(f, cont.scrollLeft + cx, cont.scrollTop + cy); }
+  function previsualizarEn(f, px, py) {
+    lienzo.style.transformOrigin = px + "px " + py + "px";
     lienzo.style.transform = "scale(" + f + ")";
   }
   function quitarPrevia() { lienzo.style.transform = ""; lienzo.style.transformOrigin = ""; }
@@ -267,23 +303,26 @@ const Visor = (() => {
   function gestos() {
     let pinch = null;
     const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    // Todas PASIVAS: con una escucha que puede cancelar, el móvil espera al JS en cada movimiento del dedo antes de
+    // desplazar, y si está pintando una página el desplazamiento va a trompicones. Sin cancelar, los dos dedos
+    // también arrastran la vista; el punto del documento bajo los dedos (px, py) se sigue y se coloca al soltar.
     cont.addEventListener("touchstart", e => {
       if (e.touches.length === 2 && P.length) {
         const [a, b] = e.touches, r = cont.getBoundingClientRect();
-        pinch = { d: dist(a, b), cx: (a.clientX + b.clientX) / 2 - r.left, cy: (a.clientY + b.clientY) / 2 - r.top, f: 1, z0: zoom };
+        const cx = (a.clientX + b.clientX) / 2 - r.left, cy = (a.clientY + b.clientY) / 2 - r.top;
+        pinch = { d: dist(a, b), px: cont.scrollLeft + cx, py: cont.scrollTop + cy, f: 1, z0: zoom, raf: 0 };
       }
     }, { passive: true });
     cont.addEventListener("touchmove", e => {
       if (!pinch || e.touches.length !== 2) return;
-      e.preventDefault();
       let f = dist(e.touches[0], e.touches[1]) / pinch.d;
-      f = Math.min(ZOOM_MAX / pinch.z0, Math.max(ZOOM_MIN / pinch.z0, f));
-      pinch.f = f; previsualizar(f, pinch.cx, pinch.cy);
-    }, { passive: false });
+      pinch.f = Math.min(ZOOM_MAX / pinch.z0, Math.max(ZOOM_MIN / pinch.z0, f));
+      if (!pinch.raf) pinch.raf = requestAnimationFrame(() => { if (!pinch) return; pinch.raf = 0; previsualizarEn(pinch.f, pinch.px, pinch.py); });
+    }, { passive: true });
     const fin = e => {
       if (pinch && e.touches.length < 2) {
-        const p = pinch; pinch = null; quitarPrevia();
-        if (Math.abs(p.f - 1) > 0.02) ponerZoom(p.z0 * p.f, p.cx, p.cy);
+        const p = pinch; pinch = null; cancelAnimationFrame(p.raf); quitarPrevia();
+        if (Math.abs(p.f - 1) > 0.02) ponerZoom(p.z0 * p.f, p.px - cont.scrollLeft, p.py - cont.scrollTop);
       }
     };
     cont.addEventListener("touchend", fin, { passive: true });

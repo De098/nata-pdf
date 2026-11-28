@@ -296,7 +296,7 @@ label.calarma:has(> input:checked) { color: var(--acento); }
   .hfila:hover, .hcard:hover { background: var(--sel); }
   .hfila .ico { width: 30px; height: 30px; flex: none; }
   .vermas { align-self: flex-start; margin: 6px 8px; background: none; color: var(--acento); font-weight: 800; min-height: 36px; padding: 0 4px; }
-  #inicio main { flex: 1; min-width: 0; max-width: none; overflow-y: auto; padding-left: max(24px, calc((100% - 1100px) / 2)); padding-right: max(24px, calc((100% - 1100px) / 2)); }
+  #inicio main { flex: 1; min-width: 0; max-width: none; overflow-y: auto; padding-left: 32px; padding-right: 32px; }
   .solo-pc#bienvenida { display: block; }
   #bienvenida h1 { margin: 8px 4px 4px; font-size: 2rem; font-weight: 800; }
   #bienvenida .lema { margin: 0 4px 18px; color: var(--suave); font-size: 1.1rem; }
@@ -307,6 +307,7 @@ label.calarma:has(> input:checked) { color: var(--acento); }
   .gh-x { position: absolute; top: 6px; right: 6px; width: 36px; min-height: 36px; padding: 0; background: none; color: var(--suave); }
   #bienvenida .tarjeta h2.seccion { padding-left: 4px; }
   #hcards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  @media (min-width: 1800px) { #hcards { grid-template-columns: repeat(6, 1fr); } }   /* pantalla muy ancha: las 6 en una fila */
   .hcard { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px; text-align: left; min-height: 130px;
     background: var(--tarjeta); border: 2px solid var(--borde); border-radius: 14px; }
   .hcard .ico { width: 38px; height: 38px; }

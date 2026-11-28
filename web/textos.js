@@ -7,7 +7,7 @@ const TEXTOS = {
     // inicio de PC
     todasHerr: "Todas las herramientas", verMas: "Ver más", verMenos: "Ver menos",
     bienvenida: "Te damos la bienvenida a Nata PDF", lema: "Lector y editor de PDF libre: sin internet, sin cuenta y sin anuncios.",
-    ghTitulo: "Nata PDF es de código abierto", ghTexto: "Mira el código, avisa de fallos o propón ideas en GitHub.", ghBoton: "Nata PDF en GitHub",
+    ghTitulo: "Nata PDF es de código abierto", ghTexto: "Mira el resto de mis aplicaciones libres en GitHub.", ghBoton: "Más aplicaciones en GitHub",
     masUsadas: "Herramientas más usadas", usarAhora: "Usar ahora", abrirArchivo: "Abrir archivo",
     h_girar: "Girar páginas", h_reordenar: "Reordenar páginas", h_dividir: "Dividir en varios PDF", h_formas: "Formas",
     h_formulario: "Rellenar formulario", h_firma: "Firmar", h_fecha: "Poner la fecha", h_marcas: "Marcas ✓ y ✗",
@@ -157,7 +157,7 @@ const TEXTOS = {
     // inicio de PC
     todasHerr: "All tools", verMas: "Show more", verMenos: "Show less",
     bienvenida: "Welcome to Nata PDF", lema: "Free PDF reader and editor: no internet, no account and no ads.",
-    ghTitulo: "Nata PDF is open source", ghTexto: "Browse the code, report bugs or suggest ideas on GitHub.", ghBoton: "Nata PDF on GitHub",
+    ghTitulo: "Nata PDF is open source", ghTexto: "Check out my other free apps on GitHub.", ghBoton: "More apps on GitHub",
     masUsadas: "Most used tools", usarAhora: "Use now", abrirArchivo: "Open file",
     h_girar: "Rotate pages", h_reordenar: "Reorder pages", h_dividir: "Split into several PDFs", h_formas: "Shapes",
     h_formulario: "Fill in a form", h_firma: "Sign", h_fecha: "Insert today's date", h_marcas: "Marks ✓ and ✗",
@@ -304,7 +304,7 @@ const TEXTOS = {
     // inicio de PC
     todasHerr: "Tous les outils", verMas: "Afficher plus", verMenos: "Afficher moins",
     bienvenida: "Bienvenue dans Nata PDF", lema: "Lecteur et éditeur PDF libre : sans internet, sans compte et sans publicité.",
-    ghTitulo: "Nata PDF est open source", ghTexto: "Consultez le code, signalez un bug ou proposez des idées sur GitHub.", ghBoton: "Nata PDF sur GitHub",
+    ghTitulo: "Nata PDF est open source", ghTexto: "Découvrez mes autres applications libres sur GitHub.", ghBoton: "Plus d’applications sur GitHub",
     masUsadas: "Outils les plus utilisés", usarAhora: "Utiliser", abrirArchivo: "Ouvrir un fichier",
     h_girar: "Faire pivoter les pages", h_reordenar: "Réorganiser les pages", h_dividir: "Diviser en plusieurs PDF", h_formas: "Formes",
     h_formulario: "Remplir un formulaire", h_firma: "Signer", h_fecha: "Insérer la date", h_marcas: "Coches ✓ et ✗",
@@ -452,7 +452,7 @@ const TEXTOS = {
     // inicio de PC
     todasHerr: "Totes les eines", verMas: "Mostra'n més", verMenos: "Mostra'n menys",
     bienvenida: "Et donem la benvinguda a Nata PDF", lema: "Lector i editor de PDF lliure: sense internet, sense compte i sense anuncis.",
-    ghTitulo: "Nata PDF és de codi obert", ghTexto: "Mira el codi, avisa d'errors o proposa idees a GitHub.", ghBoton: "Nata PDF a GitHub",
+    ghTitulo: "Nata PDF és de codi obert", ghTexto: "Mira la resta de les meves aplicacions lliures a GitHub.", ghBoton: "Més aplicacions a GitHub",
     masUsadas: "Eines més utilitzades", usarAhora: "Fes-la servir", abrirArchivo: "Obre un fitxer",
     h_girar: "Gira les pàgines", h_reordenar: "Reordena les pàgines", h_dividir: "Divideix en diversos PDF", h_formas: "Formes",
     h_formulario: "Emplena un formulari", h_firma: "Signa", h_fecha: "Posa-hi la data", h_marcas: "Marques ✓ i ✗",
@@ -600,7 +600,7 @@ const TEXTOS = {
     // inicio de PC
     todasHerr: "Alle Werkzeuge", verMas: "Mehr anzeigen", verMenos: "Weniger anzeigen",
     bienvenida: "Willkommen bei Nata PDF", lema: "Freier PDF-Reader und -Editor: ohne Internet, ohne Konto und ohne Werbung.",
-    ghTitulo: "Nata PDF ist quelloffen", ghTexto: "Schau dir den Code an, melde Fehler oder schlag Ideen auf GitHub vor.", ghBoton: "Nata PDF auf GitHub",
+    ghTitulo: "Nata PDF ist quelloffen", ghTexto: "Schau dir meine anderen freien Apps auf GitHub an.", ghBoton: "Mehr Apps auf GitHub",
     masUsadas: "Meistgenutzte Werkzeuge", usarAhora: "Jetzt nutzen", abrirArchivo: "Datei öffnen",
     h_girar: "Seiten drehen", h_reordenar: "Seiten neu anordnen", h_dividir: "In mehrere PDFs aufteilen", h_formas: "Formen",
     h_formulario: "Formular ausfüllen", h_firma: "Unterschreiben", h_fecha: "Datum einfügen", h_marcas: "Häkchen ✓ und Kreuze ✗",
@@ -748,7 +748,7 @@ const TEXTOS = {
     // inicio de PC
     todasHerr: "Tutti gli strumenti", verMas: "Mostra altro", verMenos: "Mostra meno",
     bienvenida: "Ti diamo il benvenuto in Nata PDF", lema: "Lettore ed editor PDF libero: senza internet, senza account e senza pubblicità.",
-    ghTitulo: "Nata PDF è open source", ghTexto: "Guarda il codice, segnala errori o proponi idee su GitHub.", ghBoton: "Nata PDF su GitHub",
+    ghTitulo: "Nata PDF è open source", ghTexto: "Scopri le mie altre app libere su GitHub.", ghBoton: "Altre app su GitHub",
     masUsadas: "Strumenti più usati", usarAhora: "Usa ora", abrirArchivo: "Apri file",
     h_girar: "Ruota pagine", h_reordenar: "Riordina pagine", h_dividir: "Dividi in più PDF", h_formas: "Forme",
     h_formulario: "Compila un modulo", h_firma: "Firma", h_fecha: "Inserisci la data", h_marcas: "Segni ✓ e ✗",
@@ -896,7 +896,7 @@ const TEXTOS = {
     // inicio de PC
     todasHerr: "Todas as ferramentas", verMas: "Ver mais", verMenos: "Ver menos",
     bienvenida: "Bem-vindo ao Nata PDF", lema: "Leitor e editor de PDF livre: sem internet, sem conta e sem anúncios.",
-    ghTitulo: "O Nata PDF é de código aberto", ghTexto: "Veja o código, comunique erros ou proponha ideias no GitHub.", ghBoton: "Nata PDF no GitHub",
+    ghTitulo: "O Nata PDF é de código aberto", ghTexto: "Veja as minhas outras aplicações livres no GitHub.", ghBoton: "Mais aplicações no GitHub",
     masUsadas: "Ferramentas mais usadas", usarAhora: "Usar agora", abrirArchivo: "Abrir ficheiro",
     h_girar: "Rodar páginas", h_reordenar: "Reordenar páginas", h_dividir: "Dividir em vários PDF", h_formas: "Formas",
     h_formulario: "Preencher um formulário", h_firma: "Assinar", h_fecha: "Inserir a data", h_marcas: "Marcas ✓ e ✗",

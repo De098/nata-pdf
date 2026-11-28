@@ -3,6 +3,7 @@
 
 const VERSION = "0.2";
 const URL_CODIGO = "https://github.com/De098/nata-pdf";
+const URL_AUTOR = "https://github.com/De098";   // perfil con el resto de las apps (tarjeta del inicio de PC)
 const $ = id => document.getElementById(id);
 const eh = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -536,7 +537,7 @@ function pintarInicioPc() {
 function enlazar() {
   $("babrir").onclick = elegirYAbrir;
   $("bvermas").onclick = () => { panelDesplegado = !panelDesplegado; pintarInicioPc(); };
-  $("bgh").onclick = () => Plataforma.abrirEnlace(URL_CODIGO);
+  $("bgh").onclick = () => Plataforma.abrirEnlace(URL_AUTOR);
   $("bgh-cerrar").onclick = () => { try { localStorage.setItem(SIN_GITHUB_CLAVE, "si"); } catch (e) { /* sin almacenamiento */ } $("tgithub").hidden = true; };
   $("blupa").onclick = () => { if ($("filtro").hidden) { $("filtro").hidden = false; $("blupa").classList.add("abierta"); $("ifiltro").focus(); } else cerrarFiltro(); };
   $("ifiltro").oninput = () => { filtroTexto = $("ifiltro").value; pintarRecientes(); };

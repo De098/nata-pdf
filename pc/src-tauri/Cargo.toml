@@ -1,6 +1,6 @@
 [package]
 name = "nata-pdf"
-version = "0.1.0"
+version = "0.2.0"
 description = "Lector y editor de PDF"
 authors = []
 license = "GPL-3.0-or-later"

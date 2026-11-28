@@ -41,15 +41,15 @@ function herramientasFirmar(c) {
   prepararLienzoFirma();
   pintarListaFirmas();
   $("fir-borrar").onclick = limpiarLienzoFirma;
-  $("fir-guardar").onclick = guardarFirma;
+  $("fir-guardar").onclick = () => { contarUso("firma"); guardarFirma(); };
   $("fir-poner-texto").onclick = () => {
     const tx = $("fir-texto").value.trim();
     if (!tx) { aviso(t("firSinTexto")); return; }
-    empezarColocar({ tipo: "texto", texto: tx });
+    contarUso("ponertexto"); empezarColocar({ tipo: "texto", texto: tx });
   };
-  $("fir-fecha").onclick = () => empezarColocar({ tipo: "texto", texto: fechaHoy() });
-  $("fir-si").onclick = () => empezarColocar({ tipo: "si" });
-  $("fir-no").onclick = () => empezarColocar({ tipo: "no" });
+  $("fir-fecha").onclick = () => contarUso("fecha") || empezarColocar({ tipo: "texto", texto: fechaHoy() });
+  $("fir-si").onclick = () => contarUso("marcas") || empezarColocar({ tipo: "si" });
+  $("fir-no").onclick = () => contarUso("marcas") || empezarColocar({ tipo: "no" });
   leerFormulario();
 }
 
@@ -88,7 +88,7 @@ async function leerFormulario() {
     h += `</div><label class="calarma"><input type="checkbox" id="fir-aplanar"><span>${eh(t("firAplanar"))}</span></label>` +
       `<div class="org-fila"><button id="fir-aplicar" class="primario">${eh(t("firAplicar"))}</button></div>`;
     cont.innerHTML = h;
-    $("fir-aplicar").onclick = aplicarFormulario;
+    $("fir-aplicar").onclick = () => { contarUso("formulario"); aplicarFormulario(); };
   } catch (e) { if (mi === tokenForm && cont.isConnected) cont.innerHTML = `<p class="nota">${eh(t("firSinCampos"))}</p>`; }
 }
 
@@ -159,6 +159,7 @@ function pintarListaFirmas() {
     `<button data-poner="${i}" class="primario">${eh(t("firPonerFirma"))}</button><button data-borrar="${i}" class="peligro">${eh(t("borrar"))}</button></div>`).join("");
   cont.querySelectorAll("[data-poner]").forEach(bt => bt.onclick = () => {
     const src = leerFirmas()[+bt.dataset.poner]; if (!src) return;
+    contarUso("firma");
     const im = new Image();
     im.onload = () => empezarColocar({ tipo: "firma", png: src, asp: im.naturalWidth / im.naturalHeight });
     im.src = src;

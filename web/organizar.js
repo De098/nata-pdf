@@ -70,14 +70,14 @@ function herramientasOrganizar(c) {
 
   $("org-todas").onclick = () => { for (let i = 0; i < n; i++) selOrg.add(i); marcarTodoEnCuadricula(); };
   $("org-ninguna").onclick = () => { selOrg.clear(); marcarTodoEnCuadricula(); };
-  $("org-izq").onclick = () => girarMarcadas(-90);
-  $("org-der").onclick = () => girarMarcadas(90);
-  $("org-sube").onclick = () => moverMarcadas(-1);
-  $("org-baja").onclick = () => moverMarcadas(1);
-  $("org-borrar").onclick = borrarMarcadas;
-  $("org-extraer").onclick = extraerMarcadas;
-  $("org-div-rango").onclick = dividirPorRangos;
-  $("org-div-cada").onclick = dividirCadaN;
+  $("org-izq").onclick = () => { contarUso("girar"); girarMarcadas(-90); };
+  $("org-der").onclick = () => { contarUso("girar"); girarMarcadas(90); };
+  $("org-sube").onclick = () => { contarUso("reordenar"); moverMarcadas(-1); };
+  $("org-baja").onclick = () => { contarUso("reordenar"); moverMarcadas(1); };
+  $("org-borrar").onclick = () => { contarUso("borrar"); borrarMarcadas(); };
+  $("org-extraer").onclick = () => { contarUso("extraer"); extraerMarcadas(); };
+  $("org-div-rango").onclick = () => { contarUso("dividir"); dividirPorRangos(); };
+  $("org-div-cada").onclick = () => { contarUso("dividir"); dividirCadaN(); };
 }
 
 function contarMarcadas() { const e = $("org-cuenta"); if (e) e.textContent = t("orgMarcadas", selOrg.size, Visor.total()); }

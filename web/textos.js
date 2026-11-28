@@ -4,6 +4,13 @@
 const TEXTOS = {
   es: {
     nombre: "Nata PDF",
+    // inicio de PC
+    todasHerr: "Todas las herramientas", verMas: "Ver más", verMenos: "Ver menos",
+    bienvenida: "Te damos la bienvenida a Nata PDF", lema: "Lector y editor de PDF libre: sin internet, sin cuenta y sin anuncios.",
+    ghTitulo: "Nata PDF es de código abierto", ghTexto: "Mira el código, avisa de fallos o propón ideas en GitHub.", ghBoton: "Nata PDF en GitHub",
+    masUsadas: "Herramientas más usadas", usarAhora: "Usar ahora", abrirArchivo: "Abrir archivo",
+    h_girar: "Girar páginas", h_reordenar: "Reordenar páginas", h_dividir: "Dividir en varios PDF", h_formas: "Formas",
+    h_formulario: "Rellenar formulario", h_firma: "Firmar", h_fecha: "Poner la fecha", h_marcas: "Marcas ✓ y ✗",
     abrir: "Abrir PDF o imagen", abrirOpcion: "Abrir", quitarReciente: "Quitar de recientes",
     recientes: "Recientes", sinRecientes: "Aún no has abierto nada.", sinCoincidencias: "Nada coincide.",
     filtrar: "Filtrar recientes", ajustes: "Ajustes", crear: "Crear",
@@ -147,6 +154,13 @@ const TEXTOS = {
   },
   en: {
     nombre: "Nata PDF",
+    // inicio de PC
+    todasHerr: "All tools", verMas: "Show more", verMenos: "Show less",
+    bienvenida: "Welcome to Nata PDF", lema: "Free PDF reader and editor: no internet, no account and no ads.",
+    ghTitulo: "Nata PDF is open source", ghTexto: "Browse the code, report bugs or suggest ideas on GitHub.", ghBoton: "Nata PDF on GitHub",
+    masUsadas: "Most used tools", usarAhora: "Use now", abrirArchivo: "Open file",
+    h_girar: "Rotate pages", h_reordenar: "Reorder pages", h_dividir: "Split into several PDFs", h_formas: "Shapes",
+    h_formulario: "Fill in a form", h_firma: "Sign", h_fecha: "Insert today's date", h_marcas: "Marks ✓ and ✗",
     abrir: "Open PDF or image", abrirOpcion: "Open", quitarReciente: "Remove from recents",
     recientes: "Recent", sinRecientes: "You haven't opened anything yet.", sinCoincidencias: "No matches.",
     filtrar: "Filter recent files", ajustes: "Settings", crear: "Create",
@@ -287,6 +301,13 @@ const TEXTOS = {
     crSinMargen: "No margin", crPequeno: "Small", crUnido: "merged", crImagenesNombre: "images", crHecho: "PDF created."
   },
   fr: {
+    // inicio de PC
+    todasHerr: "Tous les outils", verMas: "Afficher plus", verMenos: "Afficher moins",
+    bienvenida: "Bienvenue dans Nata PDF", lema: "Lecteur et éditeur PDF libre : sans internet, sans compte et sans publicité.",
+    ghTitulo: "Nata PDF est open source", ghTexto: "Consultez le code, signalez un bug ou proposez des idées sur GitHub.", ghBoton: "Nata PDF sur GitHub",
+    masUsadas: "Outils les plus utilisés", usarAhora: "Utiliser", abrirArchivo: "Ouvrir un fichier",
+    h_girar: "Faire pivoter les pages", h_reordenar: "Réorganiser les pages", h_dividir: "Diviser en plusieurs PDF", h_formas: "Formes",
+    h_formulario: "Remplir un formulaire", h_firma: "Signer", h_fecha: "Insérer la date", h_marcas: "Coches ✓ et ✗",
     nombre: "Nata PDF",
     abrir: "Ouvrir un PDF ou une image", abrirOpcion: "Ouvrir", quitarReciente: "Retirer des récents",
     recientes: "Récents", sinRecientes: "Vous n’avez encore rien ouvert.", sinCoincidencias: "Aucune correspondance.",
@@ -428,6 +449,13 @@ const TEXTOS = {
     crSinMargen: "Sans marge", crPequeno: "Petite", crUnido: "fusionne", crImagenesNombre: "images", crHecho: "PDF créé."
   },
   ca: {
+    // inicio de PC
+    todasHerr: "Totes les eines", verMas: "Mostra'n més", verMenos: "Mostra'n menys",
+    bienvenida: "Et donem la benvinguda a Nata PDF", lema: "Lector i editor de PDF lliure: sense internet, sense compte i sense anuncis.",
+    ghTitulo: "Nata PDF és de codi obert", ghTexto: "Mira el codi, avisa d'errors o proposa idees a GitHub.", ghBoton: "Nata PDF a GitHub",
+    masUsadas: "Eines més utilitzades", usarAhora: "Fes-la servir", abrirArchivo: "Obre un fitxer",
+    h_girar: "Gira les pàgines", h_reordenar: "Reordena les pàgines", h_dividir: "Divideix en diversos PDF", h_formas: "Formes",
+    h_formulario: "Emplena un formulari", h_firma: "Signa", h_fecha: "Posa-hi la data", h_marcas: "Marques ✓ i ✗",
     nombre: "Nata PDF",
     abrir: "Obre un PDF o una imatge", abrirOpcion: "Obre", quitarReciente: "Treu dels recents",
     recientes: "Recents", sinRecientes: "Encara no has obert res.", sinCoincidencias: "No hi ha cap coincidència.",
@@ -569,6 +597,13 @@ const TEXTOS = {
     crSinMargen: "Sense marge", crPequeno: "Petit", crUnido: "unit", crImagenesNombre: "imatges", crHecho: "PDF creat."
   },
   de: {
+    // inicio de PC
+    todasHerr: "Alle Werkzeuge", verMas: "Mehr anzeigen", verMenos: "Weniger anzeigen",
+    bienvenida: "Willkommen bei Nata PDF", lema: "Freier PDF-Reader und -Editor: ohne Internet, ohne Konto und ohne Werbung.",
+    ghTitulo: "Nata PDF ist quelloffen", ghTexto: "Schau dir den Code an, melde Fehler oder schlag Ideen auf GitHub vor.", ghBoton: "Nata PDF auf GitHub",
+    masUsadas: "Meistgenutzte Werkzeuge", usarAhora: "Jetzt nutzen", abrirArchivo: "Datei öffnen",
+    h_girar: "Seiten drehen", h_reordenar: "Seiten neu anordnen", h_dividir: "In mehrere PDFs aufteilen", h_formas: "Formen",
+    h_formulario: "Formular ausfüllen", h_firma: "Unterschreiben", h_fecha: "Datum einfügen", h_marcas: "Häkchen ✓ und Kreuze ✗",
     nombre: "Nata PDF",
     abrir: "PDF oder Bild öffnen", abrirOpcion: "Öffnen", quitarReciente: "Aus der Liste entfernen",
     recientes: "Zuletzt geöffnet", sinRecientes: "Du hast noch nichts geöffnet.", sinCoincidencias: "Keine Treffer.",
@@ -710,6 +745,13 @@ const TEXTOS = {
     crSinMargen: "Ohne Rand", crPequeno: "Schmal", crUnido: "zusammengefuegt", crImagenesNombre: "bilder", crHecho: "PDF erstellt."
   },
   it: {
+    // inicio de PC
+    todasHerr: "Tutti gli strumenti", verMas: "Mostra altro", verMenos: "Mostra meno",
+    bienvenida: "Ti diamo il benvenuto in Nata PDF", lema: "Lettore ed editor PDF libero: senza internet, senza account e senza pubblicità.",
+    ghTitulo: "Nata PDF è open source", ghTexto: "Guarda il codice, segnala errori o proponi idee su GitHub.", ghBoton: "Nata PDF su GitHub",
+    masUsadas: "Strumenti più usati", usarAhora: "Usa ora", abrirArchivo: "Apri file",
+    h_girar: "Ruota pagine", h_reordenar: "Riordina pagine", h_dividir: "Dividi in più PDF", h_formas: "Forme",
+    h_formulario: "Compila un modulo", h_firma: "Firma", h_fecha: "Inserisci la data", h_marcas: "Segni ✓ e ✗",
     nombre: "Nata PDF",
     abrir: "Apri PDF o immagine", abrirOpcion: "Apri", quitarReciente: "Rimuovi dai recenti",
     recientes: "Recenti", sinRecientes: "Non hai ancora aperto niente.", sinCoincidencias: "Nessuna corrispondenza.",
@@ -851,6 +893,13 @@ const TEXTOS = {
     crSinMargen: "Senza margine", crPequeno: "Piccolo", crUnido: "unito", crImagenesNombre: "immagini", crHecho: "PDF creato."
   },
   pt: {
+    // inicio de PC
+    todasHerr: "Todas as ferramentas", verMas: "Ver mais", verMenos: "Ver menos",
+    bienvenida: "Bem-vindo ao Nata PDF", lema: "Leitor e editor de PDF livre: sem internet, sem conta e sem anúncios.",
+    ghTitulo: "O Nata PDF é de código aberto", ghTexto: "Veja o código, comunique erros ou proponha ideias no GitHub.", ghBoton: "Nata PDF no GitHub",
+    masUsadas: "Ferramentas mais usadas", usarAhora: "Usar agora", abrirArchivo: "Abrir ficheiro",
+    h_girar: "Rodar páginas", h_reordenar: "Reordenar páginas", h_dividir: "Dividir em vários PDF", h_formas: "Formas",
+    h_formulario: "Preencher um formulário", h_firma: "Assinar", h_fecha: "Inserir a data", h_marcas: "Marcas ✓ e ✗",
     nombre: "Nata PDF",
     abrir: "Abrir PDF ou imagem", abrirOpcion: "Abrir", quitarReciente: "Remover dos recentes",
     recientes: "Recentes", sinRecientes: "Ainda não abriu nenhum ficheiro.", sinCoincidencias: "Sem correspondências.",

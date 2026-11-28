@@ -51,7 +51,10 @@ function herramientasAnotar(c) {
     `<p class="nota" id="an-ayuda"></p>`);
   $("an-herr").innerHTML = Object.keys(HERR).map(id =>
     `<button data-h="${id}" class="an-h">${ic(HERR[id].ic)}<span>${eh(t("anH_" + id))}</span></button>`).join("");
-  $("an-herr").querySelectorAll("button").forEach(b => b.onclick = () => elegirHerr(b.dataset.h));
+  $("an-herr").querySelectorAll("button").forEach(b => b.onclick = () => {
+    contarUso(["rect", "circulo", "flecha"].includes(b.dataset.h) ? "formas" : b.dataset.h);
+    elegirHerr(b.dataset.h);
+  });
   $("an-undo").onclick = deshacer;
   $("an-del").onclick = borrarSeleccion;
   refrescar();

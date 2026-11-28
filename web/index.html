@@ -11,6 +11,11 @@
 
 <!-- INICIO -->
 <section id="inicio" class="pantalla">
+  <aside id="panelherr" class="solo-pc">
+    <h2 data-t="todasHerr"></h2>
+    <div id="listaherr"></div>
+    <button id="bvermas" class="vermas"></button>
+  </aside>
   <main>
     <div class="vistas">
       <img class="logo" src="logo.svg" alt="Nata PDF">
@@ -18,13 +23,27 @@
       <button id="brueda" data-t-titulo="ajustes"></button>
     </div>
     <div id="filtro" hidden><input id="ifiltro" type="search" data-t-ph="filtrar"></div>
+    <div id="bienvenida" class="solo-pc">
+      <h1 data-t="bienvenida"></h1>
+      <p class="lema" data-t="lema"></p>
+      <div id="tgithub" class="tarjeta tgh">
+        <button id="bgh-cerrar" class="gh-x" data-t-titulo="cerrar">✕</button>
+        <h2 data-t="ghTitulo"></h2>
+        <p data-t="ghTexto"></p>
+        <button id="bgh" class="primario"></button>
+      </div>
+      <div class="tarjeta">
+        <h2 class="seccion" data-t="masUsadas"></h2>
+        <div id="hcards"></div>
+      </div>
+    </div>
     <button id="babrir" class="grande"></button>
     <div class="tarjeta">
       <h2 class="seccion" data-t="recientes"></h2>
       <div id="lista"></div>
     </div>
-    <h2 class="seccion" data-t="crear"></h2>
-    <div class="dos">
+    <h2 class="seccion solo-movil" data-t="crear"></h2>
+    <div class="dos solo-movil">
       <button class="tarjeta" id="bunir"></button>
       <button class="tarjeta" id="bimagenes"></button>
     </div>

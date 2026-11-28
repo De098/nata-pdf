@@ -106,8 +106,8 @@ function herramientasConvertir(c) {
     `<div class="cv-menu">${b("cv-imagenes", t("cvImagenes"))}${b("cv-texto", t("cvTexto"))}${b("cv-gris", t("cvGris"))}${b("cv-comprimir", t("cvComprimir"))}</div>`);
   $("cv-imagenes").onclick = () => { cvVista = "imagenes"; abrirGrupo("convertir"); };
   $("cv-comprimir").onclick = () => { cvVista = "comprimir"; abrirGrupo("convertir"); };
-  $("cv-texto").onclick = sacarTexto;
-  $("cv-gris").onclick = pasarAGris;
+  $("cv-texto").onclick = () => { contarUso("extraertexto"); sacarTexto(); };
+  $("cv-gris").onclick = () => { contarUso("gris"); pasarAGris(); };
 }
 
 const opcionesHtml = (ops, sel) => ops.map(([v, tx]) => `<option value="${v}"${String(sel) === String(v) ? " selected" : ""}>${eh(tx)}</option>`).join("");
@@ -129,7 +129,7 @@ function formularioImagenes(c) {
     `<div class="org-fila"><button id="cvi-crear" class="primario">${eh(t("cvCrear"))}</button></div>`);
   const ajustar = () => { $("cvi-calidad-caja").hidden = $("cvi-formato").value !== "jpg"; $("cvi-rango").hidden = $("cvi-pags").value !== "rango"; };
   $("cvi-formato").onchange = $("cvi-pags").onchange = ajustar; ajustar();
-  $("cvi-crear").onclick = pdfAImagenes;
+  $("cvi-crear").onclick = () => { contarUso("imagenes"); pdfAImagenes(); };
 }
 
 function formularioComprimir(c) {
@@ -138,7 +138,7 @@ function formularioComprimir(c) {
     `<h3 class="cv-sub">${eh(t("cvComprimir"))}</h3><p class="nota">${eh(t("cvComprimirAyuda"))}</p>` +
     campoCv("cvc-nivel", "cvNivel", [["poco", t("cvPoco")], ["medio", t("cvMedio")], ["mucho", t("cvMucho")]], "medio") +
     `<div class="org-fila"><button id="cvc-ir" class="primario">${eh(t("cvComprimir"))}</button></div>`);
-  $("cvc-ir").onclick = () => rehacerComoImagenes({ ...parametrosNivel($("cvc-nivel").value), gris: false, comprimir: true });
+  $("cvc-ir").onclick = () => contarUso("comprimir") || rehacerComoImagenes({ ...parametrosNivel($("cvc-nivel").value), gris: false, comprimir: true });
 }
 const parametrosNivel = n => ({ ppp: NIVELES[n][0], calidad: NIVELES[n][1] });
 
@@ -396,7 +396,7 @@ function pintarCrear() {
     $("cr-margen").onchange = () => { cr.margen = +$("cr-margen").value; };
   }
   $("cr-mas").onclick = anadirACrear;
-  $("cr-hacer").onclick = unir ? unirPdfs : pdfDesdeImagenes;
+  $("cr-hacer").onclick = () => { contarUso(unir ? "unir" : "imgs"); return unir ? unirPdfs() : pdfDesdeImagenes(); };
 }
 
 /** Guarda el PDF creado y, si se ha guardado en un sitio que se puede volver a leer, lo abre en el visor. */

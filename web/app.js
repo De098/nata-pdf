@@ -74,6 +74,7 @@ function aplicarAjustes() {
   $("bimagenes").innerHTML = ic("imagen") + `<span>${eh(t("deImagenes"))}</span>`;
   pintarGrupos();
   pintarRecientes();
+  pintarInicioPc();
   if (!$("ajustes").hidden) pintarAjustes();
   // «Tamaño al abrir» solo se reaplica si ha cambiado (si no, cambiar el idioma o el tema perdería el zoom)
   if (Visor.abierto()) { if (AJ.tamAbrir !== tamAplicado) Visor.ajustar(AJ.tamAbrir); textoCabecera(); }
@@ -398,7 +399,8 @@ function pintarGrupos() {
   });
   if (grupoAbierto) abrirGrupo(grupoAbierto);
 }
-function abrirGrupo(id) {
+/** destacar: id opcional de una herramienta (de HERRAMIENTAS) que se deja a la vista y resaltada en la bandeja. */
+function abrirGrupo(id, destacar) {
   if (id !== "anotar" && typeof salirAnotar === "function") salirAnotar();   // al dejar Anotar se sueltan sus herramientas
   grupoAbierto = id;
   const caja = $("caja-bandeja");
@@ -408,6 +410,7 @@ function abrirGrupo(id) {
   $("grupos").querySelectorAll("button[data-g]").forEach(b => b.classList.toggle("este", b.dataset.g === id));
   // en el móvil, tocar fuera de la caja la cierra
   $("bandeja").onclick = e => { if (e.target === $("bandeja")) cerrarGrupo(); };
+  if (destacar) destacarHerramienta(destacar);
 }
 function cerrarGrupo() {
   grupoAbierto = null; cvVista = null; $("bandeja").hidden = true;   // cvVista: Convertir vuelve a su lista al reabrirse
@@ -449,9 +452,92 @@ function pintarAjustes() {
   $("acodigo").onclick = () => Plataforma.abrirEnlace(URL_CODIGO);
 }
 
+// ---------------------------------------------------------------- INICIO de PC: herramientas, más usadas y GitHub
+// grupo: a qué bandeja pertenece (o «crear»); ic: icono; nom: clave del texto; vista: vista de Convertir; el: elemento que se resalta en la bandeja
+const HERRAMIENTAS = {
+  girar: { grupo: "organizar", ic: "rehacer", nom: "h_girar", el: "org-izq" },
+  borrar: { grupo: "organizar", ic: "borrar", nom: "orgBorrar", el: "org-borrar" },
+  reordenar: { grupo: "organizar", ic: "organizar", nom: "h_reordenar", el: "org-sube" },
+  extraer: { grupo: "organizar", ic: "doc", nom: "orgExtraer", el: "org-extraer" },
+  dividir: { grupo: "organizar", ic: "pagina", nom: "h_dividir", el: "org-div-rango" },
+  resaltar: { grupo: "anotar", ic: "resaltar", nom: "anH_resaltar", h: "resaltar" },
+  subrayar: { grupo: "anotar", ic: "subrayar", nom: "anH_subrayar", h: "subrayar" },
+  tachar: { grupo: "anotar", ic: "tachar", nom: "anH_tachar", h: "tachar" },
+  dibujar: { grupo: "anotar", ic: "lapiz", nom: "anH_dibujar", h: "dibujar" },
+  texto: { grupo: "anotar", ic: "textoan", nom: "anH_texto", h: "texto" },
+  nota: { grupo: "anotar", ic: "notaan", nom: "anH_nota", h: "nota" },
+  formas: { grupo: "anotar", ic: "rectan", nom: "h_formas", h: "rect" },
+  formulario: { grupo: "firmar", ic: "editar", nom: "h_formulario", el: "fir-form" },
+  firma: { grupo: "firmar", ic: "firmar", nom: "h_firma", el: "fir-lienzo" },
+  ponertexto: { grupo: "firmar", ic: "textoan", nom: "firPonerTexto", el: "fir-poner-texto" },
+  fecha: { grupo: "firmar", ic: "pagina", nom: "h_fecha", el: "fir-fecha" },
+  marcas: { grupo: "firmar", ic: "ver", nom: "h_marcas", el: "fir-si" },
+  imagenes: { grupo: "convertir", ic: "imagen", nom: "cvImagenes", vista: "imagenes" },
+  extraertexto: { grupo: "convertir", ic: "doc", nom: "cvTexto", el: "cv-texto" },
+  gris: { grupo: "convertir", ic: "ver", nom: "cvGris", el: "cv-gris" },
+  comprimir: { grupo: "convertir", ic: "convertir", nom: "cvComprimir", vista: "comprimir" },
+  unir: { grupo: "crear", ic: "organizar", nom: "unir" },
+  imgs: { grupo: "crear", ic: "imagen", nom: "deImagenes" }
+};
+const DEFECTO_USADAS = ["reordenar", "resaltar", "firma", "comprimir", "unir"];
+const USOS_CLAVE = "nata.usos", SIN_GITHUB_CLAVE = "nata.inicio.sinGithub";
+let panelDesplegado = false;
+function leerUsos() { try { return JSON.parse(localStorage.getItem(USOS_CLAVE) || "{}") || {}; } catch (e) { return {}; } }
+/** Apunta que se ha usado una herramienta (para «Herramientas más usadas»). No devuelve nada. */
+function contarUso(id) {
+  if (!HERRAMIENTAS[id]) return;
+  const u = leerUsos(); u[id] = (u[id] || 0) + 1;
+  try { localStorage.setItem(USOS_CLAVE, JSON.stringify(u)); } catch (e) { /* sin almacenamiento */ }
+}
+function masUsadas() {
+  const u = leerUsos();
+  const ids = Object.keys(u).filter(id => HERRAMIENTAS[id] && u[id] > 0).sort((a, b) => u[b] - u[a]).slice(0, 5);
+  DEFECTO_USADAS.forEach(id => { if (ids.length < 5 && !ids.includes(id)) ids.push(id); });
+  return ids;
+}
+/** Pulsar una herramienta en el inicio: Crear abre su pantalla; las demás piden un documento y abren su bandeja. */
+async function usarHerramienta(id) {
+  const h = HERRAMIENTAS[id]; if (!h) return;
+  contarUso(id);
+  if (h.grupo === "crear") { abrirCrear(id === "unir" ? "unir" : "imagenes"); return; }
+  await elegirYAbrir();   // si se cancela o falla, no se abre ningún documento
+  if (!doc || $("visor").hidden) return;
+  if (h.vista) cvVista = h.vista;   // se pone después de abrir, porque abrir el documento reinicia Convertir
+  abrirGrupo(h.grupo, id);
+}
+/** Deja a la vista y resalta 1,5 s la herramienta elegida dentro de la bandeja. */
+function destacarHerramienta(id) {
+  const h = HERRAMIENTAS[id]; if (!h) return;
+  const cont = $("caja-bandeja");
+  const el = h.h ? cont.querySelector(`button[data-h="${h.h}"]`) : h.el ? $(h.el) : cont.querySelector(".cv-sub, h3");
+  if (!el) return;
+  el.scrollIntoView({ block: "nearest" });
+  el.classList.add("destacada"); setTimeout(() => el.classList.remove("destacada"), 1500);
+}
+function pintarInicioPc() {
+  // panel de la izquierda: todas las herramientas (12 y «Ver más»)
+  const ids = Object.keys(HERRAMIENTAS), vis = panelDesplegado ? ids : ids.slice(0, 12);
+  $("listaherr").innerHTML = vis.map(id =>
+    `<button class="hfila" data-id="${id}">${ic(HERRAMIENTAS[id].ic)}<span>${eh(t(HERRAMIENTAS[id].nom))}</span></button>`).join("");
+  $("bvermas").textContent = t(panelDesplegado ? "verMenos" : "verMas");
+  $("bvermas").hidden = ids.length <= 12;
+  // herramientas más usadas + «Abrir archivo»
+  $("hcards").innerHTML = masUsadas().map(id => {
+    const h = HERRAMIENTAS[id];
+    return `<button class="hcard" data-id="${id}">${ic(h.ic)}<b>${eh(t(h.nom))}</b><small>${eh(t(h.grupo))}</small><span class="usar">${eh(t("usarAhora"))}</span></button>`;
+  }).join("") + `<button class="hcard habrir" id="babrir2">${ic("doc")}<b>${eh(t("abrirArchivo"))}</b></button>`;
+  document.querySelectorAll("#listaherr .hfila, #hcards .hcard[data-id]").forEach(b => { b.onclick = () => usarHerramienta(b.dataset.id); });
+  $("babrir2").onclick = elegirYAbrir;
+  $("bgh").textContent = t("ghBoton");
+  let cerrada = false; try { cerrada = localStorage.getItem(SIN_GITHUB_CLAVE) === "si"; } catch (e) { /* sin almacenamiento */ }
+  $("tgithub").hidden = cerrada;
+}
 // ---------------------------------------------------------------- arranque
 function enlazar() {
   $("babrir").onclick = elegirYAbrir;
+  $("bvermas").onclick = () => { panelDesplegado = !panelDesplegado; pintarInicioPc(); };
+  $("bgh").onclick = () => Plataforma.abrirEnlace(URL_CODIGO);
+  $("bgh-cerrar").onclick = () => { try { localStorage.setItem(SIN_GITHUB_CLAVE, "si"); } catch (e) { /* sin almacenamiento */ } $("tgithub").hidden = true; };
   $("blupa").onclick = () => { if ($("filtro").hidden) { $("filtro").hidden = false; $("blupa").classList.add("abierta"); $("ifiltro").focus(); } else cerrarFiltro(); };
   $("ifiltro").oninput = () => { filtroTexto = $("ifiltro").value; pintarRecientes(); };
   $("brueda").onclick = () => irAjustes("inicio");

@@ -66,7 +66,9 @@ function herramientasOrganizar(c) {
     `<div class="org-fila"><input class="texto" id="org-cada" type="number" min="1" placeholder="${eh(t("orgNPH"))}">${b("org-div-cada", t("orgDividirBtn"))}</div>` +
     `<p class="nota">${eh(t("orgInterNota"))}</p>` +
     `<label class="calarma"><input type="checkbox" role="switch" id="org-inter-rev"><span>${eh(t("orgInterRev"))}</span></label>` +
-    `<div class="org-fila">${b("org-intercalar", t("orgInterBtn"))}</div>`);
+    `<div class="org-fila">${b("org-intercalar", t("orgInterBtn"))}</div>` +
+    `<p class="nota">${eh(t("cmpNota"))}</p>` +
+    `<div class="org-fila">${b("org-comparar", t("cmpTitulo"))}</div>`);
 
   // cuadrícula de miniaturas, dibujadas solo al acercarse (los PDF pueden tener cientos de páginas)
   const grid = $("org-grid");
@@ -103,6 +105,7 @@ function herramientasOrganizar(c) {
   enlazarPaginas("ig"); $("org-igualar").onclick = igualarTamano;   // paginas.js
   $("org-datos").onclick = abrirDatosCaja; $("org-indice").onclick = () => { contarUso("indice"); abrirIndiceCaja(); };
   $("org-intercalar").onclick = () => { contarUso("intercalar"); intercalarConOtro($("org-inter-rev").checked); };
+  $("org-comparar").onclick = compararConOtro;   // comparar.js
   $("org-partir-ancho").onclick = () => { contarUso("partir"); partirPaginas("ancho"); };
   $("org-partir-alto").onclick = () => { contarUso("partir"); partirPaginas("alto"); };
   $("org-m-igualar").onclick = () => {   // copia el primer margen que tenga valor a los 4

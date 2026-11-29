@@ -3,6 +3,11 @@
 // Uso: t("clave") o t("clave", a, b) → sustituye {0}, {1}…
 const TEXTOS = {
   es: {
+    cmpTitulo: "Comparar con otro PDF", cmpNota: "Elige otro PDF y mira qué palabras cambian respecto a este. No modifica nada.", cmpTexto: "Texto", cmpLado: "Lado a lado",
+    cmpSoloPdf: "Solo se pueden comparar documentos PDF.", cmpNoAbre: "No se ha podido abrir ese PDF (¿tiene contraseña?).", cmpError: "No se ha podido comparar.",
+    cmpComparando: "Comparando…", cmpCambian: "Cambian {0} página(s).", cmpIguales: "Son iguales.", cmpDistinto: "Tienen distinto número de páginas ({0} y {1}).",
+    cmpPagina: "Página {0}", cmpSinTexto: "Estos PDF no tienen texto para comparar. En «Lado a lado» sí se ven.", cmpPagSinTexto: "Sin texto en esta página.",
+    cmpSoloA: "Esta página solo está en el documento abierto (quitada).", cmpSoloB: "Esta página solo está en el otro PDF (añadida).", cmpNoHay: "No existe esta página",
     hdPaginas: "Páginas", hdCortar: "Cortar", hdSepJunt: "Separar y juntar", hdMarcar: "Marcar", hdDibujar: "Dibujar y escribir", hdTodas: "En todas las páginas",
     hdLimpiar: "Limpiar", hdFirmar: "Firmar", hdSellos: "Sellos", hdForms: "Formularios", hdMarcaAgua: "Marca de agua", hdNumeros: "Números de página",
     hdEncab: "Encabezado y pie", hdQuitarAnot: "Quitar todas las anotaciones", hdQuitarBlancos: "Quitar páginas en blanco", hdAplicar: "Aplicar",
@@ -272,6 +277,11 @@ const TEXTOS = {
     crSinMargen: "Sin margen", crPequeno: "Pequeño", crUnido: "unido", crImagenesNombre: "imagenes", crHecho: "PDF creado."
   },
   en: {
+    cmpTitulo: "Compare with another PDF", cmpNota: "Pick another PDF and see which words change compared with this one. Nothing is modified.", cmpTexto: "Text", cmpLado: "Side by side",
+    cmpSoloPdf: "Only PDF documents can be compared.", cmpNoAbre: "Couldn't open that PDF (is it password-protected?).", cmpError: "Couldn't compare.",
+    cmpComparando: "Comparing…", cmpCambian: "{0} page(s) differ.", cmpIguales: "They're identical.", cmpDistinto: "They have a different number of pages ({0} and {1}).",
+    cmpPagina: "Page {0}", cmpSinTexto: "These PDFs have no text to compare. You can still see them in “Side by side”.", cmpPagSinTexto: "No text on this page.",
+    cmpSoloA: "This page is only in the open document (removed).", cmpSoloB: "This page is only in the other PDF (added).", cmpNoHay: "This page doesn't exist",
     hdPaginas: "Pages", hdCortar: "Cut", hdSepJunt: "Split and merge", hdMarcar: "Mark up", hdDibujar: "Draw and write", hdTodas: "On every page", hdLimpiar: "Clean up",
     hdFirmar: "Sign", hdSellos: "Stamps", hdForms: "Forms", hdMarcaAgua: "Watermark", hdNumeros: "Page numbers", hdEncab: "Header and footer",
     hdQuitarAnot: "Remove all annotations", hdQuitarBlancos: "Remove blank pages", hdAplicar: "Apply", hdPosVert: "Vertical position", hdArriba: "Top",
@@ -535,6 +545,11 @@ const TEXTOS = {
     crSinMargen: "No margin", crPequeno: "Small", crUnido: "merged", crImagenesNombre: "images", crHecho: "PDF created."
   },
   fr: {
+    cmpTitulo: "Comparer avec un autre PDF", cmpNota: "Choisissez un autre PDF et voyez quels mots changent par rapport à celui-ci. Rien n’est modifié.", cmpTexto: "Texte", cmpLado: "Côte à côte",
+    cmpSoloPdf: "Seuls les documents PDF peuvent être comparés.", cmpNoAbre: "Impossible d’ouvrir ce PDF (est-il protégé par un mot de passe ?).", cmpError: "Impossible de comparer.",
+    cmpComparando: "Comparaison…", cmpCambian: "{0} page(s) diffèrent.", cmpIguales: "Ils sont identiques.", cmpDistinto: "Ils n’ont pas le même nombre de pages ({0} et {1}).",
+    cmpPagina: "Page {0}", cmpSinTexto: "Ces PDF n’ont pas de texte à comparer. Vous pouvez quand même les voir en « Côte à côte ».", cmpPagSinTexto: "Pas de texte sur cette page.",
+    cmpSoloA: "Cette page n’est que dans le document ouvert (supprimée).", cmpSoloB: "Cette page n’est que dans l’autre PDF (ajoutée).", cmpNoHay: "Cette page n’existe pas",
     hdPaginas: "Pages", hdCortar: "Découper", hdSepJunt: "Séparer et fusionner", hdMarcar: "Surligner", hdDibujar: "Dessiner et écrire", hdTodas: "Sur toutes les pages",
     hdLimpiar: "Nettoyer", hdFirmar: "Signer", hdSellos: "Tampons", hdForms: "Formulaires", hdMarcaAgua: "Filigrane", hdNumeros: "Numéros de page",
     hdEncab: "En-tête et pied de page", hdQuitarAnot: "Supprimer toutes les annotations", hdQuitarBlancos: "Supprimer les pages blanches", hdAplicar: "Appliquer",
@@ -799,6 +814,11 @@ const TEXTOS = {
     imgRecortarNota: "Rogner l'image : combien retirer de chaque côté, en % de l'image"
   },
   ca: {
+    cmpTitulo: "Comparar amb un altre PDF", cmpNota: "Tria un altre PDF i mira quines paraules canvien respecte a aquest. No es modifica res.", cmpTexto: "Text", cmpLado: "Costat a costat",
+    cmpSoloPdf: "Només es poden comparar documents PDF.", cmpNoAbre: "No s’ha pogut obrir aquest PDF (té contrasenya?).", cmpError: "No s’ha pogut comparar.",
+    cmpComparando: "Comparant…", cmpCambian: "Canvien {0} pàgina(es).", cmpIguales: "Són iguals.", cmpDistinto: "Tenen un nombre de pàgines diferent ({0} i {1}).",
+    cmpPagina: "Pàgina {0}", cmpSinTexto: "Aquests PDF no tenen text per comparar. A «Costat a costat» sí que es veuen.", cmpPagSinTexto: "Sense text en aquesta pàgina.",
+    cmpSoloA: "Aquesta pàgina només és al document obert (treta).", cmpSoloB: "Aquesta pàgina només és a l’altre PDF (afegida).", cmpNoHay: "Aquesta pàgina no existeix",
     hdPaginas: "Pàgines", hdCortar: "Retallar", hdSepJunt: "Separar i ajuntar", hdMarcar: "Marcar", hdDibujar: "Dibuixar i escriure", hdTodas: "A totes les pàgines",
     hdLimpiar: "Netejar", hdFirmar: "Signar", hdSellos: "Segells", hdForms: "Formularis", hdMarcaAgua: "Marca d’aigua", hdNumeros: "Números de pàgina",
     hdEncab: "Capçalera i peu de pàgina", hdQuitarAnot: "Treu totes les anotacions", hdQuitarBlancos: "Treu les pàgines en blanc", hdAplicar: "Aplica",
@@ -1062,6 +1082,11 @@ const TEXTOS = {
     imgRecortarNota: "Retallar la imatge: quant cal treure de cada costat, en % de la imatge"
   },
   de: {
+    cmpTitulo: "Mit anderem PDF vergleichen", cmpNota: "Wähle ein anderes PDF und sieh, welche Wörter sich gegenüber diesem ändern. Es wird nichts verändert.", cmpTexto: "Text", cmpLado: "Nebeneinander",
+    cmpSoloPdf: "Es können nur PDF-Dokumente verglichen werden.", cmpNoAbre: "Dieses PDF ließ sich nicht öffnen (ist es passwortgeschützt?).", cmpError: "Vergleich nicht möglich.",
+    cmpComparando: "Wird verglichen…", cmpCambian: "{0} Seite(n) unterscheiden sich.", cmpIguales: "Sie sind gleich.", cmpDistinto: "Sie haben unterschiedlich viele Seiten ({0} und {1}).",
+    cmpPagina: "Seite {0}", cmpSinTexto: "Diese PDFs enthalten keinen Text zum Vergleichen. Unter „Nebeneinander“ sind sie trotzdem zu sehen.", cmpPagSinTexto: "Kein Text auf dieser Seite.",
+    cmpSoloA: "Diese Seite gibt es nur im geöffneten Dokument (entfernt).", cmpSoloB: "Diese Seite gibt es nur im anderen PDF (hinzugefügt).", cmpNoHay: "Diese Seite gibt es nicht",
     hdPaginas: "Seiten", hdCortar: "Zuschneiden", hdSepJunt: "Trennen und zusammenfügen", hdMarcar: "Markieren", hdDibujar: "Zeichnen und schreiben",
     hdTodas: "Auf allen Seiten", hdLimpiar: "Aufräumen", hdFirmar: "Unterschreiben", hdSellos: "Stempel", hdForms: "Formulare", hdMarcaAgua: "Wasserzeichen",
     hdNumeros: "Seitenzahlen", hdEncab: "Kopf- und Fußzeile", hdQuitarAnot: "Alle Anmerkungen entfernen", hdQuitarBlancos: "Leere Seiten entfernen",
@@ -1325,6 +1350,11 @@ const TEXTOS = {
     imgRecortarNota: "Bild zuschneiden: wie viel auf jeder Seite wegfällt, in % des Bildes"
   },
   it: {
+    cmpTitulo: "Confronta con un altro PDF", cmpNota: "Scegli un altro PDF e guarda quali parole cambiano rispetto a questo. Non viene modificato nulla.", cmpTexto: "Testo", cmpLado: "Affiancati",
+    cmpSoloPdf: "Si possono confrontare solo documenti PDF.", cmpNoAbre: "Impossibile aprire quel PDF (è protetto da password?).", cmpError: "Impossibile confrontare.",
+    cmpComparando: "Confronto in corso…", cmpCambian: "Cambiano {0} pagina/e.", cmpIguales: "Sono uguali.", cmpDistinto: "Hanno un numero di pagine diverso ({0} e {1}).",
+    cmpPagina: "Pagina {0}", cmpSinTexto: "Questi PDF non hanno testo da confrontare. In «Affiancati» si vedono comunque.", cmpPagSinTexto: "Nessun testo in questa pagina.",
+    cmpSoloA: "Questa pagina è solo nel documento aperto (rimossa).", cmpSoloB: "Questa pagina è solo nell’altro PDF (aggiunta).", cmpNoHay: "Questa pagina non esiste",
     hdPaginas: "Pagine", hdCortar: "Ritaglia", hdSepJunt: "Separa e unisci", hdMarcar: "Evidenzia", hdDibujar: "Disegna e scrivi", hdTodas: "Su tutte le pagine",
     hdLimpiar: "Pulisci", hdFirmar: "Firma", hdSellos: "Timbri", hdForms: "Moduli", hdMarcaAgua: "Filigrana", hdNumeros: "Numeri di pagina",
     hdEncab: "Intestazione e piè di pagina", hdQuitarAnot: "Rimuovi tutte le annotazioni", hdQuitarBlancos: "Rimuovi le pagine vuote", hdAplicar: "Applica",
@@ -1588,6 +1618,11 @@ const TEXTOS = {
     imgRecortarNota: "Ritaglia l'immagine: quanto togliere da ogni lato, in % dell'immagine"
   },
   pt: {
+    cmpTitulo: "Comparar com outro PDF", cmpNota: "Escolha outro PDF e veja que palavras mudam em relação a este. Nada é alterado.", cmpTexto: "Texto", cmpLado: "Lado a lado",
+    cmpSoloPdf: "Só é possível comparar documentos PDF.", cmpNoAbre: "Não foi possível abrir esse PDF (tem palavra-passe?).", cmpError: "Não foi possível comparar.",
+    cmpComparando: "A comparar…", cmpCambian: "Mudam {0} página(s).", cmpIguales: "São iguais.", cmpDistinto: "Têm um número de páginas diferente ({0} e {1}).",
+    cmpPagina: "Página {0}", cmpSinTexto: "Estes PDF não têm texto para comparar. Em «Lado a lado» podem ser vistos na mesma.", cmpPagSinTexto: "Sem texto nesta página.",
+    cmpSoloA: "Esta página só está no documento aberto (removida).", cmpSoloB: "Esta página só está no outro PDF (adicionada).", cmpNoHay: "Esta página não existe",
     hdPaginas: "Páginas", hdCortar: "Cortar", hdSepJunt: "Separar e juntar", hdMarcar: "Marcar", hdDibujar: "Desenhar e escrever", hdTodas: "Em todas as páginas",
     hdLimpiar: "Limpar", hdFirmar: "Assinar", hdSellos: "Carimbos", hdForms: "Formulários", hdMarcaAgua: "Marca de água", hdNumeros: "Números de página",
     hdEncab: "Cabeçalho e rodapé", hdQuitarAnot: "Remover todas as anotações", hdQuitarBlancos: "Remover páginas em branco", hdAplicar: "Aplicar",

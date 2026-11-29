@@ -506,3 +506,38 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 .fir-cont.fir-campo-casilla, .fir-cont.fir-campo-opcion { justify-content: center; padding: 0; color: #241f31; }
 .fir-cont.fir-campo-opcion { border-radius: 50%; }
 .fir-cont.fir-campo-multi { align-items: flex-start; padding-top: 3px; }
+
+/* ---- Comparar con otro PDF (comparar.js) ---- */
+.cmp { position: fixed; inset: 0; z-index: 40; background: var(--fondo); display: flex; flex-direction: column; min-height: 0; }
+.cmp[hidden] { display: none; }
+.cmp-cab { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--borde); flex-wrap: wrap; }
+.cmp-tit { flex: 1; min-width: 120px; }
+.cmp-modo { display: flex; border: 1px solid var(--borde); border-radius: 10px; overflow: hidden; }
+.cmp-modo button { border: 0; background: var(--tarjeta); padding: 6px 14px; color: inherit; font: inherit; cursor: pointer; }
+.cmp-modo button.on { background: var(--acento); color: var(--hoy-texto); }
+.cmp-info { padding: 8px 14px 2px; font-weight: 700; }
+.cmp-lista { display: flex; gap: 6px; padding: 6px 12px; overflow-x: auto; flex: none; }
+.cmp-lista button { flex: none; border: 1px solid var(--borde); background: var(--tarjeta); border-radius: 999px; padding: 4px 12px; color: inherit; font: inherit; cursor: pointer; }
+.cmp-texto { flex: 1; overflow-y: auto; padding: 4px 16px 24px; min-height: 0; line-height: 1.55; }
+.cmp-texto[hidden], .cmp-lado[hidden] { display: none; }
+.cmp-texto section { border-top: 1px solid var(--borde); padding-bottom: 6px; }
+.cmp-texto h4 { margin: 8px 0 2px; font-size: .85rem; color: var(--suave); }
+.cmp-texto section.cambia h4 { color: var(--acento); }
+.cmp-p { margin: 4px 0; overflow-wrap: anywhere; }
+.cmp-aviso { margin: 4px 0; font-weight: 600; }
+ins.cmp-mas { background: rgba(38,162,105,.25); text-decoration: none; border-radius: 3px; padding: 0 2px; }
+del.cmp-menos { background: rgba(192,28,40,.2); text-decoration: line-through; border-radius: 3px; padding: 0 2px; }
+.cmp-lado { flex: 1; display: flex; min-height: 0; gap: 8px; padding: 0 8px 8px; }
+.cmp-panel { flex: 1; overflow-x: auto; overflow-y: scroll; min-width: 0; position: relative; background: rgba(128,128,128,.12); border-radius: 10px; padding: 0 10px 10px; }
+.cmp-etiq { position: sticky; top: 0; z-index: 2; padding: 6px 2px; font-weight: 700; font-size: .85rem; background: var(--fondo); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmp-pag { position: relative; background: #fff; margin: 0 auto 10px; box-shadow: 0 1px 6px rgba(0,0,0,.25); }
+.cmp-pag canvas { display: block; }
+.cmp-pag.falta { display: flex; align-items: center; justify-content: center; background: transparent; box-shadow: none; border: 2px dashed var(--borde); box-sizing: border-box; color: var(--suave); }
+.cmp-pag i { position: absolute; border-radius: 3px; pointer-events: none; }
+.cmp-pag i.cmp-mas { background: rgba(38,162,105,.35); }
+.cmp-pag i.cmp-menos { background: rgba(192,28,40,.3); }
+.cmp-pag.toda-mas::after, .cmp-pag.toda-menos::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
+.cmp-pag.toda-mas::after { background: rgba(38,162,105,.2); }
+.cmp-pag.toda-menos::after { background: rgba(192,28,40,.18); }
+.cmp-pag small { position: absolute; right: 4px; bottom: 2px; font-size: .7rem; color: #555; background: rgba(255,255,255,.8); padding: 0 4px; border-radius: 4px; }
+@media (max-width: 899px) { .cmp-lado { flex-direction: column; } }

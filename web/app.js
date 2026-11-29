@@ -180,6 +180,7 @@ window.atras = function () {
   if (cierraMenu) { cerrarMenu(); return true; }
   if (cierraDialogo) { cierraDialogo(); return true; }
   if (cierraPaleta) { cierraPaleta(); return true; }
+  if (window.compararAbierto && compararAbierto()) { cerrarComparar(); return true; }   // comparar.js
   const p = pantallaActiva();
   if (p === "ajustes") { cerrarAjustes(); pilaAdelante.push({ tipo: "ajustes" }); return true; }
   if (p === "crear") { const m = cr && cr.modo; cerrarCrear(); if (m) pilaAdelante.push({ tipo: "crear", modo: m }); return true; }
@@ -582,6 +583,7 @@ const HERRAMIENTAS = {
   recortar: { grupo: "organizar", ic: "doc", nom: "h_recortar", el: "org-recortar" },
   quitarblancos: { grupo: "organizar", ic: "pagina", nom: "hdQuitarBlancos", el: "org-quitar-blancos" },
   igualar: { grupo: "organizar", ic: "pagina", nom: "igTitulo", el: "org-igualar" },
+  comparar: { grupo: "organizar", ic: "ver", nom: "cmpTitulo", el: "org-comparar" },
   datos: { grupo: "organizar", ic: "props", nom: "hdDatos", el: "org-datos" },
   indice: { grupo: "organizar", ic: "indice", nom: "hdIndice", el: "org-indice" },
   resaltar: { grupo: "anotar", ic: "resaltar", nom: "anH_resaltar", h: "resaltar" },

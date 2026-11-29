@@ -1,10 +1,12 @@
 package io.github.de098.natapdf
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -14,6 +16,8 @@ import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -42,6 +46,7 @@ class MainActivity : Activity() {
         private val HOST: String = Uri.parse(ORIGEN).host ?: ""
         private const val PEDIR_ARCHIVOS = 51
         private const val PEDIR_DESTINO = 52
+        private const val PEDIR_CAMARA = 53
         private const val TROZO = 384 * 1024          // múltiplo de 3: cada trozo en base64 sale sin relleno
         private const val MAX_LECTURA = 400L * 1024 * 1024   // 400 MB: más no cabría en el WebView
     }
@@ -52,6 +57,7 @@ class MainActivity : Activity() {
     private var inicial: JSONObject? = null            // archivo que llegó con el intent de arranque
     private var idElegir = 0                           // llamada de JS que espera el selector
     private var idDestino = 0                          // llamada de JS que espera «Guardar como»
+    private var camaraPendiente: PermissionRequest? = null   // la página pidió la cámara y se espera al permiso del sistema
     private var heicEntrada: ByteArrayOutputStream? = null   // bytes de una foto HEIC que llegan por trozos desde la página
     private var salida: OutputStream? = null           // escritura en curso (se abre en el primer trozo)
     private val copiando = java.util.concurrent.ConcurrentHashMap<String, CountDownLatch>()   // copias propias a medias
@@ -232,7 +238,9 @@ class MainActivity : Activity() {
             settings.allowContentAccess = false
             settings.blockNetworkLoads = true
             setBackgroundColor(getColor(R.color.fondo))
+            settings.mediaPlaybackRequiresUserGesture = false   // el vídeo de la cámara (Escanear) arranca solo
             webViewClient = Cliente()
+            webChromeClient = Cromo()
             addJavascriptInterface(Puente(), "NataAndroid")
         }
         raiz.addView(web, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -267,6 +275,16 @@ class MainActivity : Activity() {
     }
     @Deprecated("Android < 13")
     override fun onBackPressed() = atras()
+
+    /** Respuesta al permiso de cámara del sistema: se da o se niega lo que pidió la página. */
+    override fun onRequestPermissionsResult(codigo: Int, permisos: Array<out String>, resultados: IntArray) {
+        super.onRequestPermissionsResult(codigo, permisos, resultados)
+        if (codigo != PEDIR_CAMARA) return
+        val p = camaraPendiente ?: return
+        camaraPendiente = null
+        if (resultados.isNotEmpty() && resultados[0] == PackageManager.PERMISSION_GRANTED) p.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+        else p.deny()
+    }
 
     @Deprecated("API de resultados clásica, sin AndroidX")
     override fun onActivityResult(codigo: Int, resultado: Int, datos: Intent?) {
@@ -407,6 +425,25 @@ class MainActivity : Activity() {
             val texto = mime.startsWith("text/") || mime == "image/svg+xml" || mime == "application/json"
             WebResourceResponse(mime, if (texto) "utf-8" else null, assets.open(nombre))
         } catch (_: Exception) { noEncontrado() }
+    }
+
+    /** Cámara para Escanear (getUserMedia): solo para la propia página y solo vídeo; la primera vez se pide el permiso al sistema. */
+    private inner class Cromo : WebChromeClient() {
+        override fun onPermissionRequest(p: PermissionRequest) {
+            runOnUiThread {
+                if (p.origin.host != HOST || !p.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) { p.deny(); return@runOnUiThread }
+                if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                    p.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+                } else {
+                    camaraPendiente?.deny()
+                    camaraPendiente = p
+                    requestPermissions(arrayOf(Manifest.permission.CAMERA), PEDIR_CAMARA)
+                }
+            }
+        }
+        override fun onPermissionRequestCanceled(p: PermissionRequest) { if (camaraPendiente == p) camaraPendiente = null }
+        // sin esto Android pinta un icono gris de «reproducir» sobre el vídeo de la cámara antes de que llegue la imagen
+        override fun getDefaultVideoPoster(): Bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
     }
 
     private inner class Cliente : WebViewClient() {

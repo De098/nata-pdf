@@ -1,6 +1,7 @@
 // Escanear: fotos de hojas → detección automática del contorno → esquinas ajustables → enderezado
 // (perspectiva) con filtro Color / Gris / B/N → PDF. Todo en JS puro, sin librerías ni OCR.
-// Para la cámara en directo (parte 2b) basta con llamar a escanearAnadirFoto(bytes|Blob) por cada foto.
+// Móvil: cámara en directo dentro de la app (getUserMedia en el WebView) con el contorno dibujado encima; cada foto
+// pasa por escanearAnadirFoto(bytes|Blob) igual que las elegidas. PC: solo fotos elegidas con el explorador.
 const LADO_FUENTE_ESC = 3200;   // tope del lado mayor de la foto que se guarda en memoria
 const LADO_SALIDA_ESC = 2500;   // tope del lado mayor de la hoja enderezada
 const LADO_DETECCION = 480;     // tamaño al que se reduce la foto para buscar el contorno
@@ -121,9 +122,10 @@ function cuadrilateroDe(m, w, h) {
   if (aq / (w * h) < 0.08 || aq / ae < 0.85) return null;   // el borde no se parece a un cuadrilátero
   return { q, puntos: aq / ae, area: aq };
 }
-/** Esquinas [[x,y]×4] de la hoja en el lienzo, o el lienzo entero con un pequeño margen si no se encuentra. */
-function detectarHoja(cv) {
-  const W = cv.width, H = cv.height, e = Math.min(1, LADO_DETECCION / Math.max(W, H));
+/** Esquinas [[x,y]×4] de la hoja en el lienzo, o el lienzo entero con un pequeño margen si no se encuentra
+ *  (con soloSiHay=true devuelve null en ese caso: lo usa la cámara en directo). */
+function detectarHoja(cv, lado = LADO_DETECCION, soloSiHay = false) {
+  const W = cv.width, H = cv.height, e = Math.min(1, lado / Math.max(W, H));
   const w = Math.max(8, Math.round(W * e)), h = Math.max(8, Math.round(H * e));
   const pq = document.createElement("canvas"); pq.width = w; pq.height = h;
   const cx = pq.getContext("2d", { willReadFrequently: true }); cx.drawImage(cv, 0, 0, w, h);
@@ -146,7 +148,7 @@ function detectarHoja(cv) {
     if (!mejor || r.borde > mejor.borde) mejor = r;
   }
   if (mejor) return ordenarEsquinas(mejor.q.map(p => [Math.min(W, Math.max(0, p[0] / e)), Math.min(H, Math.max(0, p[1] / e))]));
-  return esquinasPorDefecto(W, H);
+  return soloSiHay ? null : esquinasPorDefecto(W, H);
 }
 /** Magnitud del gradiente (Sobel) de un gris w×h. */
 function gradiente(g, w, h) {
@@ -287,17 +289,19 @@ async function hacerMini(hoja) {
 function liberarHojaEsc(h) { if (h.fuente) soltar(h.fuente); h.fuente = null; }
 const escanearAbierto = () => !!esc;
 
-/** Abre la pantalla; con elegir=true pide ya las fotos. */
+/** Abre la pantalla; con elegir=true abre ya la cámara (móvil) o pide las fotos (PC). */
 function escanearAbrir(elegir = true) {
+  cerrarCamaraEsc();
   if (esc) esc.hojas.forEach(liberarHojaEsc);
   esc = { hojas: [], tam: "a4", ed: null };
   pintarEscanear();
   mostrar("escanear");
-  if (elegir) elegirFotosEsc();
+  if (elegir) { if (hayCamaraEsc()) abrirCamaraEsc(); else elegirFotosEsc(); }
 }
-function escanearCerrar() { if (esc) esc.hojas.forEach(liberarHojaEsc); esc = null; mostrar("inicio"); }
-/** Botón atrás: del editor a la lista; de la lista, fuera. Siempre true (lo ha usado). */
+function escanearCerrar() { cerrarCamaraEsc(); if (esc) esc.hojas.forEach(liberarHojaEsc); esc = null; mostrar("inicio"); }
+/** Botón atrás: de la cámara o del editor a la lista; de la lista, fuera. Siempre true (lo ha usado). */
 function escanearAtras() {
+  if (cam) { if (!esc.hojas.length && !cam.pendientes) escanearCerrar(); else listoCamaraEsc(); return true; }
   if (esc && esc.ed != null) { cerrarEditorEsc(); return true; }
   escanearCerrar(); return true;
 }
@@ -339,7 +343,8 @@ function pintarEscanear() {
       `<button class="mas" data-a="quita" aria-label="${eh(t("crQuitar"))}">✕</button></div>`).join("") + `</div>`;
   }
   h += `<div class="tarjeta">${campoCv("esc-tam", "crTamPag", [["imagen", t("crComoImagen")], ["a4", "A4"], ["carta", t("crCarta")]], esc.tam)}</div>`;
-  h += `<div class="org-fila"><button id="esc-mas">${eh(t("crAnadir"))}</button>` +
+  h += `<div class="org-fila">` + (hayCamaraEsc() ? `<button id="esc-cam">${eh(t("escCamara"))}</button>` : "") +
+    `<button id="esc-mas">${eh(t(hayCamaraEsc() ? "escFotos" : "crAnadir"))}</button>` +
     `<button id="esc-hacer" class="primario"${esc.hojas.length ? "" : " disabled"}>${eh(t("escCrear"))}</button></div>`;
   cuerpo.innerHTML = h;
   cuerpo.querySelectorAll("#esclista .fila").forEach(f => f.querySelectorAll("button").forEach(b => {
@@ -353,8 +358,148 @@ function pintarEscanear() {
   }));
   $("esc-tam").onchange = () => { esc.tam = $("esc-tam").value; };
   $("esc-mas").onclick = elegirFotosEsc;
+  if ($("esc-cam")) $("esc-cam").onclick = () => abrirCamaraEsc();
   $("esc-hacer").onclick = () => { contarUso("escanear"); crearPdfEscaneo(); };
 }
+
+// ---------------------------------------------------------------- cámara en directo (móvil)
+const PAUSA_CONTORNO = 350;   // ms entre detecciones del contorno sobre la imagen en directo
+const LADO_CONTORNO = 320;    // tamaño al que se reduce el fotograma para el contorno en directo
+let cam = null;               // {flujo, video, capa, temporizador, cola, hechas, linterna}
+let camPedida = 0;            // para no mezclar dos aperturas seguidas
+const hayCamaraEsc = () => Plataforma.android && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+
+async function abrirCamaraEsc() {
+  if (!esc || cam || escOcupado) return;
+  const capa = document.createElement("div");
+  capa.id = "esc-cam";
+  capa.innerHTML =
+    `<div class="escc-visor"><video id="escc-video" autoplay muted playsinline></video>` +
+    `<svg id="escc-svg" preserveAspectRatio="xMidYMid meet"><polygon id="escc-poli"/></svg><div id="escc-flash"></div></div>` +
+    `<div class="escc-pista">${eh(t("escCamPista"))}</div>` +
+    `<div class="escc-barra"><button id="escc-luz" aria-label="${eh(t("escLinterna"))}" hidden>${eh(t("escLinterna"))}</button>` +
+    `<button id="escc-disparar" aria-label="${eh(t("escDisparar"))}"></button>` +
+    `<button id="escc-listo" class="primario">${eh(t("escListo"))}</button></div>`;
+  document.body.appendChild(capa);
+  cam = { flujo: null, video: $("escc-video"), capa, temporizador: null, cola: Promise.resolve(), hechas: 0, pendientes: 0, linterna: false };
+  pintarContadorCam();
+  $("escc-listo").onclick = () => listoCamaraEsc();
+  $("escc-disparar").onclick = () => dispararCamaraEsc();
+  $("escc-luz").onclick = () => cambiarLinternaEsc();
+  if (!(await encenderCamaraEsc())) { cerrarCamaraEsc(); aviso(t("escCamNo")); }
+}
+/** Pide el flujo de la cámara trasera y lo pone en el vídeo. false si no hay permiso o cámara. */
+async function encenderCamaraEsc() {
+  const yo = ++camPedida;
+  let flujo;
+  try {
+    flujo = await navigator.mediaDevices.getUserMedia({ audio: false,
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1440 } } });
+  } catch (e) { return false; }
+  if (!cam || yo !== camPedida) { flujo.getTracks().forEach(p => p.stop()); return !!cam; }
+  cam.flujo = flujo;
+  cam.video.srcObject = flujo;
+  try { await cam.video.play(); } catch (e) { /* autoplay ya lo arranca */ }
+  const pista = flujo.getVideoTracks()[0];
+  let cap = {}; try { cap = pista.getCapabilities ? pista.getCapabilities() : {}; } catch (e) { /* sin capacidades */ }
+  $("escc-luz").hidden = !cap.torch;
+  if (cap.torch && cam.linterna) ponerLinternaEsc(true);
+  // enfoque continuo si lo hay (los documentos se ven de cerca)
+  if (cap.focusMode && cap.focusMode.includes("continuous")) pista.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {});
+  buclerContornoEsc();
+  return true;
+}
+function apagarFlujoEsc() {
+  if (!cam) return;
+  clearTimeout(cam.temporizador); cam.temporizador = null;
+  if (cam.flujo) cam.flujo.getTracks().forEach(p => p.stop());
+  cam.flujo = null; cam.video.srcObject = null;
+}
+/** Quita la cámara sin esperar a las fotos en cola (salir de Escanear). */
+function cerrarCamaraEsc() {
+  if (!cam) return;
+  camPedida++;
+  apagarFlujoEsc();
+  cam.capa.remove();
+  cam = null;
+}
+/** «Listo» o atrás: se espera a que terminen las fotos en cola y se vuelve a la lista. */
+async function listoCamaraEsc() {
+  if (!cam) return;
+  const cola = cam.cola, quedan = cam.pendientes > 0;
+  cerrarCamaraEsc();
+  if (quedan) {
+    escOcupado = true; ocupado(true); progreso(t("escProcesando"));
+    try { await cola; } finally { escOcupado = false; ocupado(false); }
+  }
+  if (esc && esc.ed == null) pintarEscanear();
+}
+function pintarContadorCam() {
+  if (!cam) return;
+  $("escc-listo").textContent = cam.hechas ? `${t("escListo")} (${cam.hechas})` : t("escListo");
+}
+/** Contorno en directo: cada poco se reduce el fotograma y se busca la hoja; el polígono se dibuja encima del vídeo. */
+function buclerContornoEsc() {
+  if (!cam || !cam.flujo) return;
+  const v = cam.video, poli = $("escc-poli"), svg = $("escc-svg");
+  if (v.readyState >= 2 && v.videoWidth) {
+    const W = v.videoWidth, H = v.videoHeight, e = Math.min(1, LADO_CONTORNO / Math.max(W, H));
+    const pq = document.createElement("canvas"); pq.width = Math.round(W * e); pq.height = Math.round(H * e);
+    pq.getContext("2d", { alpha: false, willReadFrequently: true }).drawImage(v, 0, 0, pq.width, pq.height);
+    let q = null; try { q = detectarHoja(pq, LADO_CONTORNO, true); } catch (er) { q = null; }
+    soltar(pq);
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    if (q) { poli.setAttribute("points", q.map(p => (p[0] / e) + "," + (p[1] / e)).join(" ")); poli.style.display = ""; }
+    else poli.style.display = "none";
+  }
+  cam.temporizador = setTimeout(buclerContornoEsc, PAUSA_CONTORNO);
+}
+/** Saca la foto: a resolución completa con ImageCapture si se puede; si no, el fotograma del vídeo. */
+async function fotoCamaraEsc() {
+  const pista = cam.flujo && cam.flujo.getVideoTracks()[0];
+  if (pista && typeof ImageCapture !== "undefined") {
+    try {
+      const ic = new ImageCapture(pista);
+      const b = await Promise.race([ic.takePhoto(), new Promise((_, mal) => setTimeout(() => mal(new Error("tarda")), 4000))]);
+      if (b && b.size) return b;
+    } catch (e) { /* se usa el fotograma */ }
+  }
+  const v = cam.video;
+  if (!v.videoWidth) return null;
+  const cv = document.createElement("canvas"); cv.width = v.videoWidth; cv.height = v.videoHeight;
+  cv.getContext("2d", { alpha: false }).drawImage(v, 0, 0);
+  const b = await aBlob(cv, "image/jpeg", 0.92); soltar(cv);
+  return b;
+}
+async function dispararCamaraEsc() {
+  if (!cam || !cam.flujo || cam.disparando) return;
+  cam.disparando = true;
+  const destello = $("escc-flash"); destello.classList.remove("ver"); void destello.offsetWidth; destello.classList.add("ver");
+  let foto = null;
+  try { foto = await fotoCamaraEsc(); } catch (e) { foto = null; }
+  if (!cam) return;
+  cam.disparando = false;
+  if (!foto) { aviso(t("escCamNo")); return; }
+  cam.hechas++; cam.pendientes++; pintarContadorCam();
+  const c = cam;
+  // en cola: se puede seguir haciendo fotos mientras se procesan las anteriores
+  c.cola = c.cola.then(() => escanearAnadirFoto(foto)).catch(() => aviso(t("escCamNo"))).finally(() => { c.pendientes--; });
+}
+function ponerLinternaEsc(si) {
+  const pista = cam && cam.flujo && cam.flujo.getVideoTracks()[0];
+  if (!pista) return;
+  pista.applyConstraints({ advanced: [{ torch: si }] }).then(() => {
+    if (!cam) return;
+    cam.linterna = si; $("escc-luz").classList.toggle("activa", si);
+  }).catch(() => {});
+}
+function cambiarLinternaEsc() { if (cam) ponerLinternaEsc(!cam.linterna); }
+// al salir de la app la cámara se suelta (Android la necesita libre) y al volver se enciende otra vez
+document.addEventListener("visibilitychange", () => {
+  if (!cam) return;
+  if (document.hidden) { camPedida++; apagarFlujoEsc(); }
+  else if (!cam.flujo) encenderCamaraEsc().then(ok => { if (!ok && cam) { cerrarCamaraEsc(); aviso(t("escCamNo")); } });
+});
 
 // ---------------------------------------------------------------- editor de esquinas
 function abrirEditorEsc(i) {

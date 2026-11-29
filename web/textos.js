@@ -222,6 +222,7 @@ const TEXTOS = {
     anH_texto: "Texto",
     anH_nota: "Nota",
     anH_rect: "Rectángulo",
+    anH_censurar: "Censurar",
     anH_circulo: "Círculo",
     anH_flecha: "Flecha",
     anC_amarillo: "Amarillo",
@@ -245,6 +246,15 @@ const TEXTOS = {
     anAvisoMarcaPc: "Selecciona el texto: al soltar el ratón queda marcado.",
     anAvisoToca: "Toca en la página donde quieres escribir.",
     anAvisoArrastra: "Arrastra sobre la página para dibujar.",
+    cenAviso: "Arrastra sobre la página para marcar lo que quieres censurar. No se borra nada hasta que pulses «Aplicar censura».",
+    cenEstilo: "Estilo del tapado", cenE_negro: "Negro", cenE_blanco: "Blanco", cenE_gris: "Gris", cenE_pixelado: "Pixelado", cenE_emborronado: "Emborronado",
+    cenBuscar: "Buscar y tapar", cenBuscarTexto: "Escribe la palabra o frase que quieres tapar en todas las páginas. No distingue mayúsculas ni tildes.",
+    cenDetectar: "Detectar datos personales", cenQuitarTodos: "Quitar todos", cenQuitar: "Quitar este recuadro", cenAplicar: "Aplicar censura",
+    cenAplicarTitulo: "¿Aplicar la censura?", cenAplicarTexto: "Lo tapado se borra de verdad al guardar: no quedará nada debajo. Las {0} página(s) afectadas pasarán a ser una imagen; el resto del texto se podrá seguir seleccionando y buscando. Puedes deshacerlo con Ctrl+Z mientras no cierres el documento.",
+    cenHecho: "Censura aplicada en {0} página(s).", cenNada: "No hay nada marcado para censurar.", cenEncontradas: "Se han añadido {0} recuadro(s). Revísalos antes de aplicar.",
+    cenNoEncontrado: "No se ha encontrado nada.", cenSinTexto: "Este PDF no tiene texto (parece escaneado), así que no se pueden detectar datos. Tápalos a mano arrastrando sobre la página.",
+    cenDatosTitulo: "Datos personales encontrados", cenTapar: "Tapar los elegidos", cenT_dni: "DNI/NIE", cenT_iban: "IBAN", cenT_tel: "Teléfono", cenT_correo: "Correo",
+    cenOlvidados: "Se han quitado los recuadros de censurar sin aplicar porque el documento ha cambiado. Vuelve a marcarlos.",
     anAyudaToca: "Elige una herramienta, o toca una anotación de esta sesión para moverla o borrarla.",
     anSinSeleccion: "Selecciona primero el texto.",
     anNadaDeshacer: "No hay nada que deshacer.",
@@ -490,6 +500,7 @@ const TEXTOS = {
     anH_texto: "Text",
     anH_nota: "Note",
     anH_rect: "Rectangle",
+    anH_censurar: "Redact",
     anH_circulo: "Circle",
     anH_flecha: "Arrow",
     anC_amarillo: "Yellow",
@@ -513,6 +524,15 @@ const TEXTOS = {
     anAvisoMarcaPc: "Select the text: it’s marked as soon as you release the mouse.",
     anAvisoToca: "Tap on the page where you want to write.",
     anAvisoArrastra: "Drag across the page to draw.",
+    cenAviso: "Drag across the page to mark what you want to redact. Nothing is erased until you press “Apply redaction”.",
+    cenEstilo: "Cover style", cenE_negro: "Black", cenE_blanco: "White", cenE_gris: "Grey", cenE_pixelado: "Pixelated", cenE_emborronado: "Blurred",
+    cenBuscar: "Find and cover", cenBuscarTexto: "Type the word or phrase you want to cover on every page. Capital letters and accents don't matter.",
+    cenDetectar: "Detect personal data", cenQuitarTodos: "Remove all", cenQuitar: "Remove this box", cenAplicar: "Apply redaction",
+    cenAplicarTitulo: "Apply the redaction?", cenAplicarTexto: "What is covered is really erased when you save: nothing is left underneath. The {0} affected page(s) will become an image; the rest of the text can still be selected and searched. You can undo it with Ctrl+Z as long as you keep the document open.",
+    cenHecho: "Redaction applied to {0} page(s).", cenNada: "Nothing is marked for redaction.", cenEncontradas: "{0} box(es) added. Check them before applying.",
+    cenNoEncontrado: "Nothing found.", cenSinTexto: "This PDF has no text (it looks scanned), so personal data can't be detected. Cover it by hand by dragging across the page.",
+    cenDatosTitulo: "Personal data found", cenTapar: "Cover the selected ones", cenT_dni: "ID number", cenT_iban: "IBAN", cenT_tel: "Phone", cenT_correo: "Email",
+    cenOlvidados: "The unapplied redaction boxes were removed because the document changed. Mark them again.",
     anAyudaToca: "Pick a tool, or tap an annotation from this session to move or delete it.",
     anSinSeleccion: "Select some text first.",
     anNadaDeshacer: "Nothing to undo.",
@@ -545,6 +565,7 @@ const TEXTOS = {
     crSinMargen: "No margin", crPequeno: "Small", crUnido: "merged", crImagenesNombre: "images", crHecho: "PDF created."
   },
   fr: {
+    anH_censurar: "Caviarder", cenAviso: "Faites glisser sur la page pour marquer ce que vous voulez caviarder. Rien n’est effacé tant que vous n’appuyez pas sur « Appliquer le caviardage ».", cenEstilo: "Style du masquage", cenE_negro: "Noir", cenE_blanco: "Blanc", cenE_gris: "Gris", cenE_pixelado: "Pixelisé", cenE_emborronado: "Flouté", cenBuscar: "Chercher et masquer", cenBuscarTexto: "Écrivez le mot ou la phrase à masquer sur toutes les pages. Les majuscules et les accents ne comptent pas.", cenDetectar: "Détecter les données personnelles", cenQuitarTodos: "Tout retirer", cenQuitar: "Retirer ce cadre", cenAplicar: "Appliquer le caviardage", cenAplicarTitulo: "Appliquer le caviardage ?", cenAplicarTexto: "Ce qui est masqué sera vraiment effacé à l’enregistrement : il ne restera rien dessous. Les {0} page(s) concernée(s) deviendront une image ; le reste du texte pourra toujours être sélectionné et recherché. Vous pouvez annuler avec Ctrl+Z tant que le document reste ouvert.", cenHecho: "Caviardage appliqué sur {0} page(s).", cenNada: "Rien n’est marqué pour le caviardage.", cenEncontradas: "{0} cadre(s) ajouté(s). Vérifiez-les avant d’appliquer.", cenNoEncontrado: "Rien n’a été trouvé.", cenSinTexto: "Ce PDF ne contient pas de texte (il semble numérisé) : impossible de détecter des données. Masquez-les à la main en faisant glisser sur la page.", cenDatosTitulo: "Données personnelles trouvées", cenTapar: "Masquer la sélection", cenT_dni: "N° d’identité", cenT_iban: "IBAN", cenT_tel: "Téléphone", cenT_correo: "E-mail", cenOlvidados: "Les cadres de caviardage non appliqués ont été retirés car le document a changé. Marquez-les à nouveau.",
     cmpTitulo: "Comparer avec un autre PDF", cmpNota: "Choisissez un autre PDF et voyez quels mots changent par rapport à celui-ci. Rien n’est modifié.", cmpTexto: "Texte", cmpLado: "Côte à côte",
     cmpSoloPdf: "Seuls les documents PDF peuvent être comparés.", cmpNoAbre: "Impossible d’ouvrir ce PDF (est-il protégé par un mot de passe ?).", cmpError: "Impossible de comparer.",
     cmpComparando: "Comparaison…", cmpCambian: "{0} page(s) diffèrent.", cmpIguales: "Ils sont identiques.", cmpDistinto: "Ils n’ont pas le même nombre de pages ({0} et {1}).",
@@ -814,6 +835,7 @@ const TEXTOS = {
     imgRecortarNota: "Rogner l'image : combien retirer de chaque côté, en % de l'image"
   },
   ca: {
+    anH_censurar: "Censurar", cenAviso: "Arrossega sobre la pàgina per marcar el que vols censurar. No s’esborra res fins que premis «Aplica la censura».", cenEstilo: "Estil del tapat", cenE_negro: "Negre", cenE_blanco: "Blanc", cenE_gris: "Gris", cenE_pixelado: "Pixelat", cenE_emborronado: "Difuminat", cenBuscar: "Cerca i tapa", cenBuscarTexto: "Escriu la paraula o frase que vols tapar a totes les pàgines. No distingeix majúscules ni accents.", cenDetectar: "Detecta dades personals", cenQuitarTodos: "Treu-los tots", cenQuitar: "Treu aquest requadre", cenAplicar: "Aplica la censura", cenAplicarTitulo: "Vols aplicar la censura?", cenAplicarTexto: "El que està tapat s’esborra de debò en desar: no quedarà res a sota. Les {0} pàgina(es) afectades passaran a ser una imatge; la resta del text es podrà continuar seleccionant i cercant. Ho pots desfer amb Ctrl+Z mentre no tanquis el document.", cenHecho: "Censura aplicada a {0} pàgina(es).", cenNada: "No hi ha res marcat per censurar.", cenEncontradas: "S’han afegit {0} requadre(s). Revisa’ls abans d’aplicar.", cenNoEncontrado: "No s’ha trobat res.", cenSinTexto: "Aquest PDF no té text (sembla escanejat), així que no es poden detectar dades. Tapa-les a mà arrossegant sobre la pàgina.", cenDatosTitulo: "Dades personals trobades", cenTapar: "Tapa els triats", cenT_dni: "DNI/NIE", cenT_iban: "IBAN", cenT_tel: "Telèfon", cenT_correo: "Correu", cenOlvidados: "S’han tret els requadres de censura sense aplicar perquè el document ha canviat. Torna’ls a marcar.",
     cmpTitulo: "Comparar amb un altre PDF", cmpNota: "Tria un altre PDF i mira quines paraules canvien respecte a aquest. No es modifica res.", cmpTexto: "Text", cmpLado: "Costat a costat",
     cmpSoloPdf: "Només es poden comparar documents PDF.", cmpNoAbre: "No s’ha pogut obrir aquest PDF (té contrasenya?).", cmpError: "No s’ha pogut comparar.",
     cmpComparando: "Comparant…", cmpCambian: "Canvien {0} pàgina(es).", cmpIguales: "Són iguals.", cmpDistinto: "Tenen un nombre de pàgines diferent ({0} i {1}).",
@@ -1082,6 +1104,7 @@ const TEXTOS = {
     imgRecortarNota: "Retallar la imatge: quant cal treure de cada costat, en % de la imatge"
   },
   de: {
+    anH_censurar: "Schwärzen", cenAviso: "Ziehe über die Seite, um zu markieren, was geschwärzt werden soll. Gelöscht wird erst, wenn du auf „Schwärzung anwenden“ tippst.", cenEstilo: "Art der Abdeckung", cenE_negro: "Schwarz", cenE_blanco: "Weiß", cenE_gris: "Grau", cenE_pixelado: "Verpixelt", cenE_emborronado: "Verwischt", cenBuscar: "Suchen und abdecken", cenBuscarTexto: "Gib das Wort oder den Satz ein, der auf allen Seiten abgedeckt werden soll. Groß- und Kleinschreibung sowie Akzente spielen keine Rolle.", cenDetectar: "Persönliche Daten erkennen", cenQuitarTodos: "Alle entfernen", cenQuitar: "Diesen Rahmen entfernen", cenAplicar: "Schwärzung anwenden", cenAplicarTitulo: "Schwärzung anwenden?", cenAplicarTexto: "Das Abgedeckte wird beim Speichern wirklich gelöscht: Darunter bleibt nichts übrig. Die {0} betroffene(n) Seite(n) werden zu einem Bild; der übrige Text lässt sich weiterhin markieren und durchsuchen. Solange das Dokument offen ist, kannst du es mit Strg+Z rückgängig machen.", cenHecho: "Schwärzung auf {0} Seite(n) angewendet.", cenNada: "Nichts zum Schwärzen markiert.", cenEncontradas: "{0} Rahmen hinzugefügt. Prüfe sie vor dem Anwenden.", cenNoEncontrado: "Nichts gefunden.", cenSinTexto: "Diese PDF enthält keinen Text (sie scheint gescannt zu sein), daher lassen sich keine Daten erkennen. Decke sie von Hand ab, indem du über die Seite ziehst.", cenDatosTitulo: "Gefundene persönliche Daten", cenTapar: "Ausgewählte abdecken", cenT_dni: "Ausweisnummer", cenT_iban: "IBAN", cenT_tel: "Telefon", cenT_correo: "E-Mail", cenOlvidados: "Die nicht angewendeten Schwärzungsrahmen wurden entfernt, weil sich das Dokument geändert hat. Markiere sie erneut.",
     cmpTitulo: "Mit anderem PDF vergleichen", cmpNota: "Wähle ein anderes PDF und sieh, welche Wörter sich gegenüber diesem ändern. Es wird nichts verändert.", cmpTexto: "Text", cmpLado: "Nebeneinander",
     cmpSoloPdf: "Es können nur PDF-Dokumente verglichen werden.", cmpNoAbre: "Dieses PDF ließ sich nicht öffnen (ist es passwortgeschützt?).", cmpError: "Vergleich nicht möglich.",
     cmpComparando: "Wird verglichen…", cmpCambian: "{0} Seite(n) unterscheiden sich.", cmpIguales: "Sie sind gleich.", cmpDistinto: "Sie haben unterschiedlich viele Seiten ({0} und {1}).",
@@ -1350,6 +1373,7 @@ const TEXTOS = {
     imgRecortarNota: "Bild zuschneiden: wie viel auf jeder Seite wegfällt, in % des Bildes"
   },
   it: {
+    anH_censurar: "Oscura", cenAviso: "Trascina sulla pagina per segnare ciò che vuoi oscurare. Non si cancella nulla finché non premi «Applica l’oscuramento».", cenEstilo: "Stile della copertura", cenE_negro: "Nero", cenE_blanco: "Bianco", cenE_gris: "Grigio", cenE_pixelado: "Pixelato", cenE_emborronado: "Sfocato", cenBuscar: "Cerca e copri", cenBuscarTexto: "Scrivi la parola o la frase da coprire in tutte le pagine. Maiuscole e accenti non contano.", cenDetectar: "Rileva dati personali", cenQuitarTodos: "Togli tutti", cenQuitar: "Togli questo riquadro", cenAplicar: "Applica l’oscuramento", cenAplicarTitulo: "Applicare l’oscuramento?", cenAplicarTexto: "Ciò che è coperto viene cancellato davvero al salvataggio: sotto non resterà nulla. Le {0} pagine interessate diventeranno un’immagine; il resto del testo si potrà ancora selezionare e cercare. Puoi annullare con Ctrl+Z finché non chiudi il documento.", cenHecho: "Oscuramento applicato a {0} pagina/e.", cenNada: "Non c’è nulla segnato da oscurare.", cenEncontradas: "Aggiunti {0} riquadri. Controllali prima di applicare.", cenNoEncontrado: "Non è stato trovato nulla.", cenSinTexto: "Questo PDF non contiene testo (sembra scansionato), quindi non si possono rilevare dati. Coprili a mano trascinando sulla pagina.", cenDatosTitulo: "Dati personali trovati", cenTapar: "Copri quelli scelti", cenT_dni: "Documento d’identità", cenT_iban: "IBAN", cenT_tel: "Telefono", cenT_correo: "E-mail", cenOlvidados: "I riquadri di oscuramento non applicati sono stati tolti perché il documento è cambiato. Segnali di nuovo.",
     cmpTitulo: "Confronta con un altro PDF", cmpNota: "Scegli un altro PDF e guarda quali parole cambiano rispetto a questo. Non viene modificato nulla.", cmpTexto: "Testo", cmpLado: "Affiancati",
     cmpSoloPdf: "Si possono confrontare solo documenti PDF.", cmpNoAbre: "Impossibile aprire quel PDF (è protetto da password?).", cmpError: "Impossibile confrontare.",
     cmpComparando: "Confronto in corso…", cmpCambian: "Cambiano {0} pagina/e.", cmpIguales: "Sono uguali.", cmpDistinto: "Hanno un numero di pagine diverso ({0} e {1}).",
@@ -1618,6 +1642,7 @@ const TEXTOS = {
     imgRecortarNota: "Ritaglia l'immagine: quanto togliere da ogni lato, in % dell'immagine"
   },
   pt: {
+    anH_censurar: "Censurar", cenAviso: "Arraste sobre a página para marcar o que quer censurar. Nada é apagado até tocar em «Aplicar censura».", cenEstilo: "Estilo da cobertura", cenE_negro: "Preto", cenE_blanco: "Branco", cenE_gris: "Cinzento", cenE_pixelado: "Pixelizado", cenE_emborronado: "Desfocado", cenBuscar: "Procurar e tapar", cenBuscarTexto: "Escreva a palavra ou frase que quer tapar em todas as páginas. Maiúsculas e acentos não contam.", cenDetectar: "Detetar dados pessoais", cenQuitarTodos: "Remover todos", cenQuitar: "Remover este retângulo", cenAplicar: "Aplicar censura", cenAplicarTitulo: "Aplicar a censura?", cenAplicarTexto: "O que está tapado é apagado de verdade ao guardar: não ficará nada por baixo. As {0} página(s) afetadas passam a ser uma imagem; o resto do texto continua a poder ser selecionado e pesquisado. Pode anular com Ctrl+Z enquanto não fechar o documento.", cenHecho: "Censura aplicada em {0} página(s).", cenNada: "Não há nada marcado para censurar.", cenEncontradas: "Foram adicionados {0} retângulo(s). Reveja-os antes de aplicar.", cenNoEncontrado: "Não foi encontrado nada.", cenSinTexto: "Este PDF não tem texto (parece digitalizado), por isso não é possível detetar dados. Tape-os à mão arrastando sobre a página.", cenDatosTitulo: "Dados pessoais encontrados", cenTapar: "Tapar os escolhidos", cenT_dni: "N.º de identificação", cenT_iban: "IBAN", cenT_tel: "Telefone", cenT_correo: "E-mail", cenOlvidados: "Os retângulos de censura por aplicar foram removidos porque o documento mudou. Marque-os de novo.",
     cmpTitulo: "Comparar com outro PDF", cmpNota: "Escolha outro PDF e veja que palavras mudam em relação a este. Nada é alterado.", cmpTexto: "Texto", cmpLado: "Lado a lado",
     cmpSoloPdf: "Só é possível comparar documentos PDF.", cmpNoAbre: "Não foi possível abrir esse PDF (tem palavra-passe?).", cmpError: "Não foi possível comparar.",
     cmpComparando: "A comparar…", cmpCambian: "Mudam {0} página(s).", cmpIguales: "São iguais.", cmpDistinto: "Têm um número de páginas diferente ({0} e {1}).",

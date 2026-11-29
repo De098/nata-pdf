@@ -271,6 +271,7 @@ async function moverHistorial(desde, hacia, nada) {
   try {
     proteccion = v.prot || null;   // proteger.js: deshacer también devuelve la contraseña de antes
     bytesDoc = v.bytes; sucio = bytesDoc !== hist.guardado; refrescarSucio(); selOrg = new Set(v.sel);
+    if (window.olvidarCensura) window.olvidarCensura();
     await Visor.abrir(bytesDoc.slice(), { tamAbrir: AJ.tamAbrir });
     Visor.limpiarBusqueda(); cerrarBusqueda();
     if (Visor.zoomPct() !== pct && Visor.ponerZoomPct) Visor.ponerZoomPct(pct);
@@ -298,6 +299,7 @@ async function editarDoc(fn) {   // devuelve true si el documento cambió
     apuntarCambio();
     bytesDoc = salida; sucio = true; refrescarSucio();
     if (nueva) selOrg = new Set(nueva);
+    if (window.olvidarCensura) window.olvidarCensura();
     await Visor.abrir(salida.slice(), { tamAbrir: AJ.tamAbrir });
     Visor.limpiarBusqueda(); cerrarBusqueda();
     Visor.irA(Math.min(pag, Visor.total() - 1));

@@ -25,7 +25,8 @@ const HERR = {
   nota: { ic: "notaan", color: true, toca: true },
   rect: { ic: "rectan", color: true, grosor: true, arrastra: true },
   circulo: { ic: "circuloan", color: true, grosor: true, arrastra: true },
-  flecha: { ic: "flechaan", color: true, grosor: true, arrastra: true }
+  flecha: { ic: "flechaan", color: true, grosor: true, arrastra: true },
+  censurar: { ic: "censurar", arrastra: true, censura: true }   // los recuadros quedan pendientes (censurar.js) hasta «Aplicar censura»
 };
 const hexDe = c => "#" + c.map(x => Math.round(x * 255).toString(16).padStart(2, "0")).join("");
 const num = x => +(+x).toFixed(3);
@@ -65,7 +66,7 @@ function herramientasAnotar(c) {
     `<div class="org-fila"><button id="an-limpiar" class="peligro">${eh(t("hdQuitarAnot"))}</button></div>`);
   const boton = id => `<button data-h="${id}" class="an-h">${ic(HERR[id].ic)}<span>${eh(t("anH_" + id))}</span></button>`;
   $("an-herr-1").innerHTML = ["resaltar", "subrayar", "tachar"].map(boton).join("");
-  $("an-herr").innerHTML = ["dibujar", "texto", "nota", "rect", "circulo", "flecha"].map(boton).join("");
+  $("an-herr").innerHTML = ["dibujar", "texto", "nota", "rect", "circulo", "flecha", "censurar"].map(boton).join("");
   $("an-marca").onclick = () => abrirVista("anotar", "marca");
   $("an-numeros").onclick = () => abrirVista("anotar", "numeros");
   $("an-encab").onclick = () => abrirVista("anotar", "encabezado");
@@ -101,7 +102,7 @@ function elegirHerr(id) {
   actualizarModo();
   refrescar();
   if (herr) {
-    aviso(t(HERR[herr].marca ? ((matchMedia("(min-width: 900px)").matches && !matchMedia("(pointer: coarse)").matches) ? "anAvisoMarcaPc" : "anAvisoMarca") : HERR[herr].toca ? "anAvisoToca" : "anAvisoArrastra"));
+    aviso(t(HERR[herr].marca ? ((matchMedia("(min-width: 900px)").matches && !matchMedia("(pointer: coarse)").matches) ? "anAvisoMarcaPc" : "anAvisoMarca") : HERR[herr].toca ? "anAvisoToca" : HERR[herr].censura ? "cenAviso" : "anAvisoArrastra"));
     if (window.innerWidth < 900) cerrarGrupo();   // en el móvil la bandeja tapa la página: se cierra, la barra flotante sigue
   }
 }
@@ -128,6 +129,7 @@ function refrescar() {
 
 /** Color y grosor (o tamaño de letra) de la herramienta h, como HTML. Lo usan el panel (móvil) y la barrita de abajo (PC). */
 function opcionesHtml(h) {
+  if (h && h.censura) return window.censurarOpciones ? window.censurarOpciones() : "";
   let o = "";
   if (h && h.color) {
     const nombres = Object.keys(COLORES).filter(n => !(h.marca && n === "negro"));
@@ -142,6 +144,7 @@ function opcionesHtml(h) {
   return o;
 }
 function enlazarOpciones(cont) {
+  if (window.censurarEnlazar) window.censurarEnlazar(cont);
   cont.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { color = b.dataset.c; refrescar(); });
   cont.querySelectorAll("[data-g]").forEach(b => b.onclick = () => { grosor = +b.dataset.g; refrescar(); });
 }
@@ -178,7 +181,7 @@ function salirAnotar() {
   lz.classList.remove("an-dib");
   document.removeEventListener("keydown", alTecla);
   document.removeEventListener("pointerup", alSoltarRaton);
-  lz.querySelectorAll(".an-capa").forEach(e => e.remove());
+  lz.querySelectorAll(".an-capa, .cen-capa").forEach(e => e.remove());
   if (barra) { barra.remove(); barra = null; }
   marcarFila();
 }
@@ -227,7 +230,7 @@ function vigilar() {
       if (!ocupadoAn && !ocupadoHist) { salirAnotar(); return; }   // ocupadoHist: deshacer/rehacer (organizar.js)
       rafVigia = requestAnimationFrame(paso); return;
     }
-    document.querySelectorAll("#lienzo .an-capa").forEach(cp => {
+    document.querySelectorAll("#lienzo .an-capa, #lienzo .cen-capa").forEach(cp => {
       const g = Visor.geomPagina(+cp.dataset.pag);
       if (!g || !g.el.isConnected) { cp.remove(); return; }
       const s = cp.style, l = g.el.offsetLeft + "px", tp = g.el.offsetTop + "px", w = g.el.offsetWidth + "px", h = g.el.offsetHeight + "px";
@@ -256,6 +259,7 @@ function pintarBarra() {
     `<button id="anb-del" class="peligro an-solo-movil" title="${eh(t("anBorrar"))}" aria-label="${eh(t("anBorrar"))}"${sel ? "" : " disabled"}>${ic("borrar")}</button>` +
     `<button id="anb-herr" class="an-solo-movil" title="${eh(t("anHerramientas"))}" aria-label="${eh(t("anHerramientas"))}">⋯</button>`;
   const ap = $("anb-aplicar"); if (ap) ap.onclick = aplicarMarca;
+  if (h && h.censura && window.censurarBotonBarra) window.censurarBotonBarra(barra);   // móvil: «Aplicar censura» a mano
   $("anb-undo").onclick = deshacer; $("anb-redo").onclick = rehacerDoc; $("anb-del").onclick = borrarSeleccion;
   $("anb-herr").onclick = () => abrirGrupo("anotar");
   const so = $("anb-soltar"); if (so) so.onclick = () => elegirHerr(herr);   // elegir la misma la apaga
@@ -264,7 +268,7 @@ function pintarBarra() {
 
 // ---------------------------------------------------------------- PC: herramientas en la fila de arriba (sin pestaña ni panel)
 // A la derecha de la fila de Páginas/Organizar/Firmar/Convertir, ocupando como mucho la mitad del hueco libre; lo que no cabe va a «Más ▾».
-const FILA = ["resaltar", "subrayar", "tachar", "dibujar", "texto", "nota", "rect", "circulo", "flecha"];
+const FILA = ["resaltar", "subrayar", "tachar", "dibujar", "texto", "nota", "rect", "circulo", "flecha", "censurar"];
 let roFila = null, anchos = null;
 const esPc = () => matchMedia("(min-width: 900px)").matches;
 function pintarFilaAnotar(fg) {
@@ -354,6 +358,7 @@ function capaDe(pag) {
 function pintarCapas() {
   if (!activo) return;
   const lz = $("lienzo");
+  if (window.censurarPintar) window.censurarPintar();   // recuadros pendientes de censurar
   lz.querySelectorAll(".an-hit").forEach(e => e.remove());
   if (herr) return;   // con una herramienta puesta no se tocan anotaciones
   if (bytesDoc !== escBytes) escanear().then(() => { if (activo) pintarCapas(); });
@@ -545,6 +550,7 @@ function nuevoId() { return "nata-" + Date.now().toString(36) + Math.random().to
 // ---------------------------------------------------------------- 2-4. dibujar, texto, nota y formas con el puntero
 function alPulsar(e) {
   if (!activo || ocupadoAn) return;
+  if (e.target.closest && e.target.closest(".cen-x")) return;   // la ✕ de un recuadro pendiente de censurar
   const h = herr && HERR[herr];
   if (!h) { if (!(e.target.closest && e.target.closest(".an-hit")) && sel) { sel = null; refrescar(); } return; }
   if (h.marca) return;                            // seleccionar texto: lo hace el navegador
@@ -568,7 +574,8 @@ function alPulsar(e) {
     prev = ns("polyline", { fill: "none", stroke: col, "stroke-width": px, "stroke-linecap": "round", "stroke-linejoin": "round" });
     svg.appendChild(prev);
   } else if (h.arrastra) {
-    prev = ns(herr === "rect" ? "rect" : herr === "circulo" ? "ellipse" : "line", { fill: "none", stroke: col, "stroke-width": px, "stroke-linecap": "round" });
+    prev = ns(herr === "rect" || herr === "censurar" ? "rect" : herr === "circulo" ? "ellipse" : "line", { fill: "none", stroke: col, "stroke-width": px, "stroke-linecap": "round" });
+    if (herr === "censurar") setA(prev, { fill: "rgba(220,30,30,.28)", stroke: "#d11", "stroke-width": 2, "stroke-dasharray": "6 4" });
     svg.appendChild(prev);
   }
   try { lz.setPointerCapture(e.pointerId); } catch (er) { /* sin captura */ }
@@ -591,7 +598,7 @@ function alPulsar(e) {
       }
     } else if (h.arrastra) {
       const a = gesto.p0, ax = a[0] * r.width, ay = a[1] * r.height, bx = x * r.width, by = y * r.height;
-      if (herr === "rect") setA(prev, { x: Math.min(ax, bx), y: Math.min(ay, by), width: Math.abs(bx - ax), height: Math.abs(by - ay) });
+      if (herr === "rect" || herr === "censurar") setA(prev, { x: Math.min(ax, bx), y: Math.min(ay, by), width: Math.abs(bx - ax), height: Math.abs(by - ay) });
       else if (herr === "circulo") setA(prev, { cx: (ax + bx) / 2, cy: (ay + by) / 2, rx: Math.abs(bx - ax) / 2, ry: Math.abs(by - ay) / 2 });
       else setA(prev, { x1: ax, y1: ay, x2: bx, y2: by, "marker-end": "" });
       gesto.fin = [x, y];
@@ -613,6 +620,7 @@ function alPulsar(e) {
       const fin = G.fin || G.p0, a = G.p0;
       const dxp = Math.abs(fin[0] - a[0]) * r.width, dyp = Math.abs(fin[1] - a[1]) * r.height;
       if (herr === "flecha" ? Math.hypot(dxp, dyp) < 12 : (dxp < 6 || dyp < 6)) return;
+      if (herr === "censurar") { if (window.censurarAnadir) window.censurarAnadir(pag, a, fin); return; }
       const base = { id: nuevoId(), pag, color, grosor, vw: g.w, vh: g.h };
       const it = herr === "flecha" ? { ...base, tipo: "flecha", x1: a[0], y1: a[1], x2: fin[0], y2: fin[1] }
         : { ...base, tipo: herr, x: Math.min(a[0], fin[0]), y: Math.min(a[1], fin[1]), w: Math.abs(fin[0] - a[0]), h: Math.abs(fin[1] - a[1]) };
@@ -895,6 +903,7 @@ window.usarDeFilaAnotar = usarDeFila;
 window.repartirFilaAnotar = () => { anchos = null; repartirFila(); };
 window.olvidarAnotaciones = () => { items = []; sel = null; if (activo) refrescar(); };   // tras quitar todas las anotaciones (paginas.js): no deben quedar cajas de las borradas
 window.salirAnotar = salirAnotar;
+window.refrescarAnotar = refrescar;                         // censurar.js: tras cambiar los recuadros pendientes
 window.vaciarAnotar = vaciarTinta;
 window.elegirHerrAnotar = elegirHerr;                       // barrita flotante del visor de PC
 window.herrAnotarActual = () => (activo && herr ? herr : null);

@@ -47,6 +47,7 @@ function herramientasOrganizar(c) {
     `<div class="org-fila">${b("org-borrar", t("orgBorrar"), "peligro")}${b("org-duplicar", t("orgDuplicar"))}</div>` +
     `<div class="org-fila">${b("org-blanco", t("orgBlanco"))}${b("org-invertir", t("orgInvertir"))}</div>` +
     `<div class="org-fila">${b("org-quitar-blancos", t("hdQuitarBlancos"))}</div>` +
+    `<h3 class="ap-tit">${eh(t("igTitulo"))}</h3>` + formularioIgualar() +   // paginas.js
     `<h3 class="ap-tit">${eh(t("hdCortar"))}</h3>` +
     `<p class="nota">${eh(t("orgPartirNota"))}</p>` +
     `<div class="org-fila">${b("org-partir-ancho", t("orgPartirAncho"))}${b("org-partir-alto", t("orgPartirAlto"))}</div>` +
@@ -54,6 +55,8 @@ function herramientasOrganizar(c) {
     `<div class="org-fila"><input class="texto" id="org-m-arriba" type="number" min="0" step="0.5" placeholder="${eh(t("orgMArriba"))}"><input class="texto" id="org-m-abajo" type="number" min="0" step="0.5" placeholder="${eh(t("orgMAbajo"))}"></div>` +
     `<div class="org-fila"><input class="texto" id="org-m-izq" type="number" min="0" step="0.5" placeholder="${eh(t("orgMIzq"))}"><input class="texto" id="org-m-der" type="number" min="0" step="0.5" placeholder="${eh(t("orgMDer"))}"></div>` +
     `<div class="org-fila">${b("org-m-igualar", t("orgMIguales"))}${b("org-recortar", t("orgRecortarBtn"), "primario")}</div>` +
+    `<h3 class="ap-tit">${eh(t("hdDocumento"))}</h3>` +
+    `<div class="org-fila">${b("org-datos", t("dtEditar"))}${b("org-indice", t("inAbrir"))}</div>` +
     `<h3 class="ap-tit">${eh(t("hdSepJunt"))}</h3>` +
     `<div class="org-fila">${b("org-extraer", t("orgExtraer"), "primario")}</div>` +
     `<p class="nota">${eh(t("orgDivRangos"))}</p>` +
@@ -96,6 +99,8 @@ function herramientasOrganizar(c) {
   $("org-duplicar").onclick = () => { contarUso("duplicar"); duplicarMarcadas(); };
   $("org-invertir").onclick = () => { contarUso("invertir"); invertirOrden(); };
   $("org-quitar-blancos").onclick = () => { contarUso("quitarblancos"); buscarEnBlanco(); };   // paginas.js
+  enlazarPaginas("ig"); $("org-igualar").onclick = igualarTamano;   // paginas.js
+  $("org-datos").onclick = abrirDatosCaja; $("org-indice").onclick = () => { contarUso("indice"); abrirIndiceCaja(); };
   $("org-intercalar").onclick = () => { contarUso("intercalar"); intercalarConOtro($("org-inter-rev").checked); };
   $("org-partir-ancho").onclick = () => { contarUso("partir"); partirPaginas("ancho"); };
   $("org-partir-alto").onclick = () => { contarUso("partir"); partirPaginas("alto"); };
@@ -261,7 +266,7 @@ async function editarDoc(fn) {   // devuelve true si el documento cambió
   ocupado(true);
   try {
     const L = await cargarPdfLib();
-    const d = await L.PDFDocument.load(bytesDoc);
+    const d = await L.PDFDocument.load(bytesDoc, { updateMetadata: false });   // no reescribe Producer/ModDate (si no, «Borrar todos los datos» no duraría)
     const nueva = await fn(d, L);
     if (nueva === false) return false;   // no había nada que hacer
     const salida = await d.save();

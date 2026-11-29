@@ -354,3 +354,304 @@ async function buscarEnBlanco() {
   if (r.boton !== "ok") return;
   await editarDoc(doc2 => { blancas.slice().reverse().forEach(i => doc2.removePage(i)); return []; });
 }
+
+// ---------------------------------------------------------------- caja de diálogo con contenido propio (móvil y botones de Organizar)
+/** Abre la caja de abajo con un título y un contenido que rellena «rellenar(contenedor, cerrar)». Devuelve la función que la cierra. */
+function abrirCaja(titulo, rellenar) {
+  const caja = $("caja-dialogo");
+  caja.innerHTML = `<h2>${eh(titulo)}</h2><div id="caja-cont" class="caja-cont"></div><div class="botones"><button id="caja-cerrar">${eh(t("cerrar"))}</button></div>`;
+  const cerrar = () => { $("dialogo").hidden = true; cierraDialogo = null; };
+  $("caja-cerrar").onclick = cerrar;
+  $("dialogo").onclick = e => { if (e.target === $("dialogo")) cerrar(); };
+  cierraDialogo = cerrar;
+  $("dialogo").hidden = false;
+  rellenar($("caja-cont"), cerrar);
+  return cerrar;
+}
+const infoDocumento = async () => { const d = Visor.documento(); if (!d) return {}; try { return (await d.getMetadata()).info || {}; } catch (e) { return {}; } };
+
+// ---------------------------------------------------------------- datos del documento (título, autor, asunto y palabras clave)
+/** Formulario de los datos del documento dentro de «c». info: el /Info que lee pdf.js. alTerminar: se llama tras guardar o borrar (opcional). */
+function formularioDatos(c, info, alTerminar) {
+  const campo = (id, clave, v) => `<label class="cv-campo"><span>${eh(t(clave))}</span><input id="${id}" type="text" value="${eh(v || "")}"></label>`;
+  c.insertAdjacentHTML("beforeend",
+    campo("dt-titulo", "prTitulo", info.Title) + campo("dt-autor", "prAutor", info.Author) +
+    campo("dt-asunto", "dtAsunto", info.Subject) + campo("dt-claves", "dtClaves", info.Keywords) +
+    `<div class="org-fila"><button id="dt-guardar" class="primario">${eh(t("dtGuardar"))}</button></div>` +
+    `<div class="org-fila"><button id="dt-borrar" class="peligro">${eh(t("dtBorrar"))}</button></div>`);
+  $("dt-guardar").onclick = () => guardarDatos(alTerminar);
+  $("dt-borrar").onclick = () => borrarDatos(alTerminar);
+}
+
+async function guardarDatos(alTerminar) {
+  if (!Visor.abierto() || !esPdf || ocupadoOrg) return;
+  const v = id => limpiaLinea($(id).value);
+  const titulo = v("dt-titulo"), autor = v("dt-autor"), asunto = v("dt-asunto"), claves = v("dt-claves");
+  contarUso("datos");
+  const ok = await editarDoc(d => {
+    d.setTitle(titulo); d.setAuthor(autor); d.setSubject(asunto);
+    d.setKeywords(claves ? [claves] : []);   // el texto tal cual, sin partirlo
+  });
+  if (ok) { aviso(t("dtGuardado")); if (alTerminar) alTerminar(); }
+}
+
+/** Deja vacíos título, autor, asunto, palabras clave, creador, productor y fechas, y quita el XMP (/Metadata del catálogo). */
+async function borrarDatos(alTerminar) {
+  if (!Visor.abierto() || !esPdf || ocupadoOrg) return;
+  const r = await dialogo({ titulo: t("dtBorrarTitulo"), texto: t("dtBorrarTexto"),
+    botones: [{ texto: t("cancelar"), valor: null }, { texto: t("borrar"), valor: "ok", clase: "peligro" }] });
+  if (r.boton !== "ok") return;
+  contarUso("datos");
+  const ok = await editarDoc((d, L) => {
+    const N = n => L.PDFName.of(n), info = d.getInfoDict();
+    ["Title", "Author", "Subject", "Keywords", "Creator", "Producer", "CreationDate", "ModDate"].forEach(k => info.delete(N(k)));
+    const xmp = d.catalog.get(N("Metadata"));
+    d.catalog.delete(N("Metadata"));
+    if (xmp instanceof L.PDFRef) d.context.delete(xmp);
+  });
+  if (ok) { aviso(t("dtBorrado")); if (alTerminar) alTerminar(); }
+}
+
+/** Móvil (y botón de Organizar): el formulario en una caja. */
+async function abrirDatosCaja() {
+  if (!Visor.abierto() || !esPdf) { aviso(t("orgSoloPdf")); return; }
+  const info = await infoDocumento();
+  abrirCaja(t("dtMenu"), (c, cerrar) => formularioDatos(c, info, cerrar));
+}
+
+// ---------------------------------------------------------------- igualar el tamaño de las páginas
+const TAMANOS_IG = { a4: [595.28, 841.89], a5: [419.53, 595.28], carta: [612, 792] };   // pt
+
+function formularioIgualar() {
+  return campoCv("ig-tam", "igTamano", [["a4", "A4"], ["a5", "A5"], ["carta", t("pcCarta")], ["primera", t("igPrimera")]], "a4") +
+    campoCv("ig-ori", "igOrient", [["auto", t("igAuto")], ["ver", t("igVert")], ["hor", t("igHor")]], "auto") +
+    campoPaginas("ig") +
+    `<p class="nota">${eh(t("igNota"))}</p>` +
+    `<div class="org-fila"><button id="org-igualar" class="primario">${eh(t("igBoton"))}</button></div>`;
+}
+
+/**
+ * Cada página se incrusta (embedPage) como objeto de formulario y se dibuja escalada y centrada dentro de la MISMA página,
+ * que cambia de tamaño: así la página conserva su referencia y siguen valiendo los enlaces internos, el índice y los campos.
+ * Sin rasterizar. Se tiene en cuenta la rotación y el CropBox (la caja visible).
+ */
+async function igualarTamano() {
+  if (!Visor.abierto() || !esPdf || ocupadoOrg) return;
+  const idx = leerPaginas("ig");
+  if (!idx) return;
+  if (!idx.length) { aviso(t("hdNingunaPag")); return; }
+  const tam = $("ig-tam").value, ori = $("ig-ori").value;
+  contarUso("igualar");
+  let perdidas = 0;
+  const ok = await editarDoc(async (d, L) => {
+    const N = n => L.PDFName.of(n);
+    let base = TAMANOS_IG[tam];
+    if (!base) { const g = conversorPagina(d.getPage(0)); base = [g.vw, g.vh]; }
+    const corto = Math.min(base[0], base[1]), largo = Math.max(base[0], base[1]);
+    const num = (arr, k) => { const x = arr.lookup(k); return x && typeof x.asNumber === "function" ? x.asNumber() : 0; };
+    for (const i of idx) {
+      const p = d.getPage(i), { vw, vh, giro } = conversorPagina(p), cb = p.getCropBox();
+      const horiz = ori === "auto" ? vw > vh : ori === "hor";
+      const W = horiz ? largo : corto, H = horiz ? corto : largo;
+      const s = Math.min(W / vw, H / vh), ou = (W - vw * s) / 2, ov = (H - vh * s) / 2;
+      // punto del PDF viejo → punto visto (u desde la izquierda, v desde arriba) → punto del PDF nuevo (sin girar)
+      const aNuevo = (x, y) => {
+        x -= cb.x; y -= cb.y;
+        const [u, v] = giro === 90 ? [y, x] : giro === 180 ? [cb.width - x, y] : giro === 270 ? [cb.height - y, cb.width - x] : [x, cb.height - y];
+        return [ou + u * s, H - (ov + v * s)];
+      };
+      let emb = null;
+      try { emb = await d.embedPage(p, { left: cb.x, bottom: cb.y, right: cb.x + cb.width, top: cb.y + cb.height }); await emb.embed(); }
+      catch (e) { emb = null; }   // página sin contenido: solo cambia de tamaño
+      // matriz de la página vieja (con su origen en el CropBox) a la nueva
+      const o = aNuevo(cb.x, cb.y), ex = aNuevo(cb.x + 1, cb.y), ey = aNuevo(cb.x, cb.y + 1);
+      const m = [ex[0] - o[0], ex[1] - o[1], ey[0] - o[0], ey[1] - o[1], o[0], o[1]].map(x => +x.toFixed(6));
+      if (emb) {
+        p.node.set(N("Contents"), d.context.register(d.context.stream(`q ${m.join(" ")} cm /NataP Do Q`)));
+        p.node.set(N("Resources"), d.context.obj({ XObject: { NataP: emb.ref } }));
+      } else p.node.delete(N("Contents"));
+      p.setMediaBox(0, 0, W, H); p.setCropBox(0, 0, W, H);
+      ["TrimBox", "BleedBox", "ArtBox", "Thumb"].forEach(k => p.node.delete(N(k)));
+      p.setRotation(L.degrees(0));
+      // anotaciones: en páginas sin girar se llevan todas con su geometría; en las giradas solo enlaces y campos (su apariencia no sabe girar)
+      const arr = p.node.lookupMaybe(N("Annots"), L.PDFArray);
+      if (arr) for (let k = arr.size() - 1; k >= 0; k--) {
+        const ref = arr.get(k), dic = arr.lookupMaybe(k, L.PDFDict);
+        if (!dic) continue;
+        const st = dic.lookupMaybe(N("Subtype"), L.PDFName), sub = st ? st.decodeText() : "";
+        const girada = giro !== 0;
+        if (girada && sub !== "Link" && sub !== "Widget") {
+          arr.remove(k); if (sub !== "Popup") perdidas++;
+          if (ref instanceof L.PDFRef) d.context.delete(ref);
+          continue;
+        }
+        const rect = dic.lookupMaybe(N("Rect"), L.PDFArray);
+        if (rect && rect.size() >= 4) {
+          const a = aNuevo(num(rect, 0), num(rect, 1)), b = aNuevo(num(rect, 2), num(rect, 3));
+          dic.set(N("Rect"), d.context.obj([Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]));
+        }
+        if (!girada) {   // puntos de resaltados, trazos, líneas y polígonos
+          const llevar = lista => {
+            const sal = [];
+            for (let q = 0; q + 1 < lista.size(); q += 2) {
+              const a = lista.lookup(q), b = lista.lookup(q + 1);
+              if (!a || !b || typeof a.asNumber !== "function") return null;
+              sal.push(...aNuevo(a.asNumber(), b.asNumber()));
+            }
+            return sal;
+          };
+          for (const clave of ["QuadPoints", "Vertices", "L", "CL"]) {
+            const lista = dic.lookupMaybe(N(clave), L.PDFArray), sal = lista && llevar(lista);
+            if (sal) dic.set(N(clave), d.context.obj(sal));
+          }
+          const ink = dic.lookupMaybe(N("InkList"), L.PDFArray);
+          if (ink) {
+            const trazos = [];
+            for (let q = 0; q < ink.size(); q++) { const l = ink.lookupMaybe(q, L.PDFArray), sal = l && llevar(l); if (sal) trazos.push(sal); }
+            dic.set(N("InkList"), d.context.obj(trazos));
+          }
+        }
+      }
+    }
+  });
+  if (ok) aviso(t("igHecho", idx.length) + (perdidas ? " " + t("igPierdeAnot", perdidas) : ""));
+}
+
+// ---------------------------------------------------------------- índice (marcadores, /Outlines): un nivel editable
+// Se trabaja con la lista del primer nivel; cada marcador conserva sus hijos (First, Last y Count) al moverse.
+/** Raíz del índice: {dic, ref}; con «crear» se hace una vacía si no hay. */
+function raizIndice(d, L, crear) {
+  const N = n => L.PDFName.of(n);
+  let dic = d.catalog.lookupMaybe(N("Outlines"), L.PDFDict), ref = d.catalog.get(N("Outlines"));
+  if (!dic && crear) { dic = d.context.obj({ Type: N("Outlines"), Count: 0 }); ref = null; }
+  if (dic && !(ref instanceof L.PDFRef)) { ref = d.context.register(dic); d.catalog.set(N("Outlines"), ref); }
+  return dic ? { dic, ref } : null;
+}
+/** Marcadores del primer nivel, en orden: [{ref, dic}]. */
+function listaIndice(d, L, raiz) {
+  const N = n => L.PDFName.of(n), out = [], vistos = new Set();
+  let ref = raiz.dic.get(N("First"));
+  while (ref instanceof L.PDFRef && !vistos.has(ref.toString())) {
+    vistos.add(ref.toString());
+    const dic = d.context.lookup(ref, L.PDFDict);
+    if (!dic) break;
+    out.push({ ref, dic }); ref = dic.get(N("Next"));
+  }
+  return out;
+}
+/** Vuelve a enlazar la lista (Parent, Prev, Next) y a escribir First, Last y Count de la raíz. Sin marcadores, quita el índice. */
+function enlazarIndice(d, L, raiz, items) {
+  const N = n => L.PDFName.of(n);
+  if (!items.length) { d.catalog.delete(N("Outlines")); d.context.delete(raiz.ref); return; }
+  let total = 0;
+  items.forEach((it, k) => {
+    it.dic.set(N("Parent"), raiz.ref);
+    if (k > 0) it.dic.set(N("Prev"), items[k - 1].ref); else it.dic.delete(N("Prev"));
+    if (k < items.length - 1) it.dic.set(N("Next"), items[k + 1].ref); else it.dic.delete(N("Next"));
+    const c = it.dic.lookupMaybe(N("Count"), L.PDFNumber);
+    total += 1 + (c && c.asNumber() > 0 ? c.asNumber() : 0);
+  });
+  raiz.dic.set(N("First"), items[0].ref); raiz.dic.set(N("Last"), items[items.length - 1].ref);
+  raiz.dic.set(N("Count"), L.PDFNumber.of(total));
+}
+/** Borra del documento todos los descendientes de un marcador. */
+function borrarHijosIndice(d, L, dic) {
+  const N = n => L.PDFName.of(n);
+  let ref = dic.get(N("First")); const vistos = new Set();
+  while (ref instanceof L.PDFRef && !vistos.has(ref.toString())) {
+    vistos.add(ref.toString());
+    const h = d.context.lookup(ref, L.PDFDict);
+    if (!h) break;
+    const sig = h.get(N("Next"));
+    borrarHijosIndice(d, L, h); d.context.delete(ref); ref = sig;
+  }
+}
+/** Hace un cambio en la lista del primer nivel con una sola editarDoc: fn(items, d, L) la modifica a su sitio. */
+function cambiarIndice(fn) {
+  contarUso("indice");
+  return editarDoc((d, L) => {
+    const raiz = raizIndice(d, L, true), items = listaIndice(d, L, raiz);
+    if (fn(items, d, L) === false) return false;
+    enlazarIndice(d, L, raiz, items);
+  });
+}
+const pedirNombreMarcador = (titulo, valor) => dialogo({ titulo, campo: { valor }, botones: [{ texto: t("cancelar"), valor: null }, { texto: t("aceptar"), valor: "ok", clase: "primario" }] });
+
+/** Añade al final un marcador que lleva a la página que se está viendo (pide el nombre). */
+async function indiceAnadir() {
+  if (!Visor.abierto() || !esPdf) return false;
+  const n = Visor.pagina(), r = await pedirNombreMarcador(t("inNombre"), t("pcPaginaN", n + 1));
+  const nombre = limpiaLinea(r.valor || "");
+  if (r.boton !== "ok" || !nombre) return false;
+  return cambiarIndice((items, d, L) => {
+    const dic = d.context.obj({ Title: L.PDFHexString.fromText(nombre), Dest: [d.getPage(n).ref, L.PDFName.of("XYZ"), null, null, null] });
+    items.push({ ref: d.context.register(dic), dic });
+  });
+}
+async function indiceRenombrar(k, actual) {
+  const r = await pedirNombreMarcador(t("inRenombrar"), actual || "");
+  const nombre = limpiaLinea(r.valor || "");
+  if (r.boton !== "ok" || !nombre) return false;
+  return cambiarIndice((items, d, L) => { if (!items[k]) return false; items[k].dic.set(L.PDFName.of("Title"), L.PDFHexString.fromText(nombre)); });
+}
+async function indiceBorrar(k, titulo) {
+  const r = await dialogo({ titulo: t("inBorrarTitulo"), texto: t("inBorrarTexto", titulo || "—"),
+    botones: [{ texto: t("cancelar"), valor: null }, { texto: t("borrar"), valor: "ok", clase: "peligro" }] });
+  if (r.boton !== "ok") return false;
+  return cambiarIndice((items, d, L) => {
+    if (!items[k]) return false;
+    borrarHijosIndice(d, L, items[k].dic); d.context.delete(items[k].ref); items.splice(k, 1);
+  });
+}
+function indiceMover(k, dir) {
+  return cambiarIndice(items => {
+    const j = k + dir;
+    if (!items[k] || j < 0 || j >= items.length) return false;
+    [items[k], items[j]] = [items[j], items[k]];
+  });
+}
+/** Botones ↑ ↓ ✎ ✕ de un marcador del primer nivel (k = su posición, total = cuántos hay). «despues» se llama al acabar (opcional). */
+function accionesIndice(k, titulo, total, despues) {
+  const s = document.createElement("span"); s.className = "ind-acc";
+  const boton = (txt, clave, apagado, fn) => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = txt; b.title = t(clave); b.setAttribute("aria-label", t(clave)); b.disabled = apagado;
+    b.onclick = async e => { e.stopPropagation(); await fn(); if (despues) despues(); };
+    s.appendChild(b);
+  };
+  boton("↑", "inSubir", k === 0, () => indiceMover(k, -1));
+  boton("↓", "inBajar", k === total - 1, () => indiceMover(k, 1));
+  boton("✎", "inRenombrar", false, () => indiceRenombrar(k, titulo));
+  boton("✕", "inBorrar", false, () => indiceBorrar(k, titulo));
+  return s;
+}
+/** Botón «Añadir marcador en esta página» (despues: igual que en accionesIndice). */
+function botonAnadirMarcador(despues) {
+  const f = document.createElement("div"); f.className = "org-fila";
+  const b = document.createElement("button"); b.type = "button"; b.className = "primario"; b.textContent = t("inAnadir");
+  b.onclick = async () => { await indiceAnadir(); if (despues) despues(); };
+  f.appendChild(b); return f;
+}
+
+/** Móvil (y botón de Organizar): el índice en una caja; tocar un marcador va a su página. */
+async function abrirIndiceCaja() {
+  if (!Visor.abierto()) return;
+  const d = Visor.documento(); let out = [];
+  if (d) { try { out = (await d.getOutline()) || []; } catch (e) { out = []; } }
+  abrirCaja(t("pcIndice"), (c, cerrar) => {
+    if (esPdf) c.appendChild(botonAnadirMarcador(abrirIndiceCaja));
+    if (!out.length) { c.insertAdjacentHTML("beforeend", `<p class="nota">${eh(t("pcSinIndice"))}</p>`); return; }
+    const ir = async it => {
+      if (it.dest) { const i = await VisorPc.destinoAPagina(d, it.dest); if (i >= 0) { cerrar(); Visor.irA(i); } }
+    };
+    const pintar = (lista, nivel) => lista.forEach((it, k) => {
+      const fila = document.createElement("div"); fila.className = "caja-ind-fila"; fila.style.marginLeft = nivel * 16 + "px";
+      const b = document.createElement("button"); b.type = "button"; b.className = "ind-t"; b.textContent = it.title || "—";
+      b.onclick = () => ir(it);
+      fila.appendChild(b);
+      if (nivel === 0 && esPdf) fila.appendChild(accionesIndice(k, it.title, lista.length, abrirIndiceCaja));
+      c.appendChild(fila);
+      if (it.items && it.items.length) pintar(it.items, nivel + 1);
+    });
+    pintar(out, 0);
+  });
+}

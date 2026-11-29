@@ -415,3 +415,16 @@ label.calarma:has(> input:checked) { color: var(--acento); }
     border: 1px solid var(--borde); border-radius: 10px; color: var(--suave); font-size: .9rem; }
   #pestanas kbd { font: inherit; font-size: .78rem; padding: 1px 6px; border: 1px solid var(--borde); border-radius: 6px; background: var(--tarjeta); }
 }
+
+/* hoja en modo oscuro: solo la vista (lienzos de las páginas y miniaturas), nunca el PDF ni las capas de anotaciones */
+:root[data-hoja="oscura"] .pagina canvas, :root[data-hoja="oscura"] .pagina img,
+:root[data-hoja="oscura"] .org-pag .hoja canvas, :root[data-hoja="oscura"] .mini .mini-hoja img, :root[data-hoja="oscura"] .mini .mini-hoja canvas { filter: invert(1) hue-rotate(180deg); }
+:root[data-hoja="oscura"] .pagina, :root[data-hoja="oscura"] .org-pag .hoja, :root[data-hoja="oscura"] .mini .mini-hoja { background: #000; }
+/* datos del documento e índice editable */
+.dt-form { display: grid; gap: 8px; margin-top: 10px; }
+.caja-cont { display: grid; gap: 8px; max-height: 60vh; overflow-y: auto; }
+.ind-acc { display: flex; flex: none; }
+.ind-acc button { min-width: 30px; min-height: 30px; padding: 0 4px; background: none; border-radius: 8px; color: var(--suave); }
+.ind-acc button:disabled { opacity: .3; }
+.caja-ind-fila { display: flex; align-items: center; gap: 2px; background: var(--tarjeta); border-radius: 12px; }
+.caja-ind-fila .ind-t { flex: 1; min-width: 0; background: none; text-align: left; overflow-wrap: anywhere; }

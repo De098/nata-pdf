@@ -120,18 +120,20 @@ const VisorPc = (() => {
     if (it.dest) { const i = await destinoAPagina(d, it.dest); if (i >= 0) Visor.irA(i); }
     else if (it.url && /^https?:/i.test(it.url)) Plataforma.abrirEnlace(it.url);
   }
-  function arbol(lista, d, nivel) {
+  function arbol(lista, d, nivel, editable) {
     const raiz = document.createElement("div"); raiz.className = nivel ? "ind-hijos" : "ind-raiz";
-    lista.forEach(it => {
+    lista.forEach((it, k) => {
       const fila = document.createElement("div"); fila.className = "ind-fila";
       const car = document.createElement("button"); car.type = "button"; car.className = "ind-car";
       const b = document.createElement("button"); b.type = "button"; b.className = "ind-t"; b.textContent = it.title || "—";
       if (it.bold) b.style.fontWeight = "800";
       if (it.italic) b.style.fontStyle = "italic";
       b.onclick = () => irAEntrada(d, it);
-      fila.append(car, b); raiz.appendChild(fila);
+      fila.append(car, b);
+      if (nivel === 0 && editable) fila.appendChild(accionesIndice(k, it.title, lista.length));   // paginas.js: subir, bajar, renombrar y borrar
+      raiz.appendChild(fila);
       if (it.items && it.items.length) {
-        const hijos = arbol(it.items, d, nivel + 1); hijos.hidden = true;
+        const hijos = arbol(it.items, d, nivel + 1, editable); hijos.hidden = true;
         car.textContent = "▸";
         car.onclick = () => { hijos.hidden = !hijos.hidden; car.textContent = hijos.hidden ? "▸" : "▾"; };
         raiz.appendChild(hijos);
@@ -143,8 +145,10 @@ const VisorPc = (() => {
     const d = Visor.documento(); let out = null;
     if (d) { try { out = await d.getOutline(); } catch (e) { out = null; } }
     if (tk !== tokenPanel) return;
-    if (!out || !out.length) { cont.innerHTML = `<p class="nota">${eh(t("pcSinIndice"))}</p>`; return; }
-    cont.replaceChildren(arbol(out, d, 0));
+    cont.replaceChildren();
+    if (esPdf) cont.appendChild(botonAnadirMarcador());   // paginas.js: marcador nuevo en la página actual
+    if (!out || !out.length) { cont.insertAdjacentHTML("beforeend", `<p class="nota">${eh(t("pcSinIndice"))}</p>`); return; }
+    cont.appendChild(arbol(out, d, 0, esPdf));
   }
 
   // -------- comentarios (anotaciones de todas las páginas)
@@ -191,13 +195,18 @@ const VisorPc = (() => {
     if (tk !== tokenPanel) return;
     let prog = info.Creator || "";
     if (info.Producer && info.Producer !== prog) prog = prog ? `${prog} (${info.Producer})` : info.Producer;
-    const filas = [
+    const filas = [   // título y autor van en el formulario de debajo
       ["prNombre", doc ? doc.nombre : ""], ["prPaginas", Visor.total() || ""], ["prTamPagina", textoTam(Visor.pagina()), "pr-tam"],
-      ["prTitulo", info.Title], ["prAutor", info.Author], ["prPrograma", prog],
+      ["prPrograma", prog],
       ["prCreado", fechaPdf(info.CreationDate)], ["prModificado", fechaPdf(info.ModDate)], ["prVersion", info.PDFFormatVersion]
     ];
     cont.innerHTML = `<dl class="props">` + filas.map(([k, v, id]) =>
       `<dt>${eh(t(k))}</dt><dd${id ? ` id="${id}"` : ""}>${eh(v == null || v === "" ? "—" : v)}</dd>`).join("") + `</dl>`;
+    if (esPdf && Visor.abierto()) {   // datos editables (paginas.js)
+      const f = document.createElement("div"); f.className = "dt-form";
+      f.innerHTML = `<h3 class="ap-tit">${eh(t("hdDatos"))}</h3>`;
+      cont.appendChild(f); formularioDatos(f, info);
+    }
   }
 
   // ---------------------------------------------------------------- medidas de la página
@@ -429,5 +438,5 @@ const VisorPc = (() => {
   /** Atrás/Escape: si hay mano o recorte activos, se vuelve a Seleccionar (true = se ha usado). */
   function soltarModo() { if (modo === "sel") return false; ponerModo("sel"); return true; }
 
-  return { iniciar, pintar, nuevoDocumento, alAbrir, alCambiar, sincronizar, cerrarPanel, soltarModo };
+  return { destinoAPagina, iniciar, pintar, nuevoDocumento, alAbrir, alCambiar, sincronizar, cerrarPanel, soltarModo };
 })();

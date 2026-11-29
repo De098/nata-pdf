@@ -68,7 +68,7 @@ const ICO = (() => {
 const ic = (nombre, clase = "") => `<span class="ico ${clase}">${ICO[nombre]}</span>`;
 
 // ---------------------------------------------------------------- ajustes (localStorage)
-const AJ_DEF = { idioma: "sistema", tema: "claro", letra: "normal", alAbrir: "inicio", nRecientes: "10", tamAbrir: "ancho", pantalla: false, barra: "recordar", barraOri: "horizontal", pestanas: true };
+const AJ_DEF = { idioma: "sistema", tema: "claro", letra: "normal", alAbrir: "inicio", nRecientes: "10", tamAbrir: "ancho", pantalla: false, barra: "recordar", barraOri: "horizontal", pestanas: true, hojaOscura: false };
 let AJ = { ...AJ_DEF };
 function cargarAjustes() { try { AJ = { ...AJ_DEF, ...JSON.parse(localStorage.getItem("nata.ajustes") || "{}") }; } catch (e) { AJ = { ...AJ_DEF }; } }
 function guardarAjustes() { try { localStorage.setItem("nata.ajustes", JSON.stringify(AJ)); } catch (e) { /* sin almacenamiento */ } }
@@ -80,6 +80,7 @@ function aplicarAjustes() {
   const osc = AJ.tema === "oscuro" || (AJ.tema === "sistema" && matchMedia("(prefers-color-scheme: dark)").matches);
   if (osc) document.documentElement.dataset.tema = "oscuro"; else delete document.documentElement.dataset.tema;
   const zLetra = (FACTOR_LETRA[AJ.letra] || 1) * Math.max(1, Plataforma.escalaLetra());
+  if (AJ.hojaOscura) document.documentElement.dataset.hoja = "oscura"; else delete document.documentElement.dataset.hoja;   // solo la vista de la hoja (estilo.css)
   document.documentElement.style.zoom = zLetra;
   $("area").style.zoom = 1 / zLetra;   // el documento se ve a su tamaño: lo agranda el zoom propio del visor
   traducirPagina();
@@ -389,8 +390,14 @@ async function compartirDoc() {
 }
 
 function menuVisor() {
+  const ancho = matchMedia("(min-width: 900px)").matches;   // en el PC Índice y Propiedades ya tienen su panel
   menu($("vmas"), [
     { texto: t("irPagina"), icono: "pagina", accion: irAPagina },
+    ...(ancho ? [] : [
+      { texto: t("pcIndice"), icono: "indice", desactivado: !esPdf, accion: () => { contarUso("indice"); abrirIndiceCaja(); } },
+      { texto: t("dtMenu"), icono: "props", desactivado: !esPdf, accion: abrirDatosCaja }
+    ]),
+    { texto: t(AJ.hojaOscura ? "hojaClara" : "hojaOscura"), icono: "ver", accion: () => { AJ.hojaOscura = !AJ.hojaOscura; guardarAjustes(); aplicarAjustes(); } },
     { texto: t("compartir"), icono: "compartir", accion: compartirDoc },
     { texto: t("ajustes"), icono: "rueda", accion: () => irAjustes("visor") },
     "sep",
@@ -486,6 +493,7 @@ function pintarAjustes() {
       campo("barra", "aj_barra", [["sitio", t("o_barraSitio")], ["recordar", t("o_barraRecordar")]]).replace('class="campo"', 'class="campo solo-pc"') +   // solo en el PC
       campo("barraOri", "aj_barraOri", [["horizontal", t("o_horizontal")], ["vertical", t("o_vertical")]]).replace('class="campo"', 'class="campo solo-pc"') +
       `<div class="campo"><label class="calarma"><span>${eh(t("aj_pantalla"))}</span><input type="checkbox" data-aj="pantalla"${AJ.pantalla ? " checked" : ""}></label></div>` +
+      `<div class="campo"><label class="calarma"><span>${eh(t("hojaOscura"))}</span><input type="checkbox" data-aj="hojaOscura"${AJ.hojaOscura ? " checked" : ""}></label></div>` +
       `<div class="campo solo-pc"><label class="calarma"><span>${eh(t("aj_pestanas"))}</span><input type="checkbox" data-aj="pestanas"${AJ.pestanas ? " checked" : ""}></label></div>` +
     `</div><h2 class="seccion">${eh(t("aj_acerca"))}</h2><div class="grupo">` +
       `<div class="campo"><span>${eh(t("aj_version"))}</span><span class="valor" style="font-weight:400">${VERSION}</span></div>` +
@@ -517,6 +525,9 @@ const HERRAMIENTAS = {
   partir: { grupo: "organizar", ic: "pagina", nom: "h_partir", el: "org-partir-ancho" },
   recortar: { grupo: "organizar", ic: "doc", nom: "h_recortar", el: "org-recortar" },
   quitarblancos: { grupo: "organizar", ic: "pagina", nom: "hdQuitarBlancos", el: "org-quitar-blancos" },
+  igualar: { grupo: "organizar", ic: "pagina", nom: "igTitulo", el: "org-igualar" },
+  datos: { grupo: "organizar", ic: "props", nom: "hdDatos", el: "org-datos" },
+  indice: { grupo: "organizar", ic: "indice", nom: "hdIndice", el: "org-indice" },
   resaltar: { grupo: "anotar", ic: "resaltar", nom: "anH_resaltar", h: "resaltar" },
   subrayar: { grupo: "anotar", ic: "subrayar", nom: "anH_subrayar", h: "subrayar" },
   tachar: { grupo: "anotar", ic: "tachar", nom: "anH_tachar", h: "tachar" },

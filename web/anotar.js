@@ -27,6 +27,7 @@ const HERR = {
   circulo: { ic: "circuloan", color: true, grosor: true, arrastra: true },
   flecha: { ic: "flechaan", color: true, grosor: true, arrastra: true },
   enlace: { ic: "enlace", arrastra: true, enlace: true },        // enlaces a una web, un correo u otra página (enlaces.js)
+  medir: { ic: "medir", arrastra: true, medir: true },           // distancia y área a escala (medir.js)
   censurar: { ic: "censurar", arrastra: true, censura: true }   // los recuadros quedan pendientes (censurar.js) hasta «Aplicar censura»
 };
 // color de una anotación: los de Anotar o, con «n_», los de pósit de las notas (notas.js)
@@ -69,7 +70,7 @@ function herramientasAnotar(c) {
     `<div class="org-fila"><button id="an-limpiar" class="peligro">${eh(t("hdQuitarAnot"))}</button></div>`);
   const boton = id => `<button data-h="${id}" class="an-h">${ic(HERR[id].ic)}<span>${eh(t("anH_" + id))}</span></button>`;
   $("an-herr-1").innerHTML = ["resaltar", "subrayar", "tachar"].map(boton).join("");
-  $("an-herr").innerHTML = ["dibujar", "texto", "nota", "rect", "circulo", "flecha", "enlace", "censurar"].map(boton).join("");
+  $("an-herr").innerHTML = ["dibujar", "texto", "nota", "rect", "circulo", "flecha", "enlace", "medir", "censurar"].map(boton).join("");
   $("an-marca").onclick = () => abrirVista("anotar", "marca");
   $("an-numeros").onclick = () => abrirVista("anotar", "numeros");
   $("an-bates").onclick = () => abrirVista("anotar", "bates");
@@ -111,6 +112,10 @@ function elegirHerr(id) {
   if (herr && HERR[herr].enlace) {   // con texto seleccionado se enlaza ese texto; si no, avisa de que se arrastre un recuadro
     if (window.enlaceAlElegir) window.enlaceAlElegir();
     if (window.innerWidth < 900) cerrarGrupo();
+  } else if (herr && HERR[herr].medir) {
+    if (window.medirAlElegir) window.medirAlElegir();
+    aviso(t("meAviso"));
+    if (window.innerWidth < 900) cerrarGrupo();
   } else if (herr) {
     aviso(t(HERR[herr].marca ? ((matchMedia("(min-width: 900px)").matches && !matchMedia("(pointer: coarse)").matches) ? "anAvisoMarcaPc" : "anAvisoMarca") : HERR[herr].toca ? "anAvisoToca" : HERR[herr].censura ? "cenAviso" : "anAvisoArrastra"));
     if (window.innerWidth < 900) cerrarGrupo();   // en el móvil la bandeja tapa la página: se cierra, la barra flotante sigue
@@ -141,6 +146,7 @@ function refrescar() {
 function opcionesHtml(h) {
   if (h && h.censura) return window.censurarOpciones ? window.censurarOpciones() : "";
   if (h && h.enlace) return window.enlacesOpciones ? window.enlacesOpciones() : "";
+  if (h && h.medir) return window.medirOpciones ? window.medirOpciones() : "";
   let o = "";
   if (h === HERR.nota) {   // notas adhesivas: colores de pósit y la lista de todas
     return `<p class="nota"><b>${eh(t("anColor"))}</b></p><div class="circulos an-col">` +
@@ -162,6 +168,7 @@ function opcionesHtml(h) {
 function enlazarOpciones(cont) {
   if (window.censurarEnlazar) window.censurarEnlazar(cont);
   if (window.enlacesEnlazar) window.enlacesEnlazar(cont);
+  if (window.medirEnlazar) window.medirEnlazar(cont);
   cont.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { color = b.dataset.c; refrescar(); });
   cont.querySelectorAll("[data-cn]").forEach(b => b.onclick = () => { colorNota = b.dataset.cn; refrescar(); });
   cont.querySelectorAll(".an-vernotas").forEach(b => b.onclick = () => Notas.abrirLista());
@@ -200,7 +207,8 @@ function salirAnotar() {
   lz.classList.remove("an-dib", "an-herr");
   document.removeEventListener("keydown", alTecla);
   document.removeEventListener("pointerup", alSoltarRaton);
-  lz.querySelectorAll(".an-capa, .cen-capa, .enl-capa").forEach(e => e.remove());
+  lz.querySelectorAll(".an-capa, .cen-capa, .enl-capa, .med-capa").forEach(e => e.remove());
+  if (window.medirOlvidar) window.medirOlvidar();
   if (barra) { barra.remove(); barra = null; }
   marcarFila();
 }
@@ -235,10 +243,11 @@ const dibuja = () => { const h = herr && HERR[herr]; return !!(h && (h.tinta || 
 /** Llega un segundo dedo: se cancela el trazo en curso y el gesto de dos dedos (desplazar/zoom) queda para el visor. No se frena nada. */
 function alTocarDedo(e) {
   if (e.touches && e.touches.length > 1 && gesto && gesto.cancelar) gesto.cancelar();
+  if (e.touches && e.touches.length > 1 && window.medirCancelar) window.medirCancelar();
 }
 /** Con UN dedo sobre una página y una herramienta de dibujo se cancela el desplazamiento (así el dedo dibuja); con dos o fuera de las páginas no se toca nada. */
 function alMoverDedo(e) {
-  if (!dibuja() || e.touches.length !== 1 || !e.cancelable || !gesto) return;
+  if (!dibuja() || e.touches.length !== 1 || !e.cancelable || !(gesto || (window.medirGesto && window.medirGesto()))) return;
   e.preventDefault();
 }
 
@@ -247,10 +256,10 @@ function vigilar() {
   const paso = () => {
     if (!activo) return;
     if (!Visor.abierto()) {   // mientras se recarga tras un cambio nuestro el visor está un instante cerrado: no es salir
-      if (!ocupadoAn && !ocupadoHist && !(window.enlacesOcupado && window.enlacesOcupado())) { salirAnotar(); return; }   // enlaces.js también escribe en el PDF   // ocupadoHist: deshacer/rehacer (organizar.js)
+      if (!ocupadoAn && !ocupadoHist && !(window.enlacesOcupado && window.enlacesOcupado()) && !(window.medirOcupado && window.medirOcupado())) { salirAnotar(); return; }   // enlaces.js también escribe en el PDF   // ocupadoHist: deshacer/rehacer (organizar.js)
       rafVigia = requestAnimationFrame(paso); return;
     }
-    document.querySelectorAll("#lienzo .an-capa, #lienzo .cen-capa, #lienzo .enl-capa").forEach(cp => {
+    document.querySelectorAll("#lienzo .an-capa, #lienzo .cen-capa, #lienzo .enl-capa, #lienzo .med-capa").forEach(cp => {
       const g = Visor.geomPagina(+cp.dataset.pag);
       if (!g || !g.el.isConnected) { cp.remove(); return; }
       const s = cp.style, l = g.el.offsetLeft + "px", tp = g.el.offsetTop + "px", w = g.el.offsetWidth + "px", h = g.el.offsetHeight + "px";
@@ -279,7 +288,8 @@ function pintarBarra() {
     `<button id="anb-del" class="peligro an-solo-movil" title="${eh(t("anBorrar"))}" aria-label="${eh(t("anBorrar"))}"${sel ? "" : " disabled"}>${ic("borrar")}</button>` +
     `<button id="anb-herr" class="an-solo-movil" title="${eh(t("anHerramientas"))}" aria-label="${eh(t("anHerramientas"))}">⋯</button>`;
   const ap = $("anb-aplicar"); if (ap) ap.onclick = aplicarMarca;
-  if (h && h.censura && window.censurarBotonBarra) window.censurarBotonBarra(barra);   // móvil: «Aplicar censura» a mano
+  if (h && h.censura && window.censurarBotonBarra) window.censurarBotonBarra(barra);
+  if (h && h.medir && window.medirBotonBarra) window.medirBotonBarra(barra);   // móvil: Distancia/Área y «Cerrar área»   // móvil: «Aplicar censura» a mano
   $("anb-undo").onclick = deshacer; $("anb-redo").onclick = rehacerDoc; $("anb-del").onclick = borrarSeleccion;
   $("anb-herr").onclick = () => abrirGrupo("anotar");
   const so = $("anb-soltar"); if (so) so.onclick = () => elegirHerr(herr);   // elegir la misma la apaga
@@ -288,7 +298,7 @@ function pintarBarra() {
 
 // ---------------------------------------------------------------- PC: herramientas en la fila de arriba (sin pestaña ni panel)
 // A la derecha de la fila de Páginas/Organizar/Firmar/Convertir, ocupando como mucho la mitad del hueco libre; lo que no cabe va a «Más ▾».
-const FILA = ["resaltar", "subrayar", "tachar", "dibujar", "texto", "nota", "rect", "circulo", "flecha", "enlace", "censurar"];
+const FILA = ["resaltar", "subrayar", "tachar", "dibujar", "texto", "nota", "rect", "circulo", "flecha", "enlace", "medir", "censurar"];
 let roFila = null, anchos = null;
 const esPc = () => matchMedia("(min-width: 900px)").matches;
 function pintarFilaAnotar(fg) {
@@ -383,6 +393,7 @@ function pintarCapas() {
   const lz = $("lienzo");
   if (window.censurarPintar) window.censurarPintar();   // recuadros pendientes de censurar
   if (window.enlacesPintar) window.enlacesPintar();     // enlaces del PDF (solo con la herramienta Enlace)
+  if (window.medirPintar) window.medirPintar();         // medidas a la vista (solo con la herramienta Medir)
   lz.querySelectorAll(".an-hit").forEach(e => e.remove());
   if (herr) return;   // con una herramienta puesta no se tocan anotaciones
   if (bytesDoc !== escBytes) escanear().then(() => { if (activo) pintarCapas(); });
@@ -581,7 +592,7 @@ function nuevoId() { return "nata-" + Date.now().toString(36) + Math.random().to
 // ---------------------------------------------------------------- 2-4. dibujar, texto, nota y formas con el puntero
 function alPulsar(e) {
   if (!activo || ocupadoAn) return;
-  if (e.target.closest && e.target.closest(".cen-x, .enl-caja")) return;   // la ✕ de un recuadro pendiente de censurar o un enlace (enlaces.js)
+  if (e.target.closest && e.target.closest(".cen-x, .enl-caja, .med-etq")) return;   // la ✕ de un recuadro pendiente de censurar o un enlace (enlaces.js)
   const h = herr && HERR[herr];
   if (!h) { if (!(e.target.closest && e.target.closest(".an-hit")) && sel) { sel = null; refrescar(); } return; }
   if (h.marca) return;                            // seleccionar texto: lo hace el navegador
@@ -591,6 +602,7 @@ function alPulsar(e) {
   const pag = Visor.indiceDePagina(marco); if (pag < 0) return;
   if (e.pointerType !== "touch") e.preventDefault();
   e.stopPropagation();
+  if (h.medir) { if (window.medirPulsar) window.medirPulsar(e, pag, marco); return; }   // medir.js lleva su propio gesto
   if (tinta && tinta.pag !== pag) vaciarTinta();
   clearTimeout(temporizadorTinta);
   const g = Visor.geomPagina(pag), r = g.el.getBoundingClientRect(), lz = $("lienzo");

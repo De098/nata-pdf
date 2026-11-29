@@ -159,12 +159,20 @@ function cerrarMenu() { document.removeEventListener("pointerdown", fueraMenu, t
 // ---------------------------------------------------------------- pantallas y botón atrás
 const pantallaActiva = () => ["inicio", "visor", "ajustes", "crear"].find(p => !$(p).hidden);
 let pantallaPrevia = "inicio";   // a dónde vuelve Ajustes
+let posAntesAjustes = null;   // dónde estaba el visor al ir a Ajustes (para volver al mismo sitio)
 function mostrar(nombre) {
   if (!yendoAdelante) pilaAdelante.length = 0;   // ir a otro sitio a mano borra el «adelante», como en un navegador
+  const antes = pantallaActiva();
+  if (antes === "visor" && nombre === "ajustes") posAntesAjustes = Visor.posicion();
   ["inicio", "visor", "ajustes", "crear"].forEach(p => { $(p).hidden = p !== nombre; });
   Plataforma.pantallaEncendida(nombre === "visor" && !!AJ.pantalla);
   pintarPestanas();   // la barra de pestañas solo se ve en Inicio y Visor (y solo en el PC)
-  if (nombre === "visor") setTimeout(() => Visor.relayout(), 0);
+  if (nombre === "visor") setTimeout(() => {
+    Visor.relayout();
+    // al volver de Ajustes se repinta todo (si no, en el PC y en Android el PDF y las miniaturas podían salir en blanco)
+    if (antes === "ajustes") { if (posAntesAjustes) Visor.irAPosicion(posAntesAjustes); Visor.repintar(); }
+    posAntesAjustes = null;
+  }, 0);
 }
 
 /** Lo llama el botón atrás de Android (y Escape). true = se ha usado; false = no queda nada y la app puede cerrarse. */

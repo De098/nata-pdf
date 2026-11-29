@@ -5,7 +5,8 @@
 //   Navegador normal → input type=file (para probar en Firefox/Chromium sin nada más).
 // Una «ref» es la forma de volver a abrir un archivo: URI en Android, ruta en PC, null en el navegador.
 // API (todo promesas): elegirArchivos, leerArchivo, guardarArchivo, guardarComo, recientes, anotarReciente,
-// quitarReciente, borrarRecientes, archivoInicial, compartir, pantallaEncendida, escalaLetra, heicAJpeg.
+// quitarReciente, borrarRecientes, archivoInicial, compartir, pantallaEncendida, escalaLetra, heicAJpeg,
+// puedeCifrar, permisosPdf, descifrarPdf, cifrarPdf (contraseñas, solo PC).
 const Plataforma = (() => {
   const android = typeof window.NataAndroid !== "undefined";
   const tauri = !android && !!(window.__TAURI__ && window.__TAURI__.core);
@@ -279,8 +280,30 @@ const Plataforma = (() => {
       if (android) { window.NataAndroid.abrirEnlace(url); return; }
       if (tauri) { window.__TAURI__.core.invoke("abrir_enlace", { url }).catch(() => window.open(url, "_blank")); return; }
       window.open(url, "_blank", "noopener");
-    }
+    },
+
+    // ---------- contraseñas (solo PC: qpdf dentro del programa de Tauri) ----------
+    // Errores (Error.message): "claveMala", "danado", "sinDatos", "noDisponible" u otro texto de qpdf.
+    /** true si este sistema sabe quitar y poner contraseñas (solo el PC). */
+    puedeCifrar: tauri,
+    /** null si el PDF no está cifrado; si lo está, sus permisos
+     *  {imprimir, imprimir_bien, modificar, copiar, anotar, formularios, accesibilidad, montar}.
+     *  Con contraseña equivocada lanza "claveMala" (para los que solo tienen permisos, la de abrir es «»). */
+    async permisosPdf(bytes, clave = "") { return llamarQpdf("pdf_permisos", bytes, { "x-clave": aHex(clave) }); },
+    /** El mismo PDF sin cifrar (Uint8Array). */
+    async descifrarPdf(bytes, clave = "") { return new Uint8Array(await llamarQpdf("pdf_descifrar", bytes, { "x-clave": aHex(clave) })); },
+    /** Pone contraseña AES-256 a un PDF SIN cifrar. o = {clave, clave_dueno?, imprimir?, imprimir_bien?, modificar?,
+     *  copiar?, anotar?, formularios?, montar?} (los permisos que falten quedan permitidos; clave_dueno vacía = la misma). */
+    async cifrarPdf(bytes, o) { return new Uint8Array(await llamarQpdf("pdf_cifrar", bytes, { "x-opciones": aHex(JSON.stringify(o)) })); }
   };
+
+  // Las cabeceras solo admiten ASCII: la contraseña (y las opciones) van en hexadecimal de su UTF-8.
+  function aHex(s) { return [...new TextEncoder().encode(s || "")].map(b => b.toString(16).padStart(2, "0")).join(""); }
+  async function llamarQpdf(orden, bytes, cabeceras) {
+    if (!tauri) throw new Error("noDisponible");
+    try { return await window.__TAURI__.core.invoke(orden, bytes, { headers: cabeceras }); }
+    catch (e) { throw new Error(typeof e === "string" ? e : (e && e.message) || "error"); }
+  }
 })();
 
 // archivos elegidos en el navegador (solo existen mientras la pestaña esté abierta)

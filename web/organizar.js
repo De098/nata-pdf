@@ -41,24 +41,28 @@ function herramientasOrganizar(c) {
     `<p class="nota">${eh(t("orgAyuda"))} <b id="org-cuenta"></b></p>` +
     `<div id="org-grid"></div>` +
     `<div class="org-fila">${b("org-todas", t("orgTodas"))}${b("org-ninguna", t("orgNinguna"))}</div>` +
+    `<h3 class="ap-tit">${eh(t("hdPaginas"))}</h3>` +
     `<div class="org-fila">${b("org-izq", "↺ " + t("orgGirarIzq"))}${b("org-der", "↻ " + t("orgGirarDer"))}</div>` +
     `<div class="org-fila">${b("org-sube", "↑ " + t("orgSubir"))}${b("org-baja", "↓ " + t("orgBajar"))}</div>` +
-    `<div class="org-fila">${b("org-borrar", t("orgBorrar"), "peligro")}${b("org-extraer", t("orgExtraer"), "primario")}</div>` +
-    `<div class="org-fila">${b("org-blanco", t("orgBlanco"))}${b("org-duplicar", t("orgDuplicar"))}</div>` +
-    `<div class="org-fila">${b("org-invertir", t("orgInvertir"))}</div>` +
-    `<p class="nota">${eh(t("orgInterNota"))}</p>` +
-    `<label class="nota"><input type="checkbox" id="org-inter-rev"> ${eh(t("orgInterRev"))}</label>` +
-    `<div class="org-fila">${b("org-intercalar", t("orgInterBtn"))}</div>` +
+    `<div class="org-fila">${b("org-borrar", t("orgBorrar"), "peligro")}${b("org-duplicar", t("orgDuplicar"))}</div>` +
+    `<div class="org-fila">${b("org-blanco", t("orgBlanco"))}${b("org-invertir", t("orgInvertir"))}</div>` +
+    `<div class="org-fila">${b("org-quitar-blancos", t("hdQuitarBlancos"))}</div>` +
+    `<h3 class="ap-tit">${eh(t("hdCortar"))}</h3>` +
     `<p class="nota">${eh(t("orgPartirNota"))}</p>` +
     `<div class="org-fila">${b("org-partir-ancho", t("orgPartirAncho"))}${b("org-partir-alto", t("orgPartirAlto"))}</div>` +
     `<p class="nota">${eh(t("orgRecortarNota"))}</p>` +
     `<div class="org-fila"><input class="texto" id="org-m-arriba" type="number" min="0" step="0.5" placeholder="${eh(t("orgMArriba"))}"><input class="texto" id="org-m-abajo" type="number" min="0" step="0.5" placeholder="${eh(t("orgMAbajo"))}"></div>` +
     `<div class="org-fila"><input class="texto" id="org-m-izq" type="number" min="0" step="0.5" placeholder="${eh(t("orgMIzq"))}"><input class="texto" id="org-m-der" type="number" min="0" step="0.5" placeholder="${eh(t("orgMDer"))}"></div>` +
     `<div class="org-fila">${b("org-m-igualar", t("orgMIguales"))}${b("org-recortar", t("orgRecortarBtn"), "primario")}</div>` +
+    `<h3 class="ap-tit">${eh(t("hdSepJunt"))}</h3>` +
+    `<div class="org-fila">${b("org-extraer", t("orgExtraer"), "primario")}</div>` +
     `<p class="nota">${eh(t("orgDivRangos"))}</p>` +
     `<div class="org-fila"><input class="texto" id="org-rango" type="text" placeholder="${eh(t("orgRangoPH"))}">${b("org-div-rango", t("orgDividirBtn"))}</div>` +
     `<p class="nota">${eh(t("orgDivCada"))}</p>` +
-    `<div class="org-fila"><input class="texto" id="org-cada" type="number" min="1" placeholder="${eh(t("orgNPH"))}">${b("org-div-cada", t("orgDividirBtn"))}</div>`);
+    `<div class="org-fila"><input class="texto" id="org-cada" type="number" min="1" placeholder="${eh(t("orgNPH"))}">${b("org-div-cada", t("orgDividirBtn"))}</div>` +
+    `<p class="nota">${eh(t("orgInterNota"))}</p>` +
+    `<label class="nota"><input type="checkbox" id="org-inter-rev"> ${eh(t("orgInterRev"))}</label>` +
+    `<div class="org-fila">${b("org-intercalar", t("orgInterBtn"))}</div>`);
 
   // cuadrícula de miniaturas, dibujadas solo al acercarse (los PDF pueden tener cientos de páginas)
   const grid = $("org-grid");
@@ -91,6 +95,7 @@ function herramientasOrganizar(c) {
   $("org-blanco").onclick = () => { contarUso("blanco"); insertarBlanco(); };
   $("org-duplicar").onclick = () => { contarUso("duplicar"); duplicarMarcadas(); };
   $("org-invertir").onclick = () => { contarUso("invertir"); invertirOrden(); };
+  $("org-quitar-blancos").onclick = () => { contarUso("quitarblancos"); buscarEnBlanco(); };   // paginas.js
   $("org-intercalar").onclick = () => { contarUso("intercalar"); intercalarConOtro($("org-inter-rev").checked); };
   $("org-partir-ancho").onclick = () => { contarUso("partir"); partirPaginas("ancho"); };
   $("org-partir-alto").onclick = () => { contarUso("partir"); partirPaginas("alto"); };

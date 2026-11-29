@@ -256,6 +256,14 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 .cv-menu { display: grid; gap: 8px; }
 .cv-menu button { min-height: 50px; border: 2px solid var(--borde); text-align: left; padding: 0 14px; }
 .cv-sub { margin: 4px 4px 0; font-size: 1rem; font-weight: 800; }
+/* títulos pequeños de los apartados de las bandejas (Organizar, Anotar y Firmar) */
+.ap-tit { margin: 10px 4px 0; font-size: .85rem; font-weight: 800; color: var(--suave); letter-spacing: .02em; }
+.ap-tit:first-child { margin-top: 2px; }
+.cv-campo input:not([type]), .cv-campo input[type="text"], .cv-campo input[type="number"] { background: none; border: 0; text-align: right; font-weight: 600; max-width: 60%; min-width: 0; min-height: 0; }
+.hd-sellos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.hd-sellos button { min-height: 46px; border: 2px solid currentColor; font-weight: 800; font-size: .85rem; padding: 0 4px; }
+.fir-cont.fir-sello { display: flex; align-items: center; justify-content: center; box-sizing: border-box; border: 2px solid; white-space: nowrap; font-weight: 700;
+  font-family: Helvetica, Arial, "Liberation Sans", sans-serif; }
 .cv-campo { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--tarjeta); border-radius: 14px; padding: 0 14px; min-height: 48px; }
 .cv-campo select { background: none; border: 0; text-align: right; font-weight: 600; max-width: 60%; }
 #crear .cv-campo { background: var(--fondo); }
@@ -288,6 +296,7 @@ label.calarma:has(> input:checked) { color: var(--acento); }
   #colicon { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 48px; flex: none; padding: 8px 0; background: var(--tarjeta); border-left: 1px solid var(--borde); }
   #colicon button { width: 38px; height: 38px; min-height: 0; padding: 4px; background: none; border-radius: 10px; }
   #colicon button .ico { width: 100%; height: 100%; }
+  #colicon .col-sep { width: 26px; height: 1px; flex: none; margin: 4px 0; background: var(--borde); }
   #colicon button.este { background: var(--sel); box-shadow: inset 0 0 0 2px var(--acento); }
   #pcol { display: block; width: 320px; flex: none; background: var(--fondo); border-left: 1px solid var(--borde); overflow-y: auto; }
   #pcol .caja { max-width: none; border-radius: 0; padding: 14px; max-height: none; }
@@ -306,6 +315,8 @@ label.calarma:has(> input:checked) { color: var(--acento); }
   .props dd { margin: 0; overflow-wrap: anywhere; }
   /* barrita flotante y arrastrable */
   #bflot { display: flex; position: absolute; z-index: 8; align-items: center; gap: 2px; padding: 4px; background: var(--tarjeta); border: 2px solid var(--borde); border-radius: 12px; box-shadow: 0 4px 18px rgba(0,0,0,.2); touch-action: none; }
+  #bflot.vert { flex-direction: column; }
+  #bflot.vert .asa { width: 36px; height: 20px; letter-spacing: 0; }
   #bflot .asa { width: 20px; height: 36px; display: flex; align-items: center; justify-content: center; color: var(--suave); cursor: grab; user-select: none; font-weight: 800; letter-spacing: -3px; }
   #bflot button { width: 36px; height: 36px; min-height: 0; min-width: 0; padding: 4px; background: none; border-radius: 8px; }
   #bflot button .ico { width: 100%; height: 100%; }

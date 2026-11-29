@@ -47,15 +47,29 @@ let fuenteMedir = null;                  // promesa con la fuente Helvetica de u
 // ---------------------------------------------------------------- pantalla del grupo
 function herramientasAnotar(c) {
   if (!Visor.abierto() || !esPdf) { c.insertAdjacentHTML("beforeend", `<p class="nota">${eh(t("orgSoloPdf"))}</p>`); return; }
+  if (vistaGrupo.anotar) {   // subvista (marca de agua, números, encabezado y pie): se sueltan las herramientas de dibujo
+    if (herr) elegirHerr(herr);
+    if (rellenarVistaGrupo("anotar", c)) return;
+  }
   activar();
   c.insertAdjacentHTML("beforeend",
-    `<div id="an-herr" class="an-rej"></div><div id="an-opc"></div>` +
+    `<h3 class="ap-tit">${eh(t("hdMarcar"))}</h3><div id="an-herr-1" class="an-rej"></div>` +
+    `<h3 class="ap-tit">${eh(t("hdDibujar"))}</h3><div id="an-herr" class="an-rej"></div><div id="an-opc"></div>` +
     `<div class="org-fila"><button id="an-undo">${ic("deshacer")}<span>${eh(t("anDeshacer"))}</span></button>` +
     `<button id="an-del" class="peligro">${ic("borrar")}<span>${eh(t("anBorrar"))}</span></button></div>` +
-    `<p class="nota" id="an-ayuda"></p>`);
-  $("an-herr").innerHTML = Object.keys(HERR).map(id =>
-    `<button data-h="${id}" class="an-h">${ic(HERR[id].ic)}<span>${eh(t("anH_" + id))}</span></button>`).join("");
-  $("an-herr").querySelectorAll("button").forEach(b => b.onclick = () => {
+    `<p class="nota" id="an-ayuda"></p>` +
+    `<h3 class="ap-tit">${eh(t("hdTodas"))}</h3>` +
+    `<div class="cv-menu"><button id="an-marca">${eh(t("hdMarcaAgua"))}</button><button id="an-numeros">${eh(t("hdNumeros"))}</button><button id="an-encab">${eh(t("hdEncab"))}</button></div>` +
+    `<h3 class="ap-tit">${eh(t("hdLimpiar"))}</h3>` +
+    `<div class="org-fila"><button id="an-limpiar" class="peligro">${eh(t("hdQuitarAnot"))}</button></div>`);
+  const boton = id => `<button data-h="${id}" class="an-h">${ic(HERR[id].ic)}<span>${eh(t("anH_" + id))}</span></button>`;
+  $("an-herr-1").innerHTML = ["resaltar", "subrayar", "tachar"].map(boton).join("");
+  $("an-herr").innerHTML = ["dibujar", "texto", "nota", "rect", "circulo", "flecha"].map(boton).join("");
+  $("an-marca").onclick = () => abrirVista("anotar", "marca");
+  $("an-numeros").onclick = () => abrirVista("anotar", "numeros");
+  $("an-encab").onclick = () => abrirVista("anotar", "encabezado");
+  $("an-limpiar").onclick = quitarAnotaciones;   // paginas.js
+  $("an-herr-1").parentNode.querySelectorAll(".an-rej button").forEach(b => b.onclick = () => {
     contarUso(["rect", "circulo", "flecha"].includes(b.dataset.h) ? "formas" : b.dataset.h);
     elegirHerr(b.dataset.h);
   });
@@ -80,7 +94,7 @@ function elegirHerr(id) {
 /** Pinta de nuevo botones, opciones, barra flotante y capas según el estado. */
 function refrescar() {
   if ($("an-herr") && $("an-herr").isConnected) {
-    $("an-herr").querySelectorAll("button").forEach(b => b.classList.toggle("este", b.dataset.h === herr));
+    $("an-herr").parentNode.querySelectorAll(".an-rej button").forEach(b => b.classList.toggle("este", b.dataset.h === herr));
     const h = herr && HERR[herr], cont = $("an-opc");
     let o = "";
     if (h && h.color) {
@@ -738,6 +752,7 @@ function fuenteDe(d, L) {
 }
 
 window.herramientasAnotar = herramientasAnotar;
+window.olvidarAnotaciones = () => { items = []; sel = null; if (activo) refrescar(); };   // tras quitar todas las anotaciones (paginas.js): no deben quedar cajas de las borradas
 window.salirAnotar = salirAnotar;
 window.vaciarAnotar = vaciarTinta;
 window.elegirHerrAnotar = elegirHerr;                       // barrita flotante del visor de PC

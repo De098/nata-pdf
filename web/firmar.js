@@ -26,9 +26,10 @@ function escribirFirmas(l) { try { localStorage.setItem(CLAVE_FIRMAS, JSON.strin
 function herramientasFirmar(c) {
   cancelarColocacion();
   if (!Visor.abierto() || !esPdf) { c.insertAdjacentHTML("beforeend", `<p class="nota">${eh(t("orgSoloPdf"))}</p>`); return; }
+  if (vistaGrupo.firmar && rellenarVistaGrupo("firmar", c)) return;   // subvista (Sellos), en paginas.js
   const b = (id, texto, clase = "") => `<button id="${id}" class="${clase}">${eh(texto)}</button>`;
   c.insertAdjacentHTML("beforeend",
-    `<p class="nota"><b>${eh(t("firFormulario"))}</b></p><div id="fir-form"><p class="nota">${eh(t("firBuscando"))}</p></div>` +
+    `<h3 class="ap-tit">${eh(t("hdFirmar"))}</h3>` +
     `<p class="nota"><b>${eh(t("firFirma"))}</b> ${eh(t("firDibuja"))}</p>` +
     `<canvas id="fir-lienzo" width="600" height="220"></canvas>` +
     `<div class="org-fila">${b("fir-borrar", t("firLimpiar"))}${b("fir-guardar", t("firGuardarFirma"), "primario")}</div>` +
@@ -36,7 +37,10 @@ function herramientasFirmar(c) {
     `<p class="nota"><b>${eh(t("firPonerTitulo"))}</b></p>` +
     `<div class="org-fila"><input class="texto" id="fir-texto" type="text" placeholder="${eh(t("firTextoPH"))}">${b("fir-poner-texto", t("firPonerTexto"))}</div>` +
     `<div class="org-fila">${b("fir-fecha", t("firFecha", fechaHoy()))}</div>` +
-    `<div class="org-fila">${b("fir-si", "✓", "fir-marca")}${b("fir-no", "✗", "fir-marca")}</div>`);
+    `<div class="org-fila">${b("fir-si", "✓", "fir-marca")}${b("fir-no", "✗", "fir-marca")}</div>` +
+    `<h3 class="ap-tit">${eh(t("hdSellos"))}</h3>` +
+    `<div class="org-fila">${b("fir-sellos", t("hdPonerSello"))}</div>` +
+    `<h3 class="ap-tit">${eh(t("hdForms"))}</h3><div id="fir-form"><p class="nota">${eh(t("firBuscando"))}</p></div>`);
 
   prepararLienzoFirma();
   pintarListaFirmas();
@@ -48,6 +52,7 @@ function herramientasFirmar(c) {
     contarUso("ponertexto"); empezarColocar({ tipo: "texto", texto: tx });
   };
   $("fir-fecha").onclick = () => contarUso("fecha") || empezarColocar({ tipo: "texto", texto: fechaHoy() });
+  $("fir-sellos").onclick = () => abrirVista("firmar", "sellos");
   $("fir-si").onclick = () => contarUso("marcas") || empezarColocar({ tipo: "si" });
   $("fir-no").onclick = () => contarUso("marcas") || empezarColocar({ tipo: "no" });
   leerFormulario();
@@ -178,6 +183,8 @@ async function empezarColocar(item) {
       const dd = await L.PDFDocument.create(), f = await dd.embedFont(L.StandardFonts.Helvetica);
       item.asp = f.widthOfTextAtSize(item.texto, 100) / (100 * ALTO_LINEA);
     } catch (e) { aviso(t("firCaracteres")); return; }
+  } else if (item.tipo === "sello") {   // el sello mide su texto en negrita más el margen del recuadro (paginas.js)
+    try { item.asp = await proporcionSello(item.texto); } catch (e) { aviso(t("firCaracteres")); return; }
   } else if (item.tipo !== "firma") item.asp = 1;
   cancelarColocacion();
   colocando = item;
@@ -213,6 +220,7 @@ function crearCaja(item, pag, cx, cy) {
   let fw, fh;
   if (item.tipo === "firma") fw = Math.min(0.28, 200 / g.w);
   else if (item.tipo === "texto") fw = 14 * ALTO_LINEA * item.asp / g.w;
+  else if (item.tipo === "sello") fw = 22 * ALTO_SELLO * item.asp / g.w;   // cuerpo de letra de 22 pt
   else fw = 28 / g.w;
   fw = Math.min(fw, 0.9);
   fh = fw * W / (item.asp * H);
@@ -226,7 +234,10 @@ function crearCaja(item, pag, cx, cy) {
   const cont = el.firstChild;
   if (item.tipo === "firma") cont.innerHTML = `<img alt="" draggable="false" src="${item.png}">`;
   else if (item.tipo === "texto") { cont.className = "fir-cont fir-texto"; cont.textContent = item.texto; }
-  else cont.innerHTML = item.tipo === "si"
+  else if (item.tipo === "sello") {
+    cont.className = "fir-cont fir-sello"; cont.textContent = item.texto;
+    cont.style.color = cont.style.borderColor = `rgb(${item.color.map(x => Math.round(x * 255)).join(",")})`;
+  } else cont.innerHTML = item.tipo === "si"
     ? `<svg viewBox="0 0 100 100"><polyline points="8,55 38,88 92,12" fill="none" stroke="${TINTA}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/></svg>`
     : `<svg viewBox="0 0 100 100"><path d="M10,10 L90,90 M90,10 L10,90" fill="none" stroke="${TINTA}" stroke-width="12" stroke-linecap="round"/></svg>`;
   $("lienzo").appendChild(el);
@@ -270,6 +281,10 @@ function colocarCaja() {
   s.left = Math.round(g.el.offsetLeft + caja.fx * W) + "px"; s.top = Math.round(g.el.offsetTop + caja.fy * H) + "px";
   s.width = Math.round(caja.fw * W) + "px"; s.height = Math.round(caja.fh * H) + "px";
   if (caja.item.tipo === "texto") caja.el.firstChild.style.fontSize = (caja.fh * H / ALTO_LINEA) + "px", caja.el.firstChild.style.lineHeight = (caja.fh * H) + "px";
+  if (caja.item.tipo === "sello") {   // letra, borde y esquinas en proporción al alto del recuadro
+    const s = caja.fh * H / ALTO_SELLO, cs = caja.el.firstChild.style;
+    cs.fontSize = s + "px"; cs.borderWidth = Math.max(1, s * 0.09) + "px"; cs.borderRadius = s * 0.35 + "px";
+  }
   caja.el.classList.toggle("fir-abajo", g.el.offsetTop + caja.fy * H < 56);   // si no cabe arriba, los botones van debajo
   caja.esc = W;
 }
@@ -324,6 +339,8 @@ async function fijarCaja() {
       const font = await d.embedFont(L.StandardFonts.Helvetica), size = h / ALTO_LINEA;
       const [x, y] = aPdf(u, v + h / 2 + 0.33 * size);                    // línea base del texto
       pagina.drawText(item.texto, { x, y, size, font, color, rotate });
+    } else if (item.tipo === "sello") {
+      await dibujarSello(d, L, pagina, u, v, w, h, item);   // paginas.js
     } else {
       const P = (a, b) => { const [x, y] = aPdf(u + a * w, v + b * h); return { x, y }; };
       const lineas = item.tipo === "si"

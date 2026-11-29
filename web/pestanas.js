@@ -38,7 +38,7 @@ async function dejarDocumento(guardar = true) {
   if (typeof salirAnotar === "function") salirAnotar();
   cerrarGrupo(); cerrarBusqueda(); Visor.limpiarBusqueda();
   VisorPc.soltarModo(); VisorPc.cerrarPanel();
-  cvVista = null;
+  cvVista = null; vistaGrupo.anotar = vistaGrupo.firmar = null;
   const p = pestanaActual();
   if (guardar && p && !p.sucio && p.ref != null && !p.hist.atras.length && !p.hist.adelante.length) { p.bytes = null; p.hist = null; }   // sin cambios, sin deshacer y releíble: se libera la memoria
 }

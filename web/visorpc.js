@@ -11,6 +11,9 @@ const VisorPc = (() => {
   const CLAVE_POS = "nata.barraPos";
   const POS_DEF = { c: "tr", x: 24, y: 12 };      // esquina más cercana + distancia a sus dos bordes (arriba a la derecha de la hoja)
   const GRUPOS_ICO = { indice: ["indice", "pcIndice"], comentarios: ["comentarios", "pcComentarios"], props: ["props", "pcProps"] };
+  // atajos de la columna (debajo del separador): id de HERRAMIENTAS (app.js), icono y texto del title
+  const ATAJOS = [["marcaagua", "marcaagua", "hdMarcaAgua"], ["numeros", "numeros", "hdNumeros"], ["encabezado", "encabezado", "hdEncab"],
+    ["sellos", "sello", "hdSellos"], ["quitaranot", "quitaranot", "hdQuitarAnot"]];
   const BOTONES = [   // barrita flotante: id, icono, texto del title
     ["sel", "cursor", "bfSel"], ["mano", "mano", "bfMano"], ["recortar", "recortar", "bfRecortar"],
     ["dibujar", "lapiz", "bfDibujar"], ["firma", "firmar", "bfFirma"], ["resaltar", "resaltar", "bfResaltar"]
@@ -64,10 +67,22 @@ const VisorPc = (() => {
       b.onclick = () => abrirPanel(id);
       c.appendChild(b);
     });
+    const sep = document.createElement("div"); sep.className = "col-sep"; c.appendChild(sep);
+    ATAJOS.forEach(([id, icono, txt]) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.dataset.a = id; b.title = t(txt); b.setAttribute("aria-label", t(txt));
+      b.innerHTML = ic(icono);
+      b.onclick = () => {
+        if (!Visor.abierto()) return;
+        if (!esPdf) { aviso(t("orgSoloPdf")); return; }
+        aplicarHerramienta(id);   // abre su grupo con su subvista (o deja a la vista el botón); no cuenta como uso hasta que se aplique
+      };
+      c.appendChild(b);
+    });
     marcarColumna();
   }
   function marcarColumna() {
-    $("colicon").querySelectorAll("button").forEach(b => { b.classList.toggle("este", b.dataset.p === panel); b.setAttribute("aria-pressed", b.dataset.p === panel ? "true" : "false"); });
+    $("colicon").querySelectorAll("button[data-p]").forEach(b => { b.classList.toggle("este", b.dataset.p === panel); b.setAttribute("aria-pressed", b.dataset.p === panel ? "true" : "false"); });
   }
 
   /** Abre el panel de un icono (otra vez el mismo lo cierra). «refresco»: solo vuelve a rellenar el que ya está abierto. */
@@ -261,8 +276,9 @@ const VisorPc = (() => {
   }
 
   function pintarBarra() {
-    const b = $("bflot");
-    b.innerHTML = `<span class="asa" title="${eh(t("bfAsa"))}" aria-label="${eh(t("bfAsa"))}">⋮⋮</span>` +
+    const b = $("bflot"), vert = AJ.barraOri === "vertical";
+    b.classList.toggle("vert", vert);   // en vertical: botones en columna y el asa arriba
+    b.innerHTML = `<span class="asa" title="${eh(t("bfAsa"))}" aria-label="${eh(t("bfAsa"))}">${vert ? "⋯" : "⋮⋮"}</span>` +
       BOTONES.map(([id, icono, txt]) => `<button type="button" data-b="${id}" title="${eh(t(txt))}" aria-label="${eh(t(txt))}" aria-pressed="false">${ic(icono)}</button>`).join("");
     b.querySelectorAll("button").forEach(x => { x.onclick = () => pulsarBoton(x.dataset.b); });
     b.addEventListener("mousedown", e => { if (!e.target.closest(".asa")) e.preventDefault(); });   // pulsar un botón no deselecciona el texto

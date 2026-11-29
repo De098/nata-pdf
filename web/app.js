@@ -56,13 +56,19 @@ const ICO = (() => {
     props: svg48(`<circle cx="24" cy="24" r="18" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><circle cx="24" cy="15.5" r="2.8" fill="${AC}"/><line x1="24" y1="22" x2="24" y2="34" stroke="${AC}" stroke-width="4" stroke-linecap="round"/>`),
     cursor: svg48(`<path d="M13,6 V37 L20,30 L25,42 L30,40 L25,28 L35,28 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.2" stroke-linejoin="round"/>`),
     mano: svg48(`<path d="M16,26 V12 a2.7,2.7 0 0 1 5.4,0 V21 M21.4,21 V9 a2.7,2.7 0 0 1 5.4,0 V21 M26.8,21 V11 a2.7,2.7 0 0 1 5.4,0 V23 M32.2,19 a2.7,2.7 0 0 1 5.4,0 V30 C37.6,38 33,43 26,43 C20,43 17,40 13,34 L9,28 a2.5,2.5 0 0 1 4,-3 L16,29" fill="#FFFFFF" stroke="${G}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`),
-    recortar: svg48(`<path d="M13,5 V35 H43" fill="none" stroke="${G}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M5,13 H35 V43" fill="none" stroke="${AC}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`)
+    recortar: svg48(`<path d="M13,5 V35 H43" fill="none" stroke="${G}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M5,13 H35 V43" fill="none" stroke="${AC}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`),
+    // herramientas «en todas las páginas» (columna de iconos del visor de PC)
+    marcaagua: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><path d="M15,34 L33,14" stroke="${C}" stroke-width="7" stroke-linecap="round"/><path d="M15,34 L33,14" stroke="${AC}" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="4 5"/>`),
+    numeros: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(16, 14, 32) + l(16, 21, 28) + `<rect x="20" y="30" width="8" height="7" rx="2" fill="${AC}"/>`),
+    encabezado: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(15, 12, 33, AC, 3.4) + l(16, 24, 32) + l(16, 29, 28) + l(15, 37, 33, AC, 3.4)),
+    sello: svg48(`<rect x="6" y="12" width="36" height="24" rx="7" fill="#FFFFFF" stroke="${AC}" stroke-width="3.6"/><rect x="11" y="17" width="26" height="14" rx="4" fill="none" stroke="${C}" stroke-width="2.4"/>` + l(16, 24, 32, G, 3.2)),
+    quitaranot: svg48(`<g transform="rotate(-45 24 24)"><rect x="9" y="15" width="30" height="18" rx="4" fill="${C}" stroke="${G}" stroke-width="3.2"/><path d="M22,15 V33" stroke="${G}" stroke-width="3"/></g>` + l(8, 42, 40, AC, 3.4))
   };
 })();
 const ic = (nombre, clase = "") => `<span class="ico ${clase}">${ICO[nombre]}</span>`;
 
 // ---------------------------------------------------------------- ajustes (localStorage)
-const AJ_DEF = { idioma: "sistema", tema: "claro", letra: "normal", alAbrir: "inicio", nRecientes: "10", tamAbrir: "ancho", pantalla: false, barra: "recordar", pestanas: true };
+const AJ_DEF = { idioma: "sistema", tema: "claro", letra: "normal", alAbrir: "inicio", nRecientes: "10", tamAbrir: "ancho", pantalla: false, barra: "recordar", barraOri: "horizontal", pestanas: true };
 let AJ = { ...AJ_DEF };
 function cargarAjustes() { try { AJ = { ...AJ_DEF, ...JSON.parse(localStorage.getItem("nata.ajustes") || "{}") }; } catch (e) { AJ = { ...AJ_DEF }; } }
 function guardarAjustes() { try { localStorage.setItem("nata.ajustes", JSON.stringify(AJ)); } catch (e) { /* sin almacenamiento */ } }
@@ -453,6 +459,7 @@ function abrirGrupo(id, destacar) {
 }
 function cerrarGrupo() {
   grupoAbierto = null; cvVista = null; $("bandeja").hidden = true;   // cvVista: Convertir vuelve a su lista al reabrirse
+  vistaGrupo.anotar = vistaGrupo.firmar = null;                        // y Anotar y Firmar también (paginas.js)
   $("grupos").querySelectorAll("button[data-g]").forEach(b => b.classList.remove("este"));
   VisorPc.sincronizar();
 }
@@ -477,6 +484,7 @@ function pintarAjustes() {
     `</div><h2 class="seccion">${eh(t("aj_visor"))}</h2><div class="grupo">` +
       campo("tamAbrir", "aj_tamAbrir", [["ancho", t("o_ancho")], ["pagina", t("o_pagina")]]) +
       campo("barra", "aj_barra", [["sitio", t("o_barraSitio")], ["recordar", t("o_barraRecordar")]]).replace('class="campo"', 'class="campo solo-pc"') +   // solo en el PC
+      campo("barraOri", "aj_barraOri", [["horizontal", t("o_horizontal")], ["vertical", t("o_vertical")]]).replace('class="campo"', 'class="campo solo-pc"') +
       `<div class="campo"><label class="calarma"><span>${eh(t("aj_pantalla"))}</span><input type="checkbox" data-aj="pantalla"${AJ.pantalla ? " checked" : ""}></label></div>` +
       `<div class="campo solo-pc"><label class="calarma"><span>${eh(t("aj_pestanas"))}</span><input type="checkbox" data-aj="pestanas"${AJ.pestanas ? " checked" : ""}></label></div>` +
     `</div><h2 class="seccion">${eh(t("aj_acerca"))}</h2><div class="grupo">` +
@@ -508,6 +516,7 @@ const HERRAMIENTAS = {
   intercalar: { grupo: "organizar", ic: "organizar", nom: "orgIntercalar", el: "org-intercalar" },
   partir: { grupo: "organizar", ic: "pagina", nom: "h_partir", el: "org-partir-ancho" },
   recortar: { grupo: "organizar", ic: "doc", nom: "h_recortar", el: "org-recortar" },
+  quitarblancos: { grupo: "organizar", ic: "pagina", nom: "hdQuitarBlancos", el: "org-quitar-blancos" },
   resaltar: { grupo: "anotar", ic: "resaltar", nom: "anH_resaltar", h: "resaltar" },
   subrayar: { grupo: "anotar", ic: "subrayar", nom: "anH_subrayar", h: "subrayar" },
   tachar: { grupo: "anotar", ic: "tachar", nom: "anH_tachar", h: "tachar" },
@@ -515,11 +524,16 @@ const HERRAMIENTAS = {
   texto: { grupo: "anotar", ic: "textoan", nom: "anH_texto", h: "texto" },
   nota: { grupo: "anotar", ic: "notaan", nom: "anH_nota", h: "nota" },
   formas: { grupo: "anotar", ic: "rectan", nom: "h_formas", h: "rect" },
+  marcaagua: { grupo: "anotar", ic: "marcaagua", nom: "hdMarcaAgua", vista: "marca" },
+  numeros: { grupo: "anotar", ic: "numeros", nom: "hdNumeros", vista: "numeros" },
+  encabezado: { grupo: "anotar", ic: "encabezado", nom: "hdEncab", vista: "encabezado" },
+  quitaranot: { grupo: "anotar", ic: "quitaranot", nom: "hdQuitarAnot", el: "an-limpiar" },
   formulario: { grupo: "firmar", ic: "editar", nom: "h_formulario", el: "fir-form" },
   firma: { grupo: "firmar", ic: "firmar", nom: "h_firma", el: "fir-lienzo" },
   ponertexto: { grupo: "firmar", ic: "textoan", nom: "firPonerTexto", el: "fir-poner-texto" },
   fecha: { grupo: "firmar", ic: "pagina", nom: "h_fecha", el: "fir-fecha" },
   marcas: { grupo: "firmar", ic: "ver", nom: "h_marcas", el: "fir-si" },
+  sellos: { grupo: "firmar", ic: "sello", nom: "hdSellos", vista: "sellos" },
   imagenes: { grupo: "convertir", ic: "imagen", nom: "cvImagenes", vista: "imagenes" },
   extraertexto: { grupo: "convertir", ic: "doc", nom: "cvTexto", el: "cv-texto" },
   gris: { grupo: "convertir", ic: "ver", nom: "cvGris", el: "cv-gris" },
@@ -556,7 +570,7 @@ async function usarHerramienta(id) {
 /** Abre la bandeja de la herramienta en el documento que está a la vista. */
 function aplicarHerramienta(id) {
   const h = HERRAMIENTAS[id]; if (!h) return;
-  if (h.vista) cvVista = h.vista;   // se pone después de abrir, porque abrir el documento reinicia Convertir
+  if (h.vista) { if (h.grupo === "convertir") cvVista = h.vista; else vistaGrupo[h.grupo] = h.vista; }   // se pone después de abrir, porque abrir el documento reinicia las vistas
   abrirGrupo(h.grupo, id);
 }
 /** Deja a la vista y resalta 1,5 s la herramienta elegida dentro de la bandeja. */

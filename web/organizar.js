@@ -64,7 +64,7 @@ function herramientasOrganizar(c) {
     `<p class="nota">${eh(t("orgDivCada"))}</p>` +
     `<div class="org-fila"><input class="texto" id="org-cada" type="number" min="1" placeholder="${eh(t("orgNPH"))}">${b("org-div-cada", t("orgDividirBtn"))}</div>` +
     `<p class="nota">${eh(t("orgInterNota"))}</p>` +
-    `<label class="nota"><input type="checkbox" id="org-inter-rev"> ${eh(t("orgInterRev"))}</label>` +
+    `<label class="calarma"><input type="checkbox" role="switch" id="org-inter-rev"><span>${eh(t("orgInterRev"))}</span></label>` +
     `<div class="org-fila">${b("org-intercalar", t("orgInterBtn"))}</div>`);
 
   // cuadrícula de miniaturas, dibujadas solo al acercarse (los PDF pueden tener cientos de páginas)

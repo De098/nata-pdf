@@ -82,7 +82,7 @@ async function leerFormulario() {
         const v = f.getText() || "";
         h += `<label class="campo"><span>${nom}</span><input class="valor" type="text" data-k="txt" ${dn} value="${eh(v)}"${f.isReadOnly() ? " disabled" : ""}></label>`;
       } else if (f instanceof L.PDFCheckBox) {
-        h += `<label class="campo calarma"><span>${nom}</span><input type="checkbox" data-k="chk" ${dn}${f.isChecked() ? " checked" : ""}${f.isReadOnly() ? " disabled" : ""}></label>`;
+        h += `<label class="campo calarma"><span>${nom}</span><input type="checkbox" role="switch" data-k="chk" ${dn}${f.isChecked() ? " checked" : ""}${f.isReadOnly() ? " disabled" : ""}></label>`;
       } else {   // botones de opción, desplegables y listas: se elige una opción
         let sel = ""; try { const s = f.getSelected(); sel = Array.isArray(s) ? (s[0] || "") : (s || ""); } catch (e) { /* sin selección */ }
         const ops = f.getOptions();
@@ -90,7 +90,7 @@ async function leerFormulario() {
           ops.map(o => `<option value="${eh(o)}"${o === sel ? " selected" : ""}>${eh(o)}</option>`).join("") + `</select></label>`;
       }
     });
-    h += `</div><label class="calarma"><input type="checkbox" id="fir-aplanar"><span>${eh(t("firAplanar"))}</span></label>` +
+    h += `</div><label class="calarma"><input type="checkbox" role="switch" id="fir-aplanar"><span>${eh(t("firAplanar"))}</span></label>` +
       `<div class="org-fila"><button id="fir-aplicar" class="primario">${eh(t("firAplicar"))}</button></div>`;
     cont.innerHTML = h;
     $("fir-aplicar").onclick = () => { contarUso("formulario"); aplicarFormulario(); };
@@ -211,7 +211,7 @@ function cancelarColocacion() {
   $("area").removeEventListener("click", alTocarPagina, true);
   if (caja) { cancelAnimationFrame(rafCaja); caja.el.remove(); caja = null; }
 }
-document.addEventListener("keydown", e => { if (e.key === "Escape" && (colocando || caja)) cancelarColocacion(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && $("ajustes").hidden && (colocando || caja)) cancelarColocacion(); });
 
 function crearCaja(item, pag, cx, cy) {
   const g = Visor.geomPagina(pag); if (!g) return;

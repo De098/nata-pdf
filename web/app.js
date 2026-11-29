@@ -157,22 +157,16 @@ function fueraMenu(e) { if (!$("menu").contains(e.target)) cerrarMenu(); }
 function cerrarMenu() { document.removeEventListener("pointerdown", fueraMenu, true); if (cierraMenu) cierraMenu(); }
 
 // ---------------------------------------------------------------- pantallas y botón atrás
-const pantallaActiva = () => ["inicio", "visor", "ajustes", "crear"].find(p => !$(p).hidden);
-let pantallaPrevia = "inicio";   // a dónde vuelve Ajustes
-let posAntesAjustes = null;   // dónde estaba el visor al ir a Ajustes (para volver al mismo sitio)
+// Ajustes es una ventana encima de la pantalla que hubiera (Inicio o Visor): mientras está abierta cuenta como la activa.
+const pantallaBase = () => ["inicio", "visor", "crear"].find(p => !$(p).hidden);
+const pantallaActiva = () => ($("ajustes").hidden ? pantallaBase() : "ajustes");
 function mostrar(nombre) {
   if (!yendoAdelante) pilaAdelante.length = 0;   // ir a otro sitio a mano borra el «adelante», como en un navegador
-  const antes = pantallaActiva();
-  if (antes === "visor" && nombre === "ajustes") posAntesAjustes = Visor.posicion();
-  ["inicio", "visor", "ajustes", "crear"].forEach(p => { $(p).hidden = p !== nombre; });
+  $("ajustes").hidden = true;   // ir a otra pantalla cierra la ventana de Ajustes si estaba abierta
+  ["inicio", "visor", "crear"].forEach(p => { $(p).hidden = p !== nombre; });
   Plataforma.pantallaEncendida(nombre === "visor" && !!AJ.pantalla);
   pintarPestanas();   // la barra de pestañas solo se ve en Inicio y Visor (y solo en el PC)
-  if (nombre === "visor") setTimeout(() => {
-    Visor.relayout();
-    // al volver de Ajustes se repinta todo (si no, en el PC y en Android el PDF y las miniaturas podían salir en blanco)
-    if (antes === "ajustes") { if (posAntesAjustes) Visor.irAPosicion(posAntesAjustes); Visor.repintar(); }
-    posAntesAjustes = null;
-  }, 0);
+  if (nombre === "visor") setTimeout(() => Visor.relayout(), 0);
 }
 
 /** Lo llama el botón atrás de Android (y Escape). true = se ha usado; false = no queda nada y la app puede cerrarse. */
@@ -181,7 +175,7 @@ window.atras = function () {
   if (cierraDialogo) { cierraDialogo(); return true; }
   if (cierraPaleta) { cierraPaleta(); return true; }
   const p = pantallaActiva();
-  if (p === "ajustes") { const d = pantallaPrevia; mostrar(d); pilaAdelante.push({ tipo: "ajustes", desde: d }); return true; }
+  if (p === "ajustes") { cerrarAjustes(); pilaAdelante.push({ tipo: "ajustes" }); return true; }
   if (p === "crear") { const m = cr && cr.modo; cerrarCrear(); if (m) pilaAdelante.push({ tipo: "crear", modo: m }); return true; }
   if (p === "visor") {
     if (!$("bandeja").hidden) { cerrarGrupo(); return true; }
@@ -214,7 +208,7 @@ async function adelante() {
   try {
     if (a.tipo === "doc") await abrirDocumento(a.ref, a.nombre);
     else if (a.tipo === "pestana") { if (pestanaPorId(a.id)) await activarPestana(a.id); }
-    else if (a.tipo === "ajustes") irAjustes(a.desde);
+    else if (a.tipo === "ajustes") irAjustes();
     else if (a.tipo === "crear") abrirCrear(a.modo);
   } finally { yendoAdelante = false; }
 }
@@ -407,7 +401,7 @@ function menuVisor() {
     ]),
     { texto: t(AJ.hojaOscura ? "hojaClara" : "hojaOscura"), icono: "ver", accion: () => { AJ.hojaOscura = !AJ.hojaOscura; guardarAjustes(); aplicarAjustes(); } },
     { texto: t("compartir"), icono: "compartir", accion: compartirDoc },
-    { texto: t("ajustes"), icono: "rueda", accion: () => irAjustes("visor") },
+    { texto: t("ajustes"), icono: "rueda", accion: () => irAjustes() },
     "sep",
     { texto: t("deshacer"), icono: "deshacer", desactivado: !hayDeshacer(), accion: deshacerDoc },
     { texto: t("rehacer"), icono: "rehacer", desactivado: !hayRehacer(), accion: rehacerDoc },
@@ -480,7 +474,13 @@ function cerrarGrupo() {
 }
 
 // ---------------------------------------------------------------- AJUSTES
-function irAjustes(desde) { pantallaPrevia = desde; pintarAjustes(); mostrar("ajustes"); }
+/** Abre Ajustes como ventana encima de lo que haya: el documento abierto (o el inicio) se queda debajo tal cual. */
+function irAjustes() {
+  if (!yendoAdelante) pilaAdelante.length = 0;
+  cerrarMenu(); pintarAjustes(); $("ajustes").hidden = false;
+  const c = $("acuerpo"); c.scrollTop = 0;
+}
+function cerrarAjustes() { $("ajustes").hidden = true; }
 
 function selectHtml(clave, opciones) {
   return `<select data-aj="${clave}">` + opciones.map(([v, tx]) => `<option value="${v}"${String(AJ[clave]) === v ? " selected" : ""}>${eh(tx)}</option>`).join("") + `</select>`;
@@ -488,22 +488,22 @@ function selectHtml(clave, opciones) {
 function pintarAjustes() {
   const campo = (clave, nombre, ops) => `<label class="campo"><span>${eh(t(nombre))}</span>${selectHtml(clave, ops)}</label>`;
   $("acuerpo").innerHTML =
-    `<h2 class="seccion">${eh(t("aj_general"))}</h2><div class="grupo">` +
+    `<h2 class="seccion">${ic("rueda")}<span>${eh(t("aj_general"))}</span></h2><div class="grupo">` +
       campo("idioma", "aj_idioma", [["sistema", t("o_sistema")], ...Object.entries(NOMBRES_IDIOMA)]) +
       campo("tema", "aj_tema", [["sistema", t("o_sistema")], ["claro", t("o_claro")], ["oscuro", t("o_oscuro")]]) +
       campo("letra", "aj_letra", [["normal", t("o_normal")], ["grande", t("o_grande")], ["muyGrande", t("o_muyGrande")]]) +
       campo("alAbrir", "aj_alAbrir", [["inicio", t("o_inicio")], ["ultimo", t("o_ultimo")]]) +
-    `</div><h2 class="seccion">${eh(t("aj_inicio"))}</h2><div class="grupo">` +
+    `</div><h2 class="seccion">${ic("inicio")}<span>${eh(t("aj_inicio"))}</span></h2><div class="grupo">` +
       campo("nRecientes", "aj_nRecientes", [["5", "5"], ["10", "10"], ["20", "20"]]) +
       `<button class="campo rojo" id="aborrar"><span>${eh(t("aj_borrarRecientes"))}</span></button>` +
-    `</div><h2 class="seccion">${eh(t("aj_visor"))}</h2><div class="grupo">` +
+    `</div><h2 class="seccion">${ic("ver")}<span>${eh(t("aj_visor"))}</span></h2><div class="grupo">` +
       campo("tamAbrir", "aj_tamAbrir", [["ancho", t("o_ancho")], ["pagina", t("o_pagina")]]) +
       campo("barra", "aj_barra", [["sitio", t("o_barraSitio")], ["recordar", t("o_barraRecordar")]]).replace('class="campo"', 'class="campo solo-pc"') +   // solo en el PC
       campo("barraOri", "aj_barraOri", [["horizontal", t("o_horizontal")], ["vertical", t("o_vertical")]]).replace('class="campo"', 'class="campo solo-pc"') +
-      `<div class="campo"><label class="calarma"><span>${eh(t("aj_pantalla"))}</span><input type="checkbox" data-aj="pantalla"${AJ.pantalla ? " checked" : ""}></label></div>` +
-      `<div class="campo"><label class="calarma"><span>${eh(t("hojaOscura"))}</span><input type="checkbox" data-aj="hojaOscura"${AJ.hojaOscura ? " checked" : ""}></label></div>` +
-      `<div class="campo solo-pc"><label class="calarma"><span>${eh(t("aj_pestanas"))}</span><input type="checkbox" data-aj="pestanas"${AJ.pestanas ? " checked" : ""}></label></div>` +
-    `</div><h2 class="seccion">${eh(t("aj_acerca"))}</h2><div class="grupo">` +
+      `<div class="campo"><label class="calarma"><span>${eh(t("aj_pantalla"))}</span><input type="checkbox" role="switch" data-aj="pantalla"${AJ.pantalla ? " checked" : ""}></label></div>` +
+      `<div class="campo"><label class="calarma"><span>${eh(t("hojaOscura"))}</span><input type="checkbox" role="switch" data-aj="hojaOscura"${AJ.hojaOscura ? " checked" : ""}></label></div>` +
+      `<div class="campo solo-pc"><label class="calarma"><span>${eh(t("aj_pestanas"))}</span><input type="checkbox" role="switch" data-aj="pestanas"${AJ.pestanas ? " checked" : ""}></label></div>` +
+    `</div><h2 class="seccion">${ic("props")}<span>${eh(t("aj_acerca"))}</span></h2><div class="grupo">` +
       `<div class="campo"><span>${eh(t("aj_version"))}</span><span class="valor" style="font-weight:400">${VERSION}</span></div>` +
       `<button class="campo" id="acodigo"><span>${eh(t("aj_codigo"))}</span><span class="valor">›</span></button>` +
     `</div>`;
@@ -627,11 +627,12 @@ function enlazar() {
   $("bgh-cerrar").onclick = () => { try { localStorage.setItem(SIN_GITHUB_CLAVE, "si"); } catch (e) { /* sin almacenamiento */ } $("tgithub").hidden = true; };
   $("blupa").onclick = () => { if ($("filtro").hidden) { $("filtro").hidden = false; $("blupa").classList.add("abierta"); $("ifiltro").focus(); } else cerrarFiltro(); };
   $("ifiltro").oninput = () => { filtroTexto = $("ifiltro").value; pintarRecientes(); };
-  $("brueda").onclick = () => irAjustes("inicio");
+  $("brueda").onclick = () => irAjustes();
   $("bunir").onclick = () => abrirCrear("unir");
   $("bimagenes").onclick = () => abrirCrear("imagenes");
   $("crAtras").onclick = () => window.atras();
   $("aatras").onclick = () => window.atras();
+  $("ajustes").onclick = e => { if (e.target === $("ajustes")) window.atras(); };   // tocar fuera de la ventana la cierra
   $("vatras").onclick = () => {
     if (!hayPestanas()) { volverAlInicio(); return; }
     const id = pestActiva;   // PC: a la pestaña Inicio sin cerrar el documento; «adelante» vuelve
@@ -652,7 +653,7 @@ function enlazar() {
   $("zmenos").onclick = () => Visor.zoomMenos();
   $("ezoom").onclick = () => Visor.zoomA100();
   document.addEventListener("keydown", e => {
-    if ($("visor").hidden) return;
+    if ($("visor").hidden || !$("ajustes").hidden) return;
     if ((e.ctrlKey || e.metaKey) && e.key === "f") { e.preventDefault(); abrirBusqueda(); }
     else if ((e.ctrlKey || e.metaKey) && (e.key === "+" || e.key === "=")) { e.preventDefault(); Visor.zoomMas(); }
     else if ((e.ctrlKey || e.metaKey) && e.key === "-") { e.preventDefault(); Visor.zoomMenos(); }
@@ -661,7 +662,7 @@ function enlazar() {
   // Ctrl+Z deshacer · Ctrl+Y o Ctrl+Mayús+Z rehacer · Ctrl+S guardar · Ctrl+Mayús+S guardar copia (Cmd en Mac).
   // Dentro de un cuadro de texto, Ctrl+Z/Y son los del propio cuadro. Con un menú o diálogo abierto no hacen nada.
   document.addEventListener("keydown", e => {
-    if ($("visor").hidden || !(e.ctrlKey || e.metaKey) || e.altKey || cierraMenu || cierraDialogo || cierraPaleta) return;
+    if ($("visor").hidden || !$("ajustes").hidden || !(e.ctrlKey || e.metaKey) || e.altKey || cierraMenu || cierraDialogo || cierraPaleta) return;
     const k = e.key.toLowerCase(), el = e.target;
     const enTexto = el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
     if (k === "s") { e.preventDefault(); if (e.shiftKey) { if (esPdf) guardarCopiaCambios(); } else if (sucio) guardarCambios(); else aviso(t("nadaGuardar")); }

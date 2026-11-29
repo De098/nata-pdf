@@ -89,12 +89,13 @@
 </section>
 
 <!-- AJUSTES -->
-<section id="ajustes" class="pantalla" hidden>
-  <header class="vcab">
-    <button class="atras" id="aatras" data-t-titulo="volver">‹</button>
-    <div class="titulo"><b data-t="ajustes"></b></div>
-  </header>
-  <div class="cuerpo" id="acuerpo"></div>
+<!-- AJUSTES: ventana en medio con el fondo oscurecido (lo de debajo se queda como está) -->
+<section id="ajustes" class="fondo-caja" hidden>
+  <div class="caja-ajustes" role="dialog" aria-modal="true">
+    <header class="vcab"><div class="titulo"><b data-t="ajustes"></b></div></header>
+    <div class="cuerpo" id="acuerpo"></div>
+    <footer class="apie"><button class="primario" id="aatras" data-t="aceptar"></button></footer>
+  </div>
 </section>
 
 <!-- CREAR (unir PDF / PDF desde imágenes) -->

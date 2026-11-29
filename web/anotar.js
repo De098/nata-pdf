@@ -156,6 +156,7 @@ function salirAnotar() {
 }
 
 function alTecla(e) {
+  if (!$("ajustes").hidden) return;   // con la ventana de Ajustes encima, Escape la cierra a ella
   if (e.key === "Escape" && herr) { vaciarTinta(); herr = null; actualizarModo(); refrescar(); }
   else if ((e.key === "Delete" || e.key === "Backspace") && sel && !/INPUT|TEXTAREA/.test((e.target || {}).tagName || "")) borrarSeleccion();
 }

@@ -158,7 +158,7 @@ async function restaurarPestanas() {
 // ---------------------------------------------------------------- barra de pestañas
 function pintarPestanas() {
   const nav = $("pestanas"); if (!nav) return;
-  const p0 = pantallaActiva();
+  const p0 = pantallaBase();   // con Ajustes abierto encima, la barra sigue a la vista
   nav.hidden = !(hayPestanas() && (p0 === "inicio" || p0 === "visor"));
   if (nav.hidden) return;
   const lista = nav.querySelector(".pt-lista");

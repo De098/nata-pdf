@@ -5,7 +5,7 @@
 //   Navegador normal → input type=file (para probar en Firefox/Chromium sin nada más).
 // Una «ref» es la forma de volver a abrir un archivo: URI en Android, ruta en PC, null en el navegador.
 // API (todo promesas): elegirArchivos, leerArchivo, guardarArchivo, guardarComo, recientes, anotarReciente,
-// quitarReciente, borrarRecientes, archivoInicial, compartir, pantallaEncendida, escalaLetra.
+// quitarReciente, borrarRecientes, archivoInicial, compartir, pantallaEncendida, escalaLetra, heicAJpeg.
 const Plataforma = (() => {
   const android = typeof window.NataAndroid !== "undefined";
   const tauri = !android && !!(window.__TAURI__ && window.__TAURI__.core);
@@ -81,10 +81,16 @@ const Plataforma = (() => {
   }
 
   const nombreDeRuta = r => String(r).split(/[\\/]/).pop();
-  const TIPOS_DEF = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+  const TIPOS_DEF = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/tiff", "image/heic", "image/heif"];
   // guardarComo: tipo → [mime, extensión, nombre del filtro]
-  const TIPOS_SALIDA = { pdf: ["application/pdf", "pdf", "PDF"], png: ["image/png", "png", "PNG"], jpg: ["image/jpeg", "jpg", "JPG"], zip: ["application/zip", "zip", "ZIP"], txt: ["text/plain", "txt", "TXT"] };
-  const EXT_DEF = ["pdf", "jpg", "jpeg", "png", "webp"];
+  const TIPOS_SALIDA = { pdf: ["application/pdf", "pdf", "PDF"], png: ["image/png", "png", "PNG"], jpg: ["image/jpeg", "jpg", "JPG"], zip: ["application/zip", "zip", "ZIP"], txt: ["text/plain", "txt", "TXT"],
+    webp: ["image/webp", "webp", "WEBP"], bin: ["application/octet-stream", "", "Archivo"] };   // bin: archivo adjunto de cualquier tipo (la extensión sale de su nombre)
+  const MIME_EXT = { txt: "text/plain", csv: "text/csv", json: "application/json", xml: "application/xml", html: "text/html", zip: "application/zip", pdf: "application/pdf",
+    png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", doc: "application/msword",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", xls: "application/vnd.ms-excel",
+    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", odt: "application/vnd.oasis.opendocument.text", mp3: "audio/mpeg", mp4: "video/mp4" };
+  const EXT_IMG = ["jpg", "jpeg", "png", "webp", "tif", "tiff", "heic", "heif"];
+  const EXT_DEF = ["pdf", ...EXT_IMG];
 
   return {
     nombre, android, tauri, esCopia,
@@ -99,7 +105,7 @@ const Plataforma = (() => {
         return (await p).archivos;
       }
       if (tauri) {
-        const r = await window.__TAURI__.dialog.open({ multiple: !!multiple, filters: [{ name: "PDF / imágenes", extensions: tipos.every(x => x === "application/pdf") ? ["pdf"] : tipos.every(x => x.startsWith("image/")) ? ["jpg", "jpeg", "png", "webp"] : EXT_DEF }] });
+        const r = await window.__TAURI__.dialog.open({ multiple: !!multiple, filters: [{ name: "PDF / imágenes", extensions: tipos.every(x => x === "application/pdf") ? ["pdf"] : tipos.every(x => x.startsWith("image/")) ? EXT_IMG : EXT_DEF }] });
         if (!r) return [];
         return (Array.isArray(r) ? r : [r]).map(x => ({ ref: x, nombre: nombreDeRuta(x), tam: 0, mime: "" }));
       }
@@ -137,7 +143,11 @@ const Plataforma = (() => {
 
     /** «Guardar como»: pide dónde y guarda (tipo: pdf, png, jpg, zip o txt; por defecto pdf). Devuelve la nueva ref (o null si se cancela). */
     async guardarComo(nombreSugerido, bytes, tipo = "pdf") {
-      const [mime, ext, nombreFiltro] = TIPOS_SALIDA[tipo] || TIPOS_SALIDA.pdf;
+      let [mime, ext, nombreFiltro] = TIPOS_SALIDA[tipo] || TIPOS_SALIDA.pdf;
+      if (tipo === "bin") {   // adjunto: tipo y extensión según el nombre que lleva
+        const m = /\.([A-Za-z0-9]{1,8})$/.exec(nombreSugerido);
+        ext = m ? m[1].toLowerCase() : ""; mime = MIME_EXT[ext] || mime;
+      }
       if (android) {
         const [id, p] = nuevaLlamada();
         window.NataAndroid.pedirDestino(id, nombreSugerido, mime);
@@ -148,7 +158,7 @@ const Plataforma = (() => {
         return m.ref;
       }
       if (tauri) {
-        const r = await window.__TAURI__.dialog.save({ defaultPath: nombreSugerido, filters: [{ name: nombreFiltro, extensions: [ext] }] });
+        const r = await window.__TAURI__.dialog.save({ defaultPath: nombreSugerido, filters: ext ? [{ name: nombreFiltro, extensions: [ext] }] : [] });
         if (!r) return null;
         await window.__TAURI__.fs.writeFile(r, bytes);
         return r;
@@ -212,6 +222,32 @@ const Plataforma = (() => {
         return;
       }
       window.addEventListener("beforeunload", ev => { if (hayCambios && hayCambios()) { ev.preventDefault(); ev.returnValue = ""; } });
+    },
+
+    /** Foto HEIC/HEIF → bytes de un JPEG (respetando su orientación). Android: ImageDecoder por el puente. PC y navegador: lo que
+     *  sepa leer el motor web (WKWebView de Mac sí); si no, lanza Error("heicNo"). */
+    async heicAJpeg(bytes) {
+      if (android && window.NataAndroid.heicAJpegTrozo) {
+        const [id, p] = nuevaLlamada();
+        const TROZO = 384 * 1024;   // múltiplo de 3 (base64 sin relleno)
+        try {
+          for (let i = 0; i === 0 || i < bytes.length; i += TROZO) window.NataAndroid.heicAJpegTrozo(id, aBase64(bytes.subarray(i, i + TROZO)), i === 0, i + TROZO >= bytes.length);
+          return await p;
+        } catch (e) { throw new Error("heicNo"); }
+      }
+      try {
+        const blob = new Blob([bytes], { type: "image/heic" });
+        let bmp;
+        try { bmp = await createImageBitmap(blob, { imageOrientation: "from-image" }); } catch (e) { bmp = await createImageBitmap(blob); }
+        const cv = document.createElement("canvas"); cv.width = bmp.width; cv.height = bmp.height;
+        const cx = cv.getContext("2d", { alpha: false });
+        cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(bmp, 0, 0);
+        bmp.close && bmp.close();
+        const jb = await new Promise(ok => cv.toBlob(ok, "image/jpeg", 0.92));
+        cv.width = 0; cv.height = 0;
+        if (!jb) throw new Error("jpg");
+        return new Uint8Array(await jb.arrayBuffer());
+      } catch (e) { throw new Error("heicNo"); }
     },
 
     /** Compartir el archivo. Devuelve true si se pudo. */

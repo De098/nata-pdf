@@ -475,3 +475,4 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 .ind-acc button:disabled { opacity: .3; }
 .caja-ind-fila { display: flex; align-items: center; gap: 2px; background: var(--tarjeta); border-radius: 12px; }
 .caja-ind-fila .ind-t { flex: 1; min-width: 0; background: none; text-align: left; overflow-wrap: anywhere; }
+.fila .ad-sacar { flex: none; min-height: 36px; padding: 0 14px; }

@@ -22,7 +22,7 @@ function cargarPdfLib() {
   return promesaPdfLib;
 }
 
-const nombreBase = () => ((doc && doc.nombre) || "documento").replace(/\.pdf$/i, "");
+const nombreBase = () => ((doc && doc.nombre) || "documento").replace(/\.(pdf|jpe?g|png|webp|tiff?|heic|heif)$/i, "");
 const marcadas = () => Array.from(selOrg).sort((a, b) => a - b);
 function ocupado(si) {
   ocupadoOrg = si;
@@ -33,6 +33,7 @@ function ocupado(si) {
 
 // ---------------------------------------------------------------- pantalla del grupo
 function herramientasOrganizar(c) {
+  if (Visor.abierto() && !esPdf) { herramientasRecortarImagen(c); return; }
   if (!Visor.abierto() || !esPdf) { c.insertAdjacentHTML("beforeend", `<p class="nota">${eh(t("orgSoloPdf"))}</p>`); return; }
   const n = Visor.total();
   selOrg.forEach(i => { if (i >= n) selOrg.delete(i); });
@@ -112,6 +113,24 @@ function herramientasOrganizar(c) {
   $("org-recortar").onclick = () => { contarUso("recortar"); recortarMargenes(); };
   $("org-div-rango").onclick = () => { contarUso("dividir"); dividirPorRangos(); };
   $("org-div-cada").onclick = () => { contarUso("dividir"); dividirCadaN(); };
+}
+
+/** Imagen abierta: solo se puede recortar (márgenes en %; en el PC además con el recorte de la barrita flotante). Lo hace imagenes.js. */
+function herramientasRecortarImagen(c) {
+  const b = (id, texto, clase = "") => `<button id="${id}" class="${clase}">${eh(texto)}</button>`;
+  c.insertAdjacentHTML("beforeend",
+    `<h3 class="ap-tit">${eh(t("hdCortar"))}</h3><p class="nota">${eh(t("imgRecortarNota"))}</p>` +
+    `<div class="org-fila"><input class="texto" id="org-m-arriba" type="number" min="0" max="90" step="1" placeholder="${eh(t("orgMArriba"))}"><input class="texto" id="org-m-abajo" type="number" min="0" max="90" step="1" placeholder="${eh(t("orgMAbajo"))}"></div>` +
+    `<div class="org-fila"><input class="texto" id="org-m-izq" type="number" min="0" max="90" step="1" placeholder="${eh(t("orgMIzq"))}"><input class="texto" id="org-m-der" type="number" min="0" max="90" step="1" placeholder="${eh(t("orgMDer"))}"></div>` +
+    `<div class="org-fila">${b("org-recortar", t("orgRecortarBtn"), "primario")}</div>` +
+    `<p class="nota">${eh(t("anSoloImagen"))}</p>`);
+  $("org-recortar").onclick = () => {
+    const v = id => Math.max(0, parseFloat($(id).value) || 0);
+    const a = v("org-m-arriba"), ab = v("org-m-abajo"), i = v("org-m-izq"), d = v("org-m-der");
+    if (!(a || ab || i || d)) { aviso(t("orgRecorteMal")); return; }
+    contarUso("recortar");
+    Imagenes.recortarMargenes(a, ab, i, d);
+  };
 }
 
 function contarMarcadas() { const e = $("org-cuenta"); if (e) e.textContent = t("orgMarcadas", selOrg.size, Visor.total()); }
@@ -514,9 +533,10 @@ async function guardarCambios() {
   if (window.vaciarAnotar) await window.vaciarAnotar();   // dibujo a mano pendiente de Anotar
   if (!doc || !bytesDoc) return false;
   // PDF que llegó de otra app (Brave…) y vive en una copia propia: se pregunta dónde guardarlo de verdad
-  if (Plataforma.esCopia(doc.ref) && esPdf) {
+  // (también un TIFF/HEIC convertido, doc.nuevo: el original no se toca)
+  if (Plataforma.esCopia(doc.ref) || doc.nuevo) {
     try {
-      const ref = await Plataforma.guardarComo(doc.nombre, bytesDoc);
+      const ref = await Plataforma.guardarComo(doc.nombre, bytesDoc, Imagenes.tipoGuardado());
       if (!ref) return false;
       await pasarDocA(ref);
       sucio = false; hist.guardado = bytesDoc; refrescarSucio(); aviso(t("guardado")); return true;
@@ -532,8 +552,9 @@ async function guardarCopiaCambios() {
   if (window.vaciarAnotar) await window.vaciarAnotar();
   if (!doc || !bytesDoc) return;
   try {
-    const deFuera = Plataforma.esCopia(doc.ref);   // de otra app: el guardado pasa a ser el documento
-    const ref = await Plataforma.guardarComo(deFuera ? doc.nombre : nombreBase() + "_copia.pdf", bytesDoc);
+    const deFuera = Plataforma.esCopia(doc.ref) || doc.nuevo;   // de otra app o convertido: el guardado pasa a ser el documento
+    const tipo = Imagenes.tipoGuardado();
+    const ref = await Plataforma.guardarComo(deFuera ? doc.nombre : nombreBase() + "_copia." + tipo, bytesDoc, tipo);
     if (ref && deFuera) { await pasarDocA(ref); sucio = false; hist.guardado = bytesDoc; refrescarSucio(); }
     if (ref || Plataforma.nombre === "web") aviso(t("guardado"));
   } catch (e) { aviso(t("errGuardar")); }
@@ -544,9 +565,9 @@ async function guardarCopiaCambios() {
 async function pasarDocA(ref) {
   const vieja = doc.ref, nombre = Plataforma.nombreGuardado(ref);
   const r = (await Plataforma.recientes()).find(x => x.ref === vieja);
-  doc.ref = ref; doc.nombre = nombre;
-  await Plataforma.anotarReciente(ref, { nombre, paginas: r ? r.paginas : Visor.total(), tipo: r ? r.tipo : "pdf" });
-  await Plataforma.quitarReciente(vieja, nombre);
+  doc.ref = ref; doc.nombre = nombre; doc.nuevo = false;
+  await Plataforma.anotarReciente(ref, { nombre, paginas: r ? r.paginas : Visor.total(), tipo: r ? r.tipo : (esPdf ? "pdf" : "imagen") });
+  if (vieja !== ref) await Plataforma.quitarReciente(vieja, nombre);
   textoCabecera();
 }
 

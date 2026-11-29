@@ -101,8 +101,10 @@ function herramientasConvertir(c) {
   }
   if (cvVista === "imagenes") { formularioImagenes(c); return; }
   if (cvVista === "comprimir") { formularioComprimir(c); return; }
+  if (cvVista === "imponer") { formularioImponer(c); return; }   // imponer.js
   c.insertAdjacentHTML("beforeend",
-    `<div class="cv-menu">${b("cv-imagenes", t("cvImagenes"))}${b("cv-texto", t("cvTexto"))}${b("cv-gris", t("cvGris"))}${b("cv-comprimir", t("cvComprimir"))}</div>`);
+    `<div class="cv-menu">${b("cv-imagenes", t("cvImagenes"))}${b("cv-texto", t("cvTexto"))}${b("cv-gris", t("cvGris"))}${b("cv-comprimir", t("cvComprimir"))}${b("cv-imponer", t("imTitulo"))}</div>`);
+  $("cv-imponer").onclick = () => { cvVista = "imponer"; abrirGrupo("convertir"); };
   $("cv-imagenes").onclick = () => { cvVista = "imagenes"; abrirGrupo("convertir"); };
   $("cv-comprimir").onclick = () => { cvVista = "comprimir"; abrirGrupo("convertir"); };
   $("cv-texto").onclick = () => { contarUso("extraertexto"); sacarTexto(); };
@@ -741,21 +743,24 @@ async function anadirACrear() {
   if (!cr || ocupadoCv) return;
   const unir = cr.modo === "unir";
   let l;
-  try { l = await Plataforma.elegirArchivos({ multiple: true, tipos: unir ? ["application/pdf"] : ["image/jpeg", "image/png", "image/webp"] }); }
+  try { l = await Plataforma.elegirArchivos({ multiple: true, tipos: unir ? ["application/pdf"] : ["image/jpeg", "image/png", "image/webp", "image/tiff", "image/heic", "image/heif"] }); }
   catch (e) { aviso(t("errAbrir")); return; }
   if (!cr || !l || !l.length) { if (cr && !cr.items.length) pintarCrear(); return; }
-  if (!unir) {   // las imágenes se leen ya para poder enseñar la miniatura
+  const nuevos = [];
+  if (!unir) {   // las imágenes se leen ya para poder enseñar la miniatura (TIFF: una por página; HEIC: pasada a JPEG)
     ocupadoCv = true; ocupado(true);
     try {
       for (let k = 0; k < l.length; k++) {
         progreso(t("cvPagX", k + 1, l.length));
-        try { const bytes = await leerRef(l[k]); l[k].bytes = bytes; l[k].url = URL.createObjectURL(new Blob([bytes])); }
-        catch (e) { aviso(t("crFalla", l[k].nombre)); l[k] = null; }
+        try {
+          const partes = await Imagenes.paraPdf(await leerRef(l[k]));   // imagenes.js
+          partes.forEach((bytes, j) => nuevos.push({ ref: l[k].ref, nombre: j ? `${l[k].nombre} (${j + 1})` : l[k].nombre, bytes, url: URL.createObjectURL(new Blob([bytes])) }));
+        } catch (e) { aviso(e && e.message === "heicNo" ? t("heicNo") : t("crFalla", l[k].nombre)); }
       }
     } finally { ocupadoCv = false; ocupado(false); }
-  }
-  if (!cr) return;
-  l.filter(Boolean).forEach(a => cr.items.push({ ref: a.ref, nombre: a.nombre, bytes: a.bytes, url: a.url }));
+  } else l.forEach(a => nuevos.push({ ref: a.ref, nombre: a.nombre }));
+  if (!cr) { nuevos.forEach(liberarItem); return; }
+  nuevos.forEach(a => cr.items.push(a));
   pintarCrear();
 }
 

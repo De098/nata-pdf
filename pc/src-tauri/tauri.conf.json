@@ -67,6 +67,24 @@
         "name": "WebP",
         "mimeType": "image/webp",
         "role": "Viewer"
+      },
+      {
+        "ext": [
+          "tif",
+          "tiff"
+        ],
+        "name": "TIFF",
+        "mimeType": "image/tiff",
+        "role": "Viewer"
+      },
+      {
+        "ext": [
+          "heic",
+          "heif"
+        ],
+        "name": "HEIC",
+        "mimeType": "image/heic",
+        "role": "Viewer"
       }
     ],
     "linux": {

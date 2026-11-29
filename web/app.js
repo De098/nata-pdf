@@ -54,6 +54,7 @@ const ICO = (() => {
     indice: svg48(`<circle cx="9" cy="12" r="3" fill="${AC}"/>` + l(17, 12, 41, G, 3.4) + `<circle cx="15" cy="24" r="3" fill="${C}"/>` + l(23, 24, 41, G, 3.4) + `<circle cx="15" cy="36" r="3" fill="${C}"/>` + l(23, 36, 41, G, 3.4)),
     comentarios: svg48(`<path d="M8,8 H40 a3,3 0 0 1 3,3 V29 a3,3 0 0 1 -3,3 H25 L15,41 V32 H8 a3,3 0 0 1 -3,-3 V11 a3,3 0 0 1 3,-3 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.2" stroke-linejoin="round"/>` + l(12, 16, 36) + l(12, 23, 28, AC, 3)),
     props: svg48(`<circle cx="24" cy="24" r="18" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><circle cx="24" cy="15.5" r="2.8" fill="${AC}"/><line x1="24" y1="22" x2="24" y2="34" stroke="${AC}" stroke-width="4" stroke-linecap="round"/>`),
+    adjunto: svg48(`<path d="M32,18 L19,31 a5,5 0 0 0 7,7 L40,24 a8.5,8.5 0 0 0 -12,-12 L13,27 a12,12 0 0 0 17,17" fill="none" stroke="${G}" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="36" cy="38" r="3.5" fill="${AC}"/>`),
     cursor: svg48(`<path d="M13,6 V37 L20,30 L25,42 L30,40 L25,28 L35,28 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.2" stroke-linejoin="round"/>`),
     mano: svg48(`<path d="M16,26 V12 a2.7,2.7 0 0 1 5.4,0 V21 M21.4,21 V9 a2.7,2.7 0 0 1 5.4,0 V21 M26.8,21 V11 a2.7,2.7 0 0 1 5.4,0 V23 M32.2,19 a2.7,2.7 0 0 1 5.4,0 V30 C37.6,38 33,43 26,43 C20,43 17,40 13,34 L9,28 a2.5,2.5 0 0 1 4,-3 L16,29" fill="#FFFFFF" stroke="${G}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`),
     recortar: svg48(`<path d="M13,5 V35 H43" fill="none" stroke="${G}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M5,13 H35 V43" fill="none" stroke="${AC}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`),
@@ -307,15 +308,17 @@ async function elegirYAbrir() {
 
 /** Enseña los bytes en el visor y pone el estado del documento. est (opcional): estado guardado de una pestaña {sucio, esPdf, selOrg, hist}. */
 async function cargarEnVisor(bytes, ref, nombre, est) {
+  let nuevo = !!(est && est.nuevo);   // «nuevo»: lo abierto salió de convertir un TIFF/HEIC; se guarda con «Guardar como»
+  if (!est) { const c = await Imagenes.alAbrir(bytes, nombre); if (c) { bytes = c.bytes; nombre = c.nombre; nuevo = true; } }   // imagenes.js
   const info = await Visor.abrir(bytes.slice(), { tamAbrir: AJ.tamAbrir });   // copia: pdf.js se queda con la suya
-  doc = { ref, nombre };
+  doc = { ref, nombre, nuevo };
   VisorPc.nuevoDocumento();
   Visor.irAPosicion(leerPosiciones()[posId(doc)]);
   bytesDoc = bytes;
   if (est) {
     esPdf = est.esPdf; sucio = est.sucio; selOrg = est.selOrg;
     hist.atras = est.hist.atras; hist.adelante = est.hist.adelante; hist.guardado = est.hist.guardado;
-  } else { esPdf = info.tipo === "pdf"; sucio = false; selOrg = new Set(); reiniciarHistorial(); }
+  } else { esPdf = info.tipo === "pdf"; sucio = nuevo; selOrg = new Set(); reiniciarHistorial(); if (nuevo) hist.guardado = null; }
   Visor.limpiarBusqueda(); cerrarBusqueda(); cerrarGrupo();
   textoCabecera();
   return info;
@@ -335,10 +338,12 @@ async function abrirDocumento(ref, nombre) {
     await Plataforma.anotarReciente(ref, { nombre, paginas: info.paginas, tipo: info.tipo });
   } catch (e) {
     mostrar("inicio");
-    aviso(e && e.message === "pdfClave" ? t("errPdfClave") : t("errAbrir"));
+    aviso(textoErrorAbrir(e));
   } finally { $("cargando").hidden = true; }
   pintarRecientes();
 }
+
+const textoErrorAbrir = e => t(e && e.message === "pdfClave" ? "errPdfClave" : e && e.message === "heicNo" ? "heicNo" : "errAbrir");
 
 async function volverAlInicio() {
   if (hayPestanas()) { await activarPestana(null); return; }   // PC: el documento se queda en su pestaña
@@ -398,7 +403,8 @@ function menuVisor() {
     { texto: t("irPagina"), icono: "pagina", accion: irAPagina },
     ...(ancho ? [] : [
       { texto: t("pcIndice"), icono: "indice", desactivado: !esPdf, accion: () => { contarUso("indice"); abrirIndiceCaja(); } },
-      { texto: t("dtMenu"), icono: "props", desactivado: !esPdf, accion: abrirDatosCaja }
+      { texto: t("dtMenu"), icono: "props", desactivado: !esPdf, accion: abrirDatosCaja },
+      { texto: t("adTitulo"), icono: "adjunto", desactivado: !esPdf, accion: abrirAdjuntosCaja }
     ]),
     { texto: t(AJ.hojaOscura ? "hojaClara" : "hojaOscura"), icono: "ver", accion: () => { AJ.hojaOscura = !AJ.hojaOscura; guardarAjustes(); aplicarAjustes(); } },
     { texto: t("compartir"), icono: "compartir", accion: compartirDoc },
@@ -408,7 +414,7 @@ function menuVisor() {
     { texto: t("rehacer"), icono: "rehacer", desactivado: !hayRehacer(), accion: rehacerDoc },
     "sep",
     { texto: t("guardar"), icono: "editar", desactivado: !sucio, accion: guardarCambios },
-    { texto: t("guardarCopia"), icono: "doc", desactivado: !esPdf, accion: guardarCopiaCambios }
+    { texto: t("guardarCopia"), icono: "doc", desactivado: !esPdf && !sucio, accion: guardarCopiaCambios }
   ]);
 }
 
@@ -578,6 +584,7 @@ const HERRAMIENTAS = {
   gris: { grupo: "convertir", ic: "ver", nom: "cvGris", el: "cv-gris" },
   comprimir: { grupo: "convertir", ic: "convertir", nom: "cvComprimir", vista: "comprimir" },
   unir: { grupo: "crear", ic: "organizar", nom: "unir" },
+  imponer: { grupo: "convertir", ic: "organizar", nom: "imTitulo", vista: "imponer" },
   imgs: { grupo: "crear", ic: "imagen", nom: "deImagenes" }
 };
 const DEFECTO_USADAS = ["reordenar", "resaltar", "firma", "comprimir", "unir"];
@@ -689,7 +696,7 @@ function enlazar() {
     if ($("visor").hidden || !$("ajustes").hidden || !(e.ctrlKey || e.metaKey) || e.altKey || cierraMenu || cierraDialogo || cierraPaleta) return;
     const k = e.key.toLowerCase(), el = e.target;
     const enTexto = el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
-    if (k === "s") { e.preventDefault(); if (e.shiftKey) { if (esPdf) guardarCopiaCambios(); } else if (sucio) guardarCambios(); else aviso(t("nadaGuardar")); }
+    if (k === "s") { e.preventDefault(); if (e.shiftKey) { if (esPdf || sucio) guardarCopiaCambios(); } else if (sucio) guardarCambios(); else aviso(t("nadaGuardar")); }
     else if (enTexto) return;
     else if (k === "z" && !e.shiftKey) { e.preventDefault(); deshacerDoc(); }
     else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); rehacerDoc(); }

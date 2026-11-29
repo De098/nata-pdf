@@ -13,4 +13,4 @@ StartupWMClass=nata-pdf
 Icon=nata-pdf
 Terminal=false
 Categories=Office;Viewer;
-MimeType=application/pdf;image/jpeg;image/png;image/webp;
+MimeType=application/pdf;image/jpeg;image/png;image/webp;image/tiff;image/heic;image/heif;

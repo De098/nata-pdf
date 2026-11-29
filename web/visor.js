@@ -54,11 +54,15 @@ const Visor = (() => {
     }).observe(cont);
   }
 
+  /** Tipo por los primeros bytes: pdf, jpg, png, webp, tiff, heic o null. */
   function tipoPorBytes(b) {
     if (b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46) return "pdf";
     if (b[0] === 0xFF && b[1] === 0xD8) return "jpg";
     if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47) return "png";
     if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45) return "webp";
+    // TIFF («II*\0» o «MM\0*») y HEIC/HEIF (caja «ftyp» con una marca de la familia): el visor no los pinta, los convierte imagenes.js antes
+    if ((b[0] === 0x49 && b[1] === 0x49 && b[2] === 0x2A && b[3] === 0) || (b[0] === 0x4D && b[1] === 0x4D && b[2] === 0 && b[3] === 0x2A)) return "tiff";
+    if (b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70 && ["heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1", "heif"].includes(String.fromCharCode(b[8], b[9], b[10], b[11]))) return "heic";
     return null;
   }
 
@@ -67,7 +71,7 @@ const Visor = (() => {
     cerrar();
     tamAbrir = ajustes.tamAbrir || "ancho";
     const tipo = tipoPorBytes(bytes);
-    if (!tipo) throw new Error("formato");
+    if (!tipo || tipo === "tiff" || tipo === "heic") throw new Error("formato");
     if (tipo === "pdf") {
       await cargarPdfjs();
       try {
@@ -646,7 +650,7 @@ const Visor = (() => {
   async function bytesPdf() { return doc ? await doc.getData() : null; }
 
   return {
-    iniciar, abrir, cerrar, irA, marcarActual, ajustar, bytesPdf, miniatura, posicion, irAPosicion,
+    iniciar, abrir, cerrar, irA, marcarActual, ajustar, bytesPdf, miniatura, posicion, irAPosicion, tipoPorBytes,
     zoomMas, zoomMenos, zoomA100, ponerZoomPct: pct => ponerZoom(pct / 100), relayout: () => { calcularBase(); recolocar(true); crearMiniaturasSiHaceFalta(); }, repintar,
     buscar, siguienteResultado, anteriorResultado, numResultados, indiceResultado, limpiarBusqueda,
     geomPagina: i => (P[i] ? { el: P[i].el, w: P[i].w, h: P[i].h } : null),   // marco en pantalla y tamaño en puntos (con giro) de la página i

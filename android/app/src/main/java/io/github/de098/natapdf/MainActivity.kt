@@ -2,6 +2,8 @@ package io.github.de098.natapdf
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -22,6 +24,8 @@ import android.window.OnBackInvokedDispatcher
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
 import java.io.OutputStream
 import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
@@ -48,6 +52,7 @@ class MainActivity : Activity() {
     private var inicial: JSONObject? = null            // archivo que llegó con el intent de arranque
     private var idElegir = 0                           // llamada de JS que espera el selector
     private var idDestino = 0                          // llamada de JS que espera «Guardar como»
+    private var heicEntrada: ByteArrayOutputStream? = null   // bytes de una foto HEIC que llegan por trozos desde la página
     private var salida: OutputStream? = null           // escritura en curso (se abre en el primer trozo)
     private val copiando = java.util.concurrent.ConcurrentHashMap<String, CountDownLatch>()   // copias propias a medias
     private val origenDe = java.util.concurrent.ConcurrentHashMap<String, String>()           // copia → URI de la otra app
@@ -121,6 +126,43 @@ class MainActivity : Activity() {
             idDestino = id
             try { startActivityForResult(i, PEDIR_DESTINO) }
             catch (_: Exception) { aviso(getString(R.string.err_archivos)); responder(JSONObject().put("tipo", "guardado").put("id", id).put("ref", "")) }
+        }
+
+        /**
+         * Foto HEIC/HEIF → JPEG (el WebView no la lee). La página manda los bytes en trozos base64 (como escribirTrozo);
+         * con el último se decodifica con ImageDecoder (respeta la orientación de la foto) y el JPEG vuelve por el mismo
+         * camino de lectura: {tipo:"trozo", id, datos, fin}. Si falla, {tipo:"error", id}.
+         */
+        @JavascriptInterface
+        fun heicAJpegTrozo(id: Int, datos: String, primero: Boolean, ultimo: Boolean) {
+            try {
+                if (primero) heicEntrada = ByteArrayOutputStream()
+                heicEntrada?.write(Base64.decode(datos, Base64.DEFAULT))
+                if (!ultimo) return
+                val bytes = heicEntrada?.toByteArray() ?: throw Exception("sin datos")
+                heicEntrada = null
+                thread {
+                    try {
+                        val fuente = ImageDecoder.createSource(ByteBuffer.wrap(bytes))
+                        val mapa = ImageDecoder.decodeBitmap(fuente) { dec, info, _ ->
+                            dec.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                            val mayor = maxOf(info.size.width, info.size.height)
+                            if (mayor > 8000) dec.setTargetSize(info.size.width * 8000 / mayor, info.size.height * 8000 / mayor)   // tope como en el resto de la app
+                        }
+                        val sal = ByteArrayOutputStream()
+                        mapa.compress(Bitmap.CompressFormat.JPEG, 92, sal)
+                        mapa.recycle()
+                        val jpg = sal.toByteArray()
+                        var i = 0
+                        while (i < jpg.size || i == 0) {
+                            val n = minOf(TROZO, jpg.size - i)
+                            enviarTrozo(id, jpg.copyOfRange(i, i + n), n, i + n >= jpg.size)
+                            i += n
+                            if (n == 0) break
+                        }
+                    } catch (e: Exception) { error(id, e) }
+                }
+            } catch (e: Exception) { heicEntrada = null; error(id, e) }
         }
 
         /** Borra la copia propia de ref (si lo es): al quitarla de Recientes o al guardarla en un sitio de verdad. */

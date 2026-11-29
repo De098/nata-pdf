@@ -230,6 +230,13 @@ const TEXTOS = {
     anNotaTitulo: "Nota",
     anTextoTitulo: "Cuadro de texto",
     cvImagenes: "PDF a imágenes", cvTexto: "Sacar el texto (.txt)", cvGris: "Pasar a blanco y negro", cvComprimir: "Comprimir",
+    imTitulo: "Varias páginas por hoja", imAyuda: "Pone varias páginas en cada hoja, o prepara un folleto para imprimir. Se guarda como un PDF nuevo.", imModo: "Disposición",
+    imN: "{0} páginas por hoja", imFolleto: "Folleto", imHoja: "Hoja", imNota: "Las páginas se colocan por filas, escaladas y centradas en su casilla.",
+    imNotaFolleto: "Hojas apaisadas con 2 páginas por cara, en orden de cuadernillo (se añaden páginas en blanco hasta un múltiplo de 4). Imprime a doble cara girando por el lado corto y dobla las hojas por la mitad.",
+    imHecho: "PDF creado.", imSufijoFolleto: "folleto", imSufijoN: "{0}_por_hoja",
+    adTitulo: "Archivos adjuntos", adNinguno: "Este PDF no tiene archivos adjuntos.", adSacar: "Sacar", adSacado: "Adjunto guardado.",
+    heicNo: "Este sistema no puede abrir fotos HEIC.", anSoloImagen: "Con una imagen solo se puede dibujar a mano y recortar; el resto de herramientas son para PDF.",
+    imgRecortarNota: "Recortar la imagen: cuánto quitar por cada lado, en % de la imagen",
     cvAPdf: "Convertir en PDF", cvSoloImagen: "Esto es una imagen: solo se puede convertir en PDF.",
     cvFormato: "Formato", cvCalidad: "Calidad JPG", cvResol: "Resolución", cvPaginas: "Páginas", cvTodas: "Todas",
     cvMarcadas: "Las marcadas en Organizar ({0})", cvRango: "Un rango", cvRangoPH: "Por ejemplo: 1-3, 5", cvCrear: "Crear",
@@ -469,6 +476,13 @@ const TEXTOS = {
     anNotaTitulo: "Note",
     anTextoTitulo: "Text box",
     cvImagenes: "PDF to images", cvTexto: "Extract the text (.txt)", cvGris: "Convert to black and white", cvComprimir: "Compress",
+    imTitulo: "Several pages per sheet", imAyuda: "Puts several pages on each sheet, or prepares a booklet for printing. Saved as a new PDF.", imModo: "Layout",
+    imN: "{0} pages per sheet", imFolleto: "Booklet", imHoja: "Sheet", imNota: "Pages are laid out in rows, scaled and centred in their cell.",
+    imNotaFolleto: "Landscape sheets with 2 pages per side, in booklet order (blank pages are added up to a multiple of 4). Print double-sided, flipping on the short edge, and fold the sheets in half.",
+    imHecho: "PDF created.", imSufijoFolleto: "booklet", imSufijoN: "{0}_per_sheet",
+    adTitulo: "Attached files", adNinguno: "This PDF has no attached files.", adSacar: "Save", adSacado: "Attachment saved.",
+    heicNo: "This system can't open HEIC photos.", anSoloImagen: "With an image you can only draw by hand and crop; the other tools are for PDFs.",
+    imgRecortarNota: "Crop the image: how much to remove from each side, as a % of the image",
     cvAPdf: "Convert to PDF", cvSoloImagen: "This is an image: it can only be converted to PDF.",
     cvFormato: "Format", cvCalidad: "JPG quality", cvResol: "Resolution", cvPaginas: "Pages", cvTodas: "All",
     cvMarcadas: "The ones marked in Organise ({0})", cvRango: "A range", cvRangoPH: "For example: 1-3, 5", cvCrear: "Create",
@@ -726,7 +740,14 @@ const TEXTOS = {
     crSubir: "Monter", crBajar: "Descendre", crQuitar: "Retirer", crMinPdf: "Il faut au moins deux PDF.", crMinImg: "Ajoutez au moins une image.",
     crFalla: "Impossible de lire « {0} ».", crFallaTitulo: "Certains fichiers posent problème", crFallaTexto: "Impossible de lire (fichier abîmé ou protégé par mot de passe) : {0}.",
     crSeguir: "Continuer sans eux", crTamPag: "Format de page", crComoImagen: "Comme l’image", crCarta: "Lettre US", crMargen: "Marge",
-    crSinMargen: "Sans marge", crPequeno: "Petite", crUnido: "fusionne", crImagenesNombre: "images", crHecho: "PDF créé."
+    crSinMargen: "Sans marge", crPequeno: "Petite", crUnido: "fusionne", crImagenesNombre: "images", crHecho: "PDF créé.",
+    imTitulo: "Plusieurs pages par feuille", imAyuda: "Place plusieurs pages sur chaque feuille ou prépare un livret à imprimer. Le résultat est enregistré dans un nouveau PDF.", imModo: "Disposition",
+    imN: "{0} pages par feuille", imFolleto: "Livret", imHoja: "Feuille", imNota: "Les pages sont placées ligne par ligne, mises à l'échelle et centrées dans leur case.",
+    imNotaFolleto: "Feuilles à l'italienne avec 2 pages par face, dans l'ordre d'un cahier (des pages blanches sont ajoutées jusqu'à un multiple de 4). Imprimez en recto verso, retournement sur le bord court, puis pliez les feuilles en deux.",
+    imHecho: "PDF créé.", imSufijoFolleto: "livret", imSufijoN: "{0}_par_feuille",
+    adTitulo: "Pièces jointes", adNinguno: "Ce PDF n'a pas de pièces jointes.", adSacar: "Enregistrer", adSacado: "Pièce jointe enregistrée.",
+    heicNo: "Ce système ne peut pas ouvrir les photos HEIC.", anSoloImagen: "Sur une image, on peut seulement dessiner à main levée et rogner ; les autres outils sont pour les PDF.",
+    imgRecortarNota: "Rogner l'image : combien retirer de chaque côté, en % de l'image"
   },
   ca: {
     hdPaginas: "Pàgines", hdCortar: "Retallar", hdSepJunt: "Separar i ajuntar", hdMarcar: "Marcar", hdDibujar: "Dibuixar i escriure", hdTodas: "A totes les pàgines",
@@ -967,7 +988,14 @@ const TEXTOS = {
     crSubir: "Puja", crBajar: "Baixa", crQuitar: "Treu", crMinPdf: "Calen almenys dos PDF.", crMinImg: "Afegeix almenys una imatge.",
     crFalla: "No s’ha pogut llegir «{0}».", crFallaTitulo: "Hi ha fitxers amb problemes", crFallaTexto: "No s’han pogut llegir (malmesos o amb contrasenya): {0}.",
     crSeguir: "Continua sense ells", crTamPag: "Mida de la pàgina", crComoImagen: "Com la imatge", crCarta: "Carta", crMargen: "Marge",
-    crSinMargen: "Sense marge", crPequeno: "Petit", crUnido: "unit", crImagenesNombre: "imatges", crHecho: "PDF creat."
+    crSinMargen: "Sense marge", crPequeno: "Petit", crUnido: "unit", crImagenesNombre: "imatges", crHecho: "PDF creat.",
+    imTitulo: "Diverses pàgines per full", imAyuda: "Posa diverses pàgines a cada full o prepara un fullet per imprimir. Es desa com un PDF nou.", imModo: "Disposició",
+    imN: "{0} pàgines per full", imFolleto: "Fullet", imHoja: "Full", imNota: "Les pàgines es col·loquen per files, a escala i centrades a la seva casella.",
+    imNotaFolleto: "Fulls apaïsats amb 2 pàgines per cara, en ordre de quadernet (s'hi afegeixen pàgines en blanc fins a un múltiple de 4). Imprimeix a doble cara girant pel costat curt i doblega els fulls per la meitat.",
+    imHecho: "PDF creat.", imSufijoFolleto: "fullet", imSufijoN: "{0}_per_full",
+    adTitulo: "Fitxers adjunts", adNinguno: "Aquest PDF no té fitxers adjunts.", adSacar: "Desa", adSacado: "Adjunt desat.",
+    heicNo: "Aquest sistema no pot obrir fotos HEIC.", anSoloImagen: "Amb una imatge només es pot dibuixar a mà i retallar; la resta d'eines són per a PDF.",
+    imgRecortarNota: "Retallar la imatge: quant cal treure de cada costat, en % de la imatge"
   },
   de: {
     hdPaginas: "Seiten", hdCortar: "Zuschneiden", hdSepJunt: "Trennen und zusammenfügen", hdMarcar: "Markieren", hdDibujar: "Zeichnen und schreiben",
@@ -1208,7 +1236,14 @@ const TEXTOS = {
     crSubir: "Nach oben", crBajar: "Nach unten", crQuitar: "Entfernen", crMinPdf: "Du brauchst mindestens zwei PDFs.", crMinImg: "Füg mindestens ein Bild hinzu.",
     crFalla: "„{0}“ ließ sich nicht lesen.", crFallaTitulo: "Mit einigen Dateien stimmt etwas nicht", crFallaTexto: "Diese ließen sich nicht lesen (beschädigt oder mit Passwort geschützt): {0}.",
     crSeguir: "Ohne sie weitermachen", crTamPag: "Seitengröße", crComoImagen: "Wie das Bild", crCarta: "US-Letter", crMargen: "Rand",
-    crSinMargen: "Ohne Rand", crPequeno: "Schmal", crUnido: "zusammengefuegt", crImagenesNombre: "bilder", crHecho: "PDF erstellt."
+    crSinMargen: "Ohne Rand", crPequeno: "Schmal", crUnido: "zusammengefuegt", crImagenesNombre: "bilder", crHecho: "PDF erstellt.",
+    imTitulo: "Mehrere Seiten pro Blatt", imAyuda: "Setzt mehrere Seiten auf jedes Blatt oder bereitet eine Broschüre zum Drucken vor. Wird als neues PDF gespeichert.", imModo: "Anordnung",
+    imN: "{0} Seiten pro Blatt", imFolleto: "Broschüre", imHoja: "Blatt", imNota: "Die Seiten werden zeilenweise angeordnet, skaliert und in ihrem Feld zentriert.",
+    imNotaFolleto: "Blätter im Querformat mit 2 Seiten pro Seite, in Broschürenreihenfolge (leere Seiten werden bis zu einem Vielfachen von 4 ergänzt). Drucke beidseitig, an der kurzen Kante gewendet, und falte die Blätter in der Mitte.",
+    imHecho: "PDF erstellt.", imSufijoFolleto: "broschuere", imSufijoN: "{0}_pro_blatt",
+    adTitulo: "Angehängte Dateien", adNinguno: "Dieses PDF hat keine angehängten Dateien.", adSacar: "Speichern", adSacado: "Anhang gespeichert.",
+    heicNo: "Dieses System kann keine HEIC-Fotos öffnen.", anSoloImagen: "Bei einem Bild kannst du nur freihand zeichnen und zuschneiden; die anderen Werkzeuge sind für PDFs.",
+    imgRecortarNota: "Bild zuschneiden: wie viel auf jeder Seite wegfällt, in % des Bildes"
   },
   it: {
     hdPaginas: "Pagine", hdCortar: "Ritaglia", hdSepJunt: "Separa e unisci", hdMarcar: "Evidenzia", hdDibujar: "Disegna e scrivi", hdTodas: "Su tutte le pagine",
@@ -1449,7 +1484,14 @@ const TEXTOS = {
     crSubir: "Sposta su", crBajar: "Sposta giù", crQuitar: "Togli", crMinPdf: "Servono almeno due PDF.", crMinImg: "Aggiungi almeno un’immagine.",
     crFalla: "Impossibile leggere «{0}».", crFallaTitulo: "Alcuni file hanno problemi", crFallaTexto: "Impossibile leggerli (danneggiati o protetti da password): {0}.",
     crSeguir: "Continua senza", crTamPag: "Formato pagina", crComoImagen: "Come l’immagine", crCarta: "Lettera USA", crMargen: "Margine",
-    crSinMargen: "Senza margine", crPequeno: "Piccolo", crUnido: "unito", crImagenesNombre: "immagini", crHecho: "PDF creato."
+    crSinMargen: "Senza margine", crPequeno: "Piccolo", crUnido: "unito", crImagenesNombre: "immagini", crHecho: "PDF creato.",
+    imTitulo: "Più pagine per foglio", imAyuda: "Mette più pagine su ogni foglio o prepara un opuscolo da stampare. Viene salvato come nuovo PDF.", imModo: "Disposizione",
+    imN: "{0} pagine per foglio", imFolleto: "Opuscolo", imHoja: "Foglio", imNota: "Le pagine vengono disposte per righe, ridimensionate e centrate nella loro casella.",
+    imNotaFolleto: "Fogli orizzontali con 2 pagine per facciata, in ordine di fascicolo (si aggiungono pagine bianche fino a un multiplo di 4). Stampa fronte-retro capovolgendo sul lato corto e piega i fogli a metà.",
+    imHecho: "PDF creato.", imSufijoFolleto: "opuscolo", imSufijoN: "{0}_per_foglio",
+    adTitulo: "File allegati", adNinguno: "Questo PDF non ha file allegati.", adSacar: "Salva", adSacado: "Allegato salvato.",
+    heicNo: "Questo sistema non può aprire le foto HEIC.", anSoloImagen: "Con un'immagine puoi solo disegnare a mano libera e ritagliare; gli altri strumenti sono per i PDF.",
+    imgRecortarNota: "Ritaglia l'immagine: quanto togliere da ogni lato, in % dell'immagine"
   },
   pt: {
     hdPaginas: "Páginas", hdCortar: "Cortar", hdSepJunt: "Separar e juntar", hdMarcar: "Marcar", hdDibujar: "Desenhar e escrever", hdTodas: "Em todas as páginas",
@@ -1691,7 +1733,14 @@ const TEXTOS = {
     crSubir: "Subir", crBajar: "Descer", crQuitar: "Tirar", crMinPdf: "São precisos pelo menos dois PDF.", crMinImg: "Junta pelo menos uma imagem.",
     crFalla: "Não foi possível ler «{0}».", crFallaTitulo: "Há ficheiros com problemas", crFallaTexto: "Não foi possível lê-los (danificados ou com palavra-passe): {0}.",
     crSeguir: "Continuar sem eles", crTamPag: "Tamanho da página", crComoImagen: "Como a imagem", crCarta: "Carta", crMargen: "Margem",
-    crSinMargen: "Sem margem", crPequeno: "Pequena", crUnido: "juntos", crImagenesNombre: "imagens", crHecho: "PDF criado."
+    crSinMargen: "Sem margem", crPequeno: "Pequena", crUnido: "juntos", crImagenesNombre: "imagens", crHecho: "PDF criado.",
+    imTitulo: "Várias páginas por folha", imAyuda: "Coloca várias páginas em cada folha ou prepara um folheto para imprimir. É guardado como um PDF novo.", imModo: "Disposição",
+    imN: "{0} páginas por folha", imFolleto: "Folheto", imHoja: "Folha", imNota: "As páginas são colocadas por linhas, redimensionadas e centradas na sua célula.",
+    imNotaFolleto: "Folhas na horizontal com 2 páginas por face, em ordem de caderno (acrescentam-se páginas em branco até um múltiplo de 4). Imprima frente e verso virando pelo lado curto e dobre as folhas ao meio.",
+    imHecho: "PDF criado.", imSufijoFolleto: "folheto", imSufijoN: "{0}_por_folha",
+    adTitulo: "Ficheiros anexos", adNinguno: "Este PDF não tem ficheiros anexos.", adSacar: "Guardar", adSacado: "Anexo guardado.",
+    heicNo: "Este sistema não consegue abrir fotos HEIC.", anSoloImagen: "Com uma imagem só pode desenhar à mão e recortar; as restantes ferramentas são para PDF.",
+    imgRecortarNota: "Recortar a imagem: quanto retirar de cada lado, em % da imagem"
   }
 };
 

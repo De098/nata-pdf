@@ -10,14 +10,14 @@
 const VisorPc = (() => {
   const CLAVE_POS = "nata.barraPos";
   const POS_DEF = { c: "tr", x: 24, y: 12 };      // esquina más cercana + distancia a sus dos bordes (arriba a la derecha de la hoja)
-  const GRUPOS_ICO = { indice: ["indice", "pcIndice"], comentarios: ["comentarios", "pcComentarios"], props: ["props", "pcProps"] };
+  const GRUPOS_ICO = { indice: ["indice", "pcIndice"], comentarios: ["comentarios", "pcComentarios"], props: ["props", "pcProps"], adjuntos: ["adjunto", "adTitulo"] };
   // atajos de la columna (debajo del separador): id de HERRAMIENTAS (app.js), icono y texto del title
   const ATAJOS = [["marcaagua", "marcaagua", "hdMarcaAgua"], ["numeros", "numeros", "hdNumeros"], ["encabezado", "encabezado", "hdEncab"],
     ["sellos", "sello", "hdSellos"], ["quitaranot", "quitaranot", "hdQuitarAnot"]];
   const BOTONES = [   // barrita flotante: id, icono, texto del title
     ["sel", "cursor", "bfSel"], ["mano", "mano", "bfMano"], ["recortar", "recortar", "bfRecortar"]
   ];
-  const SOLO_PDF = ["recortar"];
+  const SOLO_PDF = [];   // Recortar también sirve con una imagen (imagenes.js)
   const ESTANDAR = [["A3", 297, 420], ["A4", 210, 297], ["A5", 148, 210], ["pcCarta", 216, 279], ["Legal", 216, 356]];   // mm
 
   let panel = null, tokenPanel = 0;     // panel abierto de la columna de iconos
@@ -96,7 +96,7 @@ const VisorPc = (() => {
     $("caja-pcol").innerHTML = `<h2>${eh(t(GRUPOS_ICO[id][1]))}</h2><div id="pcol-cont"></div>`;
     $("pcol").hidden = false; marcarColumna();
     const cont = $("pcol-cont");
-    (id === "indice" ? pintarIndice : id === "comentarios" ? pintarComentarios : pintarProps)(cont, tk);
+    (id === "indice" ? pintarIndice : id === "comentarios" ? pintarComentarios : id === "adjuntos" ? (c, k) => pintarAdjuntos(c, () => k === tokenPanel) : pintarProps)(cont, tk);
     if (!refresco) sincronizar();
   }
   function cerrarPanel() {
@@ -363,7 +363,7 @@ const VisorPc = (() => {
     if (herrAnotar() === id) { elegirHerr(id); if (grupoAbierto === "anotar") cerrarGrupo(); sincronizar(); return; }   // pulsar otra vez la apaga y cierra el panel
     ponerModo("sel"); contarUso(id);
     if (grupoAbierto !== "anotar") abrirGrupo("anotar");
-    if (esPdf && herrAnotar() !== id) elegirHerr(id);
+    if ((esPdf || id === "dibujar") && herrAnotar() !== id) elegirHerr(id);   // en una imagen solo se puede dibujar a mano
     sincronizar();
   }
 
@@ -413,6 +413,11 @@ const VisorPc = (() => {
   async function terminarRecorte() {
     const a = arrastre; arrastre = null;
     if ((a.fx1 - a.fx0) * a.marco.offsetWidth < 12 || (a.fy1 - a.fy0) * a.marco.offsetHeight < 12) { a.el.remove(); return; }   // un clic suelto no recorta
+    if (!esPdf) {   // imagen: se recorta la imagen entera al recuadro (nueva versión con deshacer)
+      a.el.remove();
+      if (await Imagenes.recortar(a.fx0, a.fy0, a.fx1, a.fy1)) { aviso(t("rcHecho")); ponerModo("sel"); }
+      return;
+    }
     const r = await dialogo({ titulo: t("rcTitulo"), texto: t("rcTexto"),
       botones: [{ texto: t("rcEsta"), valor: "esta", clase: "primario" }, { texto: t("rcTodas"), valor: "todas" }, { texto: t("cancelar"), valor: null }] });
     a.el.remove();

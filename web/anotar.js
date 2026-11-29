@@ -46,7 +46,8 @@ let fuenteMedir = null;                  // promesa con la fuente Helvetica de u
 
 // ---------------------------------------------------------------- pantalla del grupo
 function herramientasAnotar(c) {
-  if (!Visor.abierto() || !esPdf) { c.insertAdjacentHTML("beforeend", `<p class="nota">${eh(t("orgSoloPdf"))}</p>`); return; }
+  if (!Visor.abierto()) { c.insertAdjacentHTML("beforeend", `<p class="nota">${eh(t("orgSoloPdf"))}</p>`); return; }
+  if (!esPdf) { herramientasAnotarImagen(c); return; }
   if (vistaGrupo.anotar) {   // subvista (marca de agua, números, encabezado y pie): se sueltan las herramientas de dibujo
     if (herr) elegirHerr(herr);
     if (rellenarVistaGrupo("anotar", c)) return;
@@ -75,6 +76,20 @@ function herramientasAnotar(c) {
   });
   $("an-undo").onclick = deshacer;
   $("an-del").onclick = borrarSeleccion;
+  refrescar();
+}
+
+/** Con una imagen abierta solo se puede dibujar a mano (el trazo se pinta en la imagen; el resto de herramientas son para PDF). */
+function herramientasAnotarImagen(c) {
+  activar();
+  c.insertAdjacentHTML("beforeend",
+    `<h3 class="ap-tit">${eh(t("hdDibujar"))}</h3><div id="an-herr-1" hidden></div><div id="an-herr" class="an-rej"></div><div id="an-opc"></div>` +
+    `<div class="org-fila an-solo-movil"><button id="an-undo">${ic("deshacer")}<span>${eh(t("anDeshacer"))}</span></button>` +
+    `<button id="an-del" class="peligro" hidden>${ic("borrar")}</button></div>` +
+    `<p class="nota" id="an-ayuda"></p><p class="nota">${eh(t("anSoloImagen"))}</p>`);
+  $("an-herr").innerHTML = `<button data-h="dibujar" class="an-h">${ic(HERR.dibujar.ic)}<span>${eh(t("anH_dibujar"))}</span></button>`;
+  $("an-herr").querySelector("button").onclick = () => { contarUso("dibujar"); elegirHerr("dibujar"); };
+  $("an-undo").onclick = deshacer;
   refrescar();
 }
 
@@ -290,7 +305,7 @@ function marcarFila() {
 /** Elegir una herramienta desde la fila (o desde las del inicio en el PC). Pulsar la que ya está puesta la quita. */
 function usarDeFila(id, sinContar) {
   if (!Visor.abierto()) return;
-  if (!esPdf) { aviso(t("orgSoloPdf")); return; }
+  if (!esPdf && id !== "dibujar") { aviso(t("orgSoloPdf")); return; }   // en una imagen solo se dibuja a mano
   if (grupoAbierto === "firmar" && typeof cancelarColocacion === "function") cancelarColocacion();
   if (grupoAbierto) cerrarGrupo();
   if (typeof VisorPc !== "undefined") VisorPc.cerrarPanel();
@@ -301,7 +316,7 @@ function usarDeFila(id, sinContar) {
 function menuMas(boton) {
   const sinPdf = !Visor.abierto() || !esPdf;
   const ocultas = [...$("an-fila").querySelectorAll("[data-fh]")].filter(b => b.hidden).map(b => b.dataset.fh);
-  const items = ocultas.map(id => ({ texto: t("anH_" + id), icono: HERR[id].ic, desactivado: sinPdf, clase: id === herr ? "este" : "", accion: () => usarDeFila(id) }));
+  const items = ocultas.map(id => ({ texto: t("anH_" + id), icono: HERR[id].ic, desactivado: sinPdf && !(id === "dibujar" && Visor.abierto()), clase: id === herr ? "este" : "", accion: () => usarDeFila(id) }));
   if (items.length) items.push("sep");
   const vista = v => () => { if (herr) elegirHerr(herr); abrirVista("anotar", v); };
   items.push({ texto: t("hdMarcaAgua"), icono: "marcaagua", desactivado: sinPdf, accion: vista("marca") },
@@ -422,6 +437,7 @@ async function borrarSeleccion() {
 /** Quita las anotaciones «antes» y escribe las «despues» (mismos /NM para mover). El historial común lo apunta editarDoc(). */
 async function cambiar(antes, despues) {
   if (ocupadoAn) return false;
+  if (!esPdf) return await cambiarImagen(despues);
   ocupadoAn = true;
   const area = $("area"), st = area.scrollTop, sl = area.scrollLeft, pct = Visor.zoomPct();
   try {
@@ -443,6 +459,20 @@ async function cambiar(antes, despues) {
       refrescar();
     }
     return true;
+  } finally { ocupadoAn = false; }
+}
+
+/** Grosor del trazo en píxeles de una imagen: relativo a su tamaño (a 800 px de lado mayor valen los puntos tal cual). */
+const kImagen = (w, h) => Math.max(0.5, Math.max(w, h) / 800);
+/** Imagen abierta: el trazo se quema en la propia imagen (nueva versión con deshacer, en imagenes.js). */
+async function cambiarImagen(despues) {
+  const it = despues.find(x => x.tipo === "tinta");
+  if (!it) return false;
+  ocupadoAn = true;
+  try {
+    const ok = await Imagenes.dibujarTrazos(it.trazos, hexDe(COLORES[it.color]), GROSORES[it.grosor] * kImagen(it.vw, it.vh));
+    if (ok && activo) refrescar();
+    return ok;
   } finally { ocupadoAn = false; }
 }
 
@@ -524,7 +554,7 @@ function alPulsar(e) {
   const fx = x => Math.min(1, Math.max(0, (x - r.left) / r.width)), fy = y => Math.min(1, Math.max(0, (y - r.top) / r.height));
   const cp = capaDe(pag), svg = cp.querySelector(".an-svg");
   svg.setAttribute("viewBox", `0 0 ${r.width} ${r.height}`);
-  const px = (GROSORES[grosor] * r.width) / g.w;   // grosor del trazo en píxeles de pantalla
+  const px = (GROSORES[grosor] * (esPdf ? 1 : kImagen(g.w, g.h)) * r.width) / g.w;   // grosor del trazo en píxeles de pantalla
   const col = hexDe(COLORES[color]);
   gesto = { pag, id: e.pointerId, x0: e.clientX, y0: e.clientY, p0: [fx(e.clientX), fy(e.clientY)], pts: [[fx(e.clientX), fy(e.clientY)]], movido: 0 };
   let prev = null;

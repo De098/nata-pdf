@@ -22,6 +22,7 @@ function nuevaPestana(ref, nombre, tipo, esNueva) {
 /** Copia el estado del documento a la pestaña activa. */
 function guardarEstadoPestana() {
   const p = pestanaActual(); if (!p || !doc) return;
+  p.nuevo = !!doc.nuevo; p.nombre = doc.nombre;   // nuevo: TIFF/HEIC convertido, sin guardar (nombre ya con la extensión nueva)
   p.bytes = bytesDoc; p.esPdf = esPdf; p.sucio = sucio; p.selOrg = selOrg;
   p.hist = { atras: hist.atras, adelante: hist.adelante, guardado: hist.guardado };
 }
@@ -71,18 +72,18 @@ async function irAPestana(id) {
     catch (e) { aviso(t("errAbrir")); quitarPestana(p); return; }
   }
   // copia: mientras se carga, el visor avisa de la página nueva y refrescarSucio() no debe pisar el estado guardado
-  const est = p.bytes && p.hist ? { esPdf: p.esPdf, sucio: p.sucio, selOrg: p.selOrg, hist: p.hist } : null;
+  const est = p.bytes && p.hist ? { esPdf: p.esPdf, sucio: p.sucio, selOrg: p.selOrg, hist: p.hist, nuevo: !!p.nuevo } : null;
   await dejarDocumento();
   pestActiva = id;
   mostrar("visor");
   try {
     const info = await cargarEnVisor(bytes, p.ref, p.nombre, est);
-    p.tipo = info.tipo;
+    p.tipo = info.tipo; p.nombre = doc.nombre; p.nuevo = !!doc.nuevo;
     if (p.esNueva) { p.esNueva = false; await Plataforma.anotarReciente(p.ref, { nombre: p.nombre, paginas: info.paginas, tipo: info.tipo }); pintarRecientes(); }
   } catch (e) {
     vaciarDocumentoGlobal(); quitarPestana(p); pestActiva = null;
     mostrar("inicio");
-    aviso(e && e.message === "pdfClave" ? t("errPdfClave") : t("errAbrir"));
+    aviso(textoErrorAbrir(e));
   }
 }
 

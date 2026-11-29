@@ -438,6 +438,7 @@ function menuVisor() {
       { texto: t("dtMenu"), icono: "props", desactivado: !esPdf, accion: abrirDatosCaja },
       { texto: t("adTitulo"), icono: "adjunto", desactivado: !esPdf, accion: abrirAdjuntosCaja }
     ]),
+    { texto: t("noLista"), icono: "notaan", desactivado: !esPdf, accion: () => Notas.abrirLista() },
     { texto: t(AJ.hojaOscura ? "hojaClara" : "hojaOscura"), icono: "ver", accion: () => { AJ.hojaOscura = !AJ.hojaOscura; guardarAjustes(); aplicarAjustes(); } },
     { texto: t(AJ.libro ? "vistaUna" : "vistaLibro"), icono: "libro", desactivado: !esPdf || Visor.total() < 2, accion: () => { AJ.libro = !AJ.libro; guardarAjustes(); aplicarAjustes(); } },
     { texto: t("compartir"), icono: "compartir", accion: compartirDoc },

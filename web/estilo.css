@@ -634,3 +634,25 @@ del.cmp-menos { background: rgba(192,28,40,.2); text-decoration: line-through; b
   padding: 6px 14px; border-radius: 999px; font-size: 15px; font-variant-numeric: tabular-nums; }
 #presenta .pr-cerrar { top: calc(14px + env(safe-area-inset-top)); right: 14px; width: 44px; height: 44px; border-radius: 50%;
   font-size: 20px; cursor: pointer; font-family: inherit; }
+
+/* ---------- notas adhesivas (notas.js): notita de pósit y lista ---------- */
+.nota-pop { position: fixed; z-index: 60; width: 280px; display: flex; flex-direction: column; gap: 8px; padding: 10px;
+  background: var(--np, #ffe97a); color: #241f31; border: 1px solid rgba(0,0,0,.25); border-radius: 4px 4px 4px 14px;
+  box-shadow: 0 6px 22px rgba(0,0,0,.22); }
+.nota-pop.abajo { left: 8px; right: 8px; bottom: 8px; width: auto; }
+.np-cab { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.np-cab span { font-size: .8rem; opacity: .7; }
+.np-texto { width: 100%; min-height: 120px; max-height: 40vh; resize: vertical; padding: 6px; border: 0; border-radius: 6px;
+  background: rgba(255,255,255,.45); color: #241f31; font: inherit; line-height: 1.35; }
+.np-texto:focus { outline: 2px solid rgba(0,0,0,.25); }
+.np-col { display: flex; gap: 8px; }
+.np-col button { width: 30px; height: 30px; min-height: 0; padding: 0; border-radius: 50%; border: 2px solid rgba(0,0,0,.3); }
+.np-col button.este { border: 3px solid #241f31; }
+.np-bot { display: flex; justify-content: flex-end; gap: 8px; }
+.np-bot button { background: rgba(255,255,255,.6); color: #241f31; }
+.np-bot .np-borrar { margin-right: auto; padding: 0 8px; }
+.np-bot .np-listo { background: #241f31; color: #fff; font-weight: 700; }
+.no-fila { display: flex; align-items: flex-start; gap: 10px; width: 100%; text-align: left; padding: 8px 10px; margin-bottom: 6px; height: auto; }
+.no-fila > i { flex: none; width: 18px; height: 18px; margin-top: 2px; border-radius: 3px; border: 1px solid rgba(0,0,0,.35); }
+.no-fila > span { display: flex; flex-direction: column; min-width: 0; }
+.no-txt { overflow-wrap: anywhere; white-space: pre-line; color: var(--suave); }

@@ -29,12 +29,14 @@ const HERR = {
   enlace: { ic: "enlace", arrastra: true, enlace: true },        // enlaces a una web, un correo u otra página (enlaces.js)
   censurar: { ic: "censurar", arrastra: true, censura: true }   // los recuadros quedan pendientes (censurar.js) hasta «Aplicar censura»
 };
+// color de una anotación: los de Anotar o, con «n_», los de pósit de las notas (notas.js)
+const colDe = k => (k && k.startsWith("n_") ? Notas.COLORES[k.slice(2)] : COLORES[k]) || COLORES.amarillo;
 const hexDe = c => "#" + c.map(x => Math.round(x * 255).toString(16).padStart(2, "0")).join("");
 const num = x => +(+x).toFixed(3);
 const f2 = x => (+x).toFixed(2);
 
 let activo = false;                      // el grupo Anotar está en uso (aunque la bandeja esté cerrada en el móvil)
-let herr = null, color = "amarillo", grosor = 1;
+let herr = null, color = "amarillo", grosor = 1, colorNota = "amarillo";   // colorNota: los de pósit de notas.js
 let items = [];                          // anotaciones hechas en esta sesión (geometría en fracciones de la página tal como se ve)
 let sel = null;                          // id de la anotación seleccionada
 let tinta = null, temporizadorTinta = 0; // dibujo a mano pendiente de confirmar: {pag, trazos:[[ [fx,fy]… ]]}
@@ -136,6 +138,11 @@ function opcionesHtml(h) {
   if (h && h.censura) return window.censurarOpciones ? window.censurarOpciones() : "";
   if (h && h.enlace) return window.enlacesOpciones ? window.enlacesOpciones() : "";
   let o = "";
+  if (h === HERR.nota) {   // notas adhesivas: colores de pósit y la lista de todas
+    return `<p class="nota"><b>${eh(t("anColor"))}</b></p><div class="circulos an-col">` +
+      Object.keys(Notas.COLORES).map(n => `<button data-cn="${n}" class="${n === colorNota ? "este" : ""}" style="background:${Notas.hex(Notas.COLORES[n])}" title="${eh(t("anC_" + n))}" aria-label="${eh(t("anC_" + n))}"></button>`).join("") +
+      `</div><div class="org-fila"><button type="button" class="an-vernotas">${ic("notaan")}<span>${eh(t("noVerTodas"))}</span></button></div>`;
+  }
   if (h && h.color) {
     const nombres = Object.keys(COLORES).filter(n => !(h.marca && n === "negro"));
     o += `<p class="nota"><b>${eh(t("anColor"))}</b></p><div class="circulos an-col">` +
@@ -152,6 +159,8 @@ function enlazarOpciones(cont) {
   if (window.censurarEnlazar) window.censurarEnlazar(cont);
   if (window.enlacesEnlazar) window.enlacesEnlazar(cont);
   cont.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { color = b.dataset.c; refrescar(); });
+  cont.querySelectorAll("[data-cn]").forEach(b => b.onclick = () => { colorNota = b.dataset.cn; refrescar(); });
+  cont.querySelectorAll(".an-vernotas").forEach(b => b.onclick = () => Notas.abrirLista());
   cont.querySelectorAll("[data-g]").forEach(b => b.onclick = () => { grosor = +b.dataset.g; refrescar(); });
 }
 
@@ -686,18 +695,21 @@ async function medirTexto(texto, tam, maxAncho) {
 }
 
 async function pedirTexto(pag, p0, g) {
-  const esNota = herr === "nota";
-  const r = await dialogo({ titulo: t(esNota ? "anNotaTitulo" : "anTextoTitulo"), campo: { valor: "" },
+  if (herr === "nota") {   // la notita de pósit (notas.js) junto al sitio tocado; el texto va en /Contents, admite cualquier letra
+    const w = TAM_NOTA / g.w, h = TAM_NOTA / g.h, x = Math.min(p0[0], 1 - w), y = Math.min(p0[1], 1 - h);
+    const r0 = g.el.getBoundingClientRect(), ancla = { left: r0.left + x * r0.width, top: r0.top + y * r0.height,
+      right: r0.left + (x + w) * r0.width, bottom: r0.top + (y + h) * r0.height };
+    const r = await Notas.escribirNueva(ancla, colorNota);
+    if (!r) return;
+    colorNota = r.color;
+    await cambiar([], [{ id: nuevoId(), pag, color: "n_" + r.color, grosor, vw: g.w, vh: g.h, tipo: "nota", texto: r.texto, x, y, w, h }]);
+    return;
+  }
+  const r = await dialogo({ titulo: t("anTextoTitulo"), campo: { valor: "" },
     botones: [{ texto: t("cancelar"), valor: null }, { texto: t("aceptar"), valor: "ok", clase: "primario" }] });
   const texto = (r.valor || "").trim();
   if (r.boton !== "ok" || !texto) return;
   const base = { id: nuevoId(), pag, color, grosor, vw: g.w, vh: g.h };
-  if (esNota) {
-    try { await medirTexto(texto, 12, 100); } catch (e) { aviso(t("firCaracteres")); return; }
-    const w = TAM_NOTA / g.w, h = TAM_NOTA / g.h;
-    await cambiar([], [{ ...base, tipo: "nota", texto, x: Math.min(p0[0], 1 - w), y: Math.min(p0[1], 1 - h), w, h }]);
-    return;
-  }
   const tam = TAMANOS[grosor];
   let m;
   try { m = await medirTexto(texto, tam, Math.min(g.w * 0.7, g.w * (1 - p0[0]) < 80 ? g.w * 0.7 : g.w * (1 - p0[0]) - 4)); }
@@ -822,7 +834,7 @@ function caja(pts, pad = 0) {
 async function escribirAnot(d, L, it) {
   const pagina = d.getPage(it.pag), ctx = d.context, { aPdf, vw, vh, giro } = conversorPagina(pagina);
   const V = (fx, fy) => aPdf(fx * vw, fy * vh);   // fracción de la página vista → punto PDF
-  const col = COLORES[it.color], lw = GROSORES[it.grosor];
+  const col = colDe(it.color), lw = GROSORES[it.grosor];
   let sub, rect, extra = {}, cont = "", recursos = {};
 
   if (it.tipo === "marca") {
@@ -882,9 +894,10 @@ async function escribirAnot(d, L, it) {
     const [ox, oy] = aPdf(u, v + h), cs = [1, 0, -1, 0][giro / 90], sn = [0, 1, 0, -1][giro / 90];
     const giroCm = `${cs} ${sn} ${-sn || 0} ${cs} ${f2(ox)} ${f2(oy)} cm`;
     rect = caja([aPdf(u, v), aPdf(u + w, v + h)]);
-    if (it.tipo === "nota") {
+    if (it.tipo === "nota") {   // sin girar: los lectores pintan las notas /Text siempre derechas (como NoRotate)
       sub = "Text";
-      cont = `q ${giroCm}\n${rgbOp(col)} 0.5 0.5 ${f2(w - 1)} ${f2(h - 1)} re f 0.2 0.2 0.2 RG 1 w 0.5 0.5 ${f2(w - 1)} ${f2(h - 1)} re S\n` +
+      const x0 = Math.min(rect[0], rect[2]), y0 = Math.min(rect[1], rect[3]);
+      cont = `q 1 0 0 1 ${f2(x0)} ${f2(y0)} cm\n${rgbOp(col)} 0.5 0.5 ${f2(w - 1)} ${f2(h - 1)} re f 0.2 0.2 0.2 RG 1 w 0.5 0.5 ${f2(w - 1)} ${f2(h - 1)} re S\n` +
         [0.28, 0.5, 0.72].map(k => `1.2 w ${f2(w * 0.22)} ${f2(h * k)} m ${f2(w * 0.78)} ${f2(h * k)} l S`).join("\n") + "\nQ";
       extra = { Contents: L.PDFHexString.fromText(it.texto), Name: "Note", Open: false, CA: 1 };
     } else {
@@ -914,6 +927,13 @@ function fuenteDe(d, L) {
   return fuentes.get(d);
 }
 
+/** notas.js cambió o borró una nota en el PDF: si es de esta sesión se pone al día su copia (si no, al moverla volvería el texto viejo). */
+window.anotarCambioNota = (nm, cambio) => {
+  const it = items.find(x => x.id === nm); if (!it) return;
+  if (cambio.borrar) { items = items.filter(x => x !== it); if (sel === nm) sel = null; }
+  else { it.texto = cambio.texto; if (cambio.color) it.color = "n_" + cambio.color; }
+  refrescar();
+};
 window.herramientasAnotar = herramientasAnotar;
 window.pintarFilaAnotar = pintarFilaAnotar;
 window.usarDeFilaAnotar = usarDeFila;

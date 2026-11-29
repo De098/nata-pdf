@@ -362,7 +362,11 @@ const Visor = (() => {
       b.innerHTML = `<svg viewBox="0 0 22 22" aria-hidden="true"><rect x=".5" y=".5" width="21" height="21" rx="2" fill="${c}" stroke="#333"/>` +
         `<path d="M5 6.5H17M5 11H17M5 15.5H13" stroke="#333" stroke-width="1.4"/></svg>`;
       const texto = (a.contentsObj && a.contentsObj.str) || "";
-      b.onclick = e => { e.stopPropagation(); dialogo({ titulo: t("anNotaTitulo"), texto: texto || "—", botones: [{ texto: t("cerrar"), valor: null, clase: "primario" }] }); };
+      b.onclick = e => {
+        e.stopPropagation();
+        if (window.Notas) Notas.abrirDeVisor(a, page.pageNumber - 1, b);   // notita para leer y escribir (notas.js)
+        else dialogo({ titulo: t("anNotaTitulo"), texto: texto || "—", botones: [{ texto: t("cerrar"), valor: null, clase: "primario" }] });
+      };
       p.el.appendChild(b);
     });
     // enlaces (/Link): una capa transparente encima que lleva a la web/correo (preguntando antes) o a la página de destino

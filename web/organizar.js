@@ -44,6 +44,17 @@ function herramientasOrganizar(c) {
     `<div class="org-fila">${b("org-izq", "↺ " + t("orgGirarIzq"))}${b("org-der", "↻ " + t("orgGirarDer"))}</div>` +
     `<div class="org-fila">${b("org-sube", "↑ " + t("orgSubir"))}${b("org-baja", "↓ " + t("orgBajar"))}</div>` +
     `<div class="org-fila">${b("org-borrar", t("orgBorrar"), "peligro")}${b("org-extraer", t("orgExtraer"), "primario")}</div>` +
+    `<div class="org-fila">${b("org-blanco", t("orgBlanco"))}${b("org-duplicar", t("orgDuplicar"))}</div>` +
+    `<div class="org-fila">${b("org-invertir", t("orgInvertir"))}</div>` +
+    `<p class="nota">${eh(t("orgInterNota"))}</p>` +
+    `<label class="nota"><input type="checkbox" id="org-inter-rev"> ${eh(t("orgInterRev"))}</label>` +
+    `<div class="org-fila">${b("org-intercalar", t("orgInterBtn"))}</div>` +
+    `<p class="nota">${eh(t("orgPartirNota"))}</p>` +
+    `<div class="org-fila">${b("org-partir-ancho", t("orgPartirAncho"))}${b("org-partir-alto", t("orgPartirAlto"))}</div>` +
+    `<p class="nota">${eh(t("orgRecortarNota"))}</p>` +
+    `<div class="org-fila"><input class="texto" id="org-m-arriba" type="number" min="0" step="0.5" placeholder="${eh(t("orgMArriba"))}"><input class="texto" id="org-m-abajo" type="number" min="0" step="0.5" placeholder="${eh(t("orgMAbajo"))}"></div>` +
+    `<div class="org-fila"><input class="texto" id="org-m-izq" type="number" min="0" step="0.5" placeholder="${eh(t("orgMIzq"))}"><input class="texto" id="org-m-der" type="number" min="0" step="0.5" placeholder="${eh(t("orgMDer"))}"></div>` +
+    `<div class="org-fila">${b("org-m-igualar", t("orgMIguales"))}${b("org-recortar", t("orgRecortarBtn"), "primario")}</div>` +
     `<p class="nota">${eh(t("orgDivRangos"))}</p>` +
     `<div class="org-fila"><input class="texto" id="org-rango" type="text" placeholder="${eh(t("orgRangoPH"))}">${b("org-div-rango", t("orgDividirBtn"))}</div>` +
     `<p class="nota">${eh(t("orgDivCada"))}</p>` +
@@ -77,6 +88,18 @@ function herramientasOrganizar(c) {
   $("org-baja").onclick = () => { contarUso("reordenar"); moverMarcadas(1); };
   $("org-borrar").onclick = () => { contarUso("borrar"); borrarMarcadas(); };
   $("org-extraer").onclick = () => { contarUso("extraer"); extraerMarcadas(); };
+  $("org-blanco").onclick = () => { contarUso("blanco"); insertarBlanco(); };
+  $("org-duplicar").onclick = () => { contarUso("duplicar"); duplicarMarcadas(); };
+  $("org-invertir").onclick = () => { contarUso("invertir"); invertirOrden(); };
+  $("org-intercalar").onclick = () => { contarUso("intercalar"); intercalarConOtro($("org-inter-rev").checked); };
+  $("org-partir-ancho").onclick = () => { contarUso("partir"); partirPaginas("ancho"); };
+  $("org-partir-alto").onclick = () => { contarUso("partir"); partirPaginas("alto"); };
+  $("org-m-igualar").onclick = () => {   // copia el primer margen que tenga valor a los 4
+    const ids = ["org-m-arriba", "org-m-abajo", "org-m-izq", "org-m-der"];
+    const v = (ids.map(i => $(i).value).find(x => x !== "") || "");
+    ids.forEach(i => { $(i).value = v; });
+  };
+  $("org-recortar").onclick = () => { contarUso("recortar"); recortarMargenes(); };
   $("org-div-rango").onclick = () => { contarUso("dividir"); dividirPorRangos(); };
   $("org-div-cada").onclick = () => { contarUso("dividir"); dividirCadaN(); };
 }
@@ -280,6 +303,118 @@ function moverMarcadas(dir) {
   editarDoc(d => {
     (dir < 0 ? sel : sel.slice().reverse()).forEach(i => { const p = d.getPage(i); d.removePage(i); d.insertPage(i + dir, p); });
     return sel.map(i => i + dir);
+  });
+}
+
+// ---------------------------------------------------------------- insertar, duplicar, invertir, intercalar, partir y recortar
+const angPag = p => ((p.getRotation().angle % 360) + 360) % 360;
+/** Páginas a las que afecta la acción: las marcadas o, si no hay ninguna, todas. */
+const marcadasOTodas = () => selOrg.size ? marcadas() : Array.from({ length: Visor.total() }, (_, i) => i);
+
+/** Rectángulo (en el espacio SIN girar de la página) que corresponde a una zona tal como se VE: u0..u1 desde la izquierda y
+ *  v0..v1 desde arriba, en fracciones de 0 a 1 del ancho/alto visibles. Tiene en cuenta la rotación y el CropBox actual. */
+function cajaVista(caja, rot, u0, v0, u1, v1) {
+  const pt = (u, v) => {   // punto visto (u,v) → fracciones (a desde la izquierda, b desde abajo) de la página sin girar
+    if (rot === 90) return [v, u];
+    if (rot === 180) return [1 - u, v];
+    if (rot === 270) return [1 - v, 1 - u];
+    return [u, 1 - v];
+  };
+  const [a0, b0] = pt(u0, v0), [a1, b1] = pt(u1, v1);
+  const x0 = Math.min(a0, a1), x1 = Math.max(a0, a1), y0 = Math.min(b0, b1), y1 = Math.max(b0, b1);
+  return { x: caja.x + x0 * caja.width, y: caja.y + y0 * caja.height, w: (x1 - x0) * caja.width, h: (y1 - y0) * caja.height };
+}
+
+/** Página en blanco tras la última marcada (o al final), del tamaño de esa página tal como se ve. */
+function insertarBlanco() {
+  const n = Visor.total(), vecina = selOrg.size ? marcadas().pop() : n - 1;
+  editarDoc(d => {
+    const v = d.getPage(vecina), caja = v.getCropBox(), giro = angPag(v) % 180 !== 0;
+    d.insertPage(vecina + 1, giro ? [caja.height, caja.width] : [caja.width, caja.height]);
+    return [vecina + 1];
+  });
+}
+
+/** Copia cada página marcada justo detrás de ella; las copias quedan marcadas. */
+function duplicarMarcadas() {
+  if (!hayMarcadas()) return;
+  const sel = marcadas();
+  editarDoc(async d => {
+    for (let k = sel.length - 1; k >= 0; k--) { const [c] = await d.copyPages(d, [sel[k]]); d.insertPage(sel[k] + 1, c); }
+    return sel.map((i, k) => i + k + 1);
+  });
+}
+
+/** Invierte el orden de las marcadas entre sí, o de todo el documento si no hay ninguna. */
+function invertirOrden() {
+  const n = Visor.total(), sel = selOrg.size ? marcadas() : Array.from({ length: n }, (_, i) => i);
+  if (sel.length < 2) { aviso(t("orgInvertirUna")); return; }
+  editarDoc(d => {
+    const pgs = sel.map(i => d.getPage(i));
+    for (let k = sel.length - 1; k >= 0; k--) d.removePage(sel[k]);
+    for (let k = 0; k < sel.length; k++) d.insertPage(sel[k], pgs[sel.length - 1 - k]);
+  });
+}
+
+/** Elige otro PDF y lo intercala: 1.ª de este, 1.ª del otro, 2.ª… Las que sobran del más largo van al final. */
+async function intercalarConOtro(alReves) {
+  if (ocupadoOrg) return;
+  let elegido;
+  try { const l = await Plataforma.elegirArchivos({ multiple: false, tipos: ["application/pdf"] }); elegido = l && l[0]; }   // el mismo camino que «Unir varios PDF»
+  catch (e) { aviso(t("errAbrir")); return; }
+  if (!elegido) return;
+  let otroBytes;
+  try { otroBytes = await leerRef(elegido); } catch (e) { aviso(t("orgInterError")); return; }
+  editarDoc(async (d, L) => {
+    let otro;
+    try { otro = await L.PDFDocument.load(otroBytes); } catch (e) { aviso(t("orgInterError")); return false; }   // los cifrados fallan aquí
+    const propias = d.getPages();
+    let ajenas = await d.copyPages(otro, otro.getPageIndices());
+    if (alReves) ajenas = ajenas.slice().reverse();
+    const orden = [];
+    for (let k = 0; k < Math.max(propias.length, ajenas.length); k++) {
+      if (k < propias.length) orden.push(propias[k]);
+      if (k < ajenas.length) orden.push(ajenas[k]);
+    }
+    for (let k = propias.length - 1; k >= 0; k--) d.removePage(k);
+    orden.forEach(p => d.addPage(p));
+    return [];
+  });
+}
+
+/** Parte en dos las páginas marcadas (o todas): «ancho» = izquierda | derecha, «alto» = arriba | abajo (según se ven). */
+function partirPaginas(modo) {
+  const sel = marcadasOTodas();
+  editarDoc(async d => {
+    for (let k = sel.length - 1; k >= 0; k--) {
+      const i = sel[k], p = d.getPage(i), caja = p.getCropBox(), rot = angPag(p);
+      const [c] = await d.copyPages(d, [i]);
+      d.insertPage(i + 1, c);
+      const m1 = modo === "ancho" ? cajaVista(caja, rot, 0, 0, 0.5, 1) : cajaVista(caja, rot, 0, 0, 1, 0.5);
+      const m2 = modo === "ancho" ? cajaVista(caja, rot, 0.5, 0, 1, 1) : cajaVista(caja, rot, 0, 0.5, 1, 1);
+      p.setCropBox(m1.x, m1.y, m1.w, m1.h);
+      c.setCropBox(m2.x, m2.y, m2.w, m2.h);
+    }
+    return sel.flatMap((i, k) => [i + k, i + k + 1]);
+  });
+}
+
+/** Recorta los márgenes (mm) de las marcadas o de todas, moviendo el CropBox (el contenido no se toca). */
+function recortarMargenes() {
+  const mm = id => Math.max(0, parseFloat($(id).value) || 0) * 72 / 25.4;
+  const arriba = mm("org-m-arriba"), abajo = mm("org-m-abajo"), izq = mm("org-m-izq"), der = mm("org-m-der");
+  if (!(arriba || abajo || izq || der)) { aviso(t("orgRecorteMal")); return; }
+  const sel = marcadasOTodas();
+  editarDoc(d => {
+    const cambios = [];
+    for (const i of sel) {
+      const p = d.getPage(i), caja = p.getCropBox(), rot = angPag(p);
+      const dw = rot % 180 ? caja.height : caja.width, dh = rot % 180 ? caja.width : caja.height;   // tamaño tal como se ve
+      if (izq + der >= dw - 10 || arriba + abajo >= dh - 10) { aviso(t("orgRecorteMal")); return false; }   // dejaría menos de 10 pt
+      const r = cajaVista(caja, rot, izq / dw, arriba / dh, 1 - der / dw, 1 - abajo / dh);
+      cambios.push([p, r]);
+    }
+    cambios.forEach(([p, r]) => p.setCropBox(r.x, r.y, r.w, r.h));
   });
 }
 

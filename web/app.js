@@ -91,6 +91,7 @@ function aplicarAjustes() {
   $("blupa").innerHTML = ic("lupa"); $("brueda").innerHTML = ic("rueda"); $("vlupa").innerHTML = ic("lupa");
   $("bunir").innerHTML = ic("organizar") + `<span>${eh(t("unir"))}</span>`;
   $("bimagenes").innerHTML = ic("imagen") + `<span>${eh(t("deImagenes"))}</span>`;
+  $("bescanear").innerHTML = ic("imagen") + `<span>${eh(t("escanear"))}</span>`;
   pintarGrupos();
   VisorPc.pintar();
   pintarRecientes();
@@ -165,12 +166,12 @@ function cerrarMenu() { document.removeEventListener("pointerdown", fueraMenu, t
 
 // ---------------------------------------------------------------- pantallas y botón atrás
 // Ajustes es una ventana encima de la pantalla que hubiera (Inicio o Visor): mientras está abierta cuenta como la activa.
-const pantallaBase = () => ["inicio", "visor", "crear"].find(p => !$(p).hidden);
+const pantallaBase = () => ["inicio", "visor", "crear", "escanear"].find(p => !$(p).hidden);
 const pantallaActiva = () => ($("ajustes").hidden ? pantallaBase() : "ajustes");
 function mostrar(nombre) {
   if (!yendoAdelante) pilaAdelante.length = 0;   // ir a otro sitio a mano borra el «adelante», como en un navegador
   $("ajustes").hidden = true;   // ir a otra pantalla cierra la ventana de Ajustes si estaba abierta
-  ["inicio", "visor", "crear"].forEach(p => { $(p).hidden = p !== nombre; });
+  ["inicio", "visor", "crear", "escanear"].forEach(p => { $(p).hidden = p !== nombre; });
   Plataforma.pantallaEncendida(nombre === "visor" && !!AJ.pantalla);
   pintarPestanas();   // la barra de pestañas solo se ve en Inicio y Visor (y solo en el PC)
   if (nombre === "visor") setTimeout(() => Visor.relayout(), 0);
@@ -184,6 +185,7 @@ window.atras = function () {
   if (window.compararAbierto && compararAbierto()) { cerrarComparar(); return true; }   // comparar.js
   const p = pantallaActiva();
   if (p === "ajustes") { cerrarAjustes(); pilaAdelante.push({ tipo: "ajustes" }); return true; }
+  if (p === "escanear") return escanearAtras();   // escanear.js
   if (p === "crear") { const m = cr && cr.modo; cerrarCrear(); if (m) pilaAdelante.push({ tipo: "crear", modo: m }); return true; }
   if (p === "visor") {
     if (!$("bandeja").hidden) { cerrarGrupo(); return true; }
@@ -612,7 +614,8 @@ const HERRAMIENTAS = {
   comprimir: { grupo: "convertir", ic: "convertir", nom: "cvComprimir", vista: "comprimir" },
   unir: { grupo: "crear", ic: "organizar", nom: "unir" },
   imponer: { grupo: "convertir", ic: "organizar", nom: "imTitulo", vista: "imponer" },
-  imgs: { grupo: "crear", ic: "imagen", nom: "deImagenes" }
+  imgs: { grupo: "crear", ic: "imagen", nom: "deImagenes" },
+  escanear: { grupo: "crear", ic: "imagen", nom: "escanear" }
 };
 if (Plataforma.puedeCifrar) HERRAMIENTAS.proteger = { grupo: "firmar", ic: "candado", nom: "prTitulo", vista: "proteger" };   // solo el PC sabe cifrar
 const DEFECTO_USADAS = ["reordenar", "resaltar", "firma", "comprimir", "unir"];
@@ -635,6 +638,7 @@ function masUsadas() {
 async function usarHerramienta(id) {
   const h = HERRAMIENTAS[id]; if (!h) return;
   contarUso(id);
+  if (id === "escanear") { escanearAbrir(); return; }
   if (h.grupo === "crear") { abrirCrear(id === "unir" ? "unir" : "imagenes"); return; }
   if (hayPestanas() && doc && !$("visor").hidden) { aplicarHerramienta(id); return; }   // PC con un documento a la vista: se usa en él
   await elegirYAbrir();   // si se cancela o falla, no se abre ningún documento
@@ -689,6 +693,8 @@ function enlazar() {
   $("brueda").onclick = () => irAjustes();
   $("bunir").onclick = () => abrirCrear("unir");
   $("bimagenes").onclick = () => abrirCrear("imagenes");
+  $("bescanear").onclick = () => escanearAbrir();
+  $("escAtras").onclick = () => window.atras();
   $("crAtras").onclick = () => window.atras();
   $("aatras").onclick = () => window.atras();
   $("ajustes").onclick = e => { if (e.target === $("ajustes")) window.atras(); };   // tocar fuera de la ventana la cierra

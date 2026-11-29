@@ -284,6 +284,7 @@ const TEXTOS = {
     crSubir: "Subir", crBajar: "Bajar", crQuitar: "Quitar", crMinPdf: "Hacen falta al menos dos PDF.", crMinImg: "Añade al menos una imagen.",
     crFalla: "No se ha podido leer «{0}».", crFallaTitulo: "Hay archivos con problemas", crFallaTexto: "No se han podido leer (rotos o con contraseña): {0}.",
     crSeguir: "Seguir sin ellos", crTamPag: "Tamaño de página", crComoImagen: "Como la imagen", crCarta: "Carta", crMargen: "Margen",
+    escanear: "Escanear", escHoja: "Hoja {0}", escVacio: "Haz fotos a tus hojas o elige imágenes: se detecta el contorno y se enderezan.", escProcesandoFoto: "Procesando foto {0} de {1}…", escProcesando: "Procesando…", escHojaX: "Hoja {0} de {1}…", escNombre: "Escaneo", escCrear: "Crear PDF", escAjustar: "Ajustar esquinas", escFiltro: "Filtro", escGirar: "Girar 90°", escAuto: "Detectar de nuevo", escHecho: "Hecho", esc_color: "Color", esc_gris: "Gris", esc_bn: "Blanco y negro",
     crSinMargen: "Sin margen", crPequeno: "Pequeño", crUnido: "unido", crImagenesNombre: "imagenes", crHecho: "PDF creado."
   },
   en: {
@@ -562,6 +563,7 @@ const TEXTOS = {
     crSubir: "Move up", crBajar: "Move down", crQuitar: "Remove", crMinPdf: "You need at least two PDFs.", crMinImg: "Add at least one image.",
     crFalla: "“{0}” couldn't be read.", crFallaTitulo: "Some files have problems", crFallaTexto: "These couldn't be read (damaged or password-protected): {0}.",
     crSeguir: "Carry on without them", crTamPag: "Page size", crComoImagen: "Same as the image", crCarta: "Letter", crMargen: "Margin",
+    escanear: "Scan", escHoja: "Page {0}", escVacio: "Pick photos of your pages: the page outline is detected and straightened.", escProcesandoFoto: "Processing photo {0} of {1}…", escProcesando: "Processing…", escHojaX: "Page {0} of {1}…", escNombre: "Scan", escCrear: "Create PDF", escAjustar: "Adjust corners", escFiltro: "Filter", escGirar: "Rotate 90°", escAuto: "Detect again", escHecho: "Done", esc_color: "Colour", esc_gris: "Grey", esc_bn: "Black and white",
     crSinMargen: "No margin", crPequeno: "Small", crUnido: "merged", crImagenesNombre: "images", crHecho: "PDF created."
   },
   fr: {
@@ -825,6 +827,7 @@ const TEXTOS = {
     crSubir: "Monter", crBajar: "Descendre", crQuitar: "Retirer", crMinPdf: "Il faut au moins deux PDF.", crMinImg: "Ajoutez au moins une image.",
     crFalla: "Impossible de lire « {0} ».", crFallaTitulo: "Certains fichiers posent problème", crFallaTexto: "Impossible de lire (fichier abîmé ou protégé par mot de passe) : {0}.",
     crSeguir: "Continuer sans eux", crTamPag: "Format de page", crComoImagen: "Comme l’image", crCarta: "Lettre US", crMargen: "Marge",
+    escanear: "Numériser", escHoja: "Page {0}", escVacio: "Choisissez des photos de vos pages : le contour est détecté et la page redressée.", escProcesandoFoto: "Traitement de la photo {0} sur {1}…", escProcesando: "Traitement…", escHojaX: "Page {0} sur {1}…", escNombre: "Numerisation", escCrear: "Créer le PDF", escAjustar: "Ajuster les coins", escFiltro: "Filtre", escGirar: "Pivoter de 90°", escAuto: "Détecter à nouveau", escHecho: "Terminé", esc_color: "Couleur", esc_gris: "Gris", esc_bn: "Noir et blanc",
     crSinMargen: "Sans marge", crPequeno: "Petite", crUnido: "fusionne", crImagenesNombre: "images", crHecho: "PDF créé.",
     imTitulo: "Plusieurs pages par feuille", imAyuda: "Place plusieurs pages sur chaque feuille ou prépare un livret à imprimer. Le résultat est enregistré dans un nouveau PDF.", imModo: "Disposition",
     imN: "{0} pages par feuille", imFolleto: "Livret", imHoja: "Feuille", imNota: "Les pages sont placées ligne par ligne, mises à l'échelle et centrées dans leur case.",
@@ -1094,6 +1097,7 @@ const TEXTOS = {
     crSubir: "Puja", crBajar: "Baixa", crQuitar: "Treu", crMinPdf: "Calen almenys dos PDF.", crMinImg: "Afegeix almenys una imatge.",
     crFalla: "No s’ha pogut llegir «{0}».", crFallaTitulo: "Hi ha fitxers amb problemes", crFallaTexto: "No s’han pogut llegir (malmesos o amb contrasenya): {0}.",
     crSeguir: "Continua sense ells", crTamPag: "Mida de la pàgina", crComoImagen: "Com la imatge", crCarta: "Carta", crMargen: "Marge",
+    escanear: "Escaneja", escHoja: "Full {0}", escVacio: "Tria fotos dels fulls: es detecta el contorn i s’adrecen.", escProcesandoFoto: "Processant la foto {0} de {1}…", escProcesando: "Processant…", escHojaX: "Full {0} de {1}…", escNombre: "Escaneig", escCrear: "Crea el PDF", escAjustar: "Ajusta les cantonades", escFiltro: "Filtre", escGirar: "Gira 90°", escAuto: "Torna a detectar", escHecho: "Fet", esc_color: "Color", esc_gris: "Gris", esc_bn: "Blanc i negre",
     crSinMargen: "Sense marge", crPequeno: "Petit", crUnido: "unit", crImagenesNombre: "imatges", crHecho: "PDF creat.",
     imTitulo: "Diverses pàgines per full", imAyuda: "Posa diverses pàgines a cada full o prepara un fullet per imprimir. Es desa com un PDF nou.", imModo: "Disposició",
     imN: "{0} pàgines per full", imFolleto: "Fullet", imHoja: "Full", imNota: "Les pàgines es col·loquen per files, a escala i centrades a la seva casella.",
@@ -1363,6 +1367,7 @@ const TEXTOS = {
     crSubir: "Nach oben", crBajar: "Nach unten", crQuitar: "Entfernen", crMinPdf: "Du brauchst mindestens zwei PDFs.", crMinImg: "Füg mindestens ein Bild hinzu.",
     crFalla: "„{0}“ ließ sich nicht lesen.", crFallaTitulo: "Mit einigen Dateien stimmt etwas nicht", crFallaTexto: "Diese ließen sich nicht lesen (beschädigt oder mit Passwort geschützt): {0}.",
     crSeguir: "Ohne sie weitermachen", crTamPag: "Seitengröße", crComoImagen: "Wie das Bild", crCarta: "US-Letter", crMargen: "Rand",
+    escanear: "Scannen", escHoja: "Seite {0}", escVacio: "Wähle Fotos deiner Seiten: Der Seitenrand wird erkannt und die Seite begradigt.", escProcesandoFoto: "Foto {0} von {1} wird verarbeitet…", escProcesando: "Wird verarbeitet…", escHojaX: "Seite {0} von {1}…", escNombre: "Scan", escCrear: "PDF erstellen", escAjustar: "Ecken anpassen", escFiltro: "Filter", escGirar: "Um 90° drehen", escAuto: "Erneut erkennen", escHecho: "Fertig", esc_color: "Farbe", esc_gris: "Grau", esc_bn: "Schwarzweiß",
     crSinMargen: "Ohne Rand", crPequeno: "Schmal", crUnido: "zusammengefuegt", crImagenesNombre: "bilder", crHecho: "PDF erstellt.",
     imTitulo: "Mehrere Seiten pro Blatt", imAyuda: "Setzt mehrere Seiten auf jedes Blatt oder bereitet eine Broschüre zum Drucken vor. Wird als neues PDF gespeichert.", imModo: "Anordnung",
     imN: "{0} Seiten pro Blatt", imFolleto: "Broschüre", imHoja: "Blatt", imNota: "Die Seiten werden zeilenweise angeordnet, skaliert und in ihrem Feld zentriert.",
@@ -1632,6 +1637,7 @@ const TEXTOS = {
     crSubir: "Sposta su", crBajar: "Sposta giù", crQuitar: "Togli", crMinPdf: "Servono almeno due PDF.", crMinImg: "Aggiungi almeno un’immagine.",
     crFalla: "Impossibile leggere «{0}».", crFallaTitulo: "Alcuni file hanno problemi", crFallaTexto: "Impossibile leggerli (danneggiati o protetti da password): {0}.",
     crSeguir: "Continua senza", crTamPag: "Formato pagina", crComoImagen: "Come l’immagine", crCarta: "Lettera USA", crMargen: "Margine",
+    escanear: "Scansiona", escHoja: "Foglio {0}", escVacio: "Scegli le foto dei fogli: il contorno viene rilevato e il foglio raddrizzato.", escProcesandoFoto: "Elaborazione foto {0} di {1}…", escProcesando: "Elaborazione…", escHojaX: "Foglio {0} di {1}…", escNombre: "Scansione", escCrear: "Crea PDF", escAjustar: "Regola gli angoli", escFiltro: "Filtro", escGirar: "Ruota di 90°", escAuto: "Rileva di nuovo", escHecho: "Fatto", esc_color: "Colore", esc_gris: "Grigio", esc_bn: "Bianco e nero",
     crSinMargen: "Senza margine", crPequeno: "Piccolo", crUnido: "unito", crImagenesNombre: "immagini", crHecho: "PDF creato.",
     imTitulo: "Più pagine per foglio", imAyuda: "Mette più pagine su ogni foglio o prepara un opuscolo da stampare. Viene salvato come nuovo PDF.", imModo: "Disposizione",
     imN: "{0} pagine per foglio", imFolleto: "Opuscolo", imHoja: "Foglio", imNota: "Le pagine vengono disposte per righe, ridimensionate e centrate nella loro casella.",
@@ -1902,6 +1908,7 @@ const TEXTOS = {
     crSubir: "Subir", crBajar: "Descer", crQuitar: "Tirar", crMinPdf: "São precisos pelo menos dois PDF.", crMinImg: "Junta pelo menos uma imagem.",
     crFalla: "Não foi possível ler «{0}».", crFallaTitulo: "Há ficheiros com problemas", crFallaTexto: "Não foi possível lê-los (danificados ou com palavra-passe): {0}.",
     crSeguir: "Continuar sem eles", crTamPag: "Tamanho da página", crComoImagen: "Como a imagem", crCarta: "Carta", crMargen: "Margem",
+    escanear: "Digitalizar", escHoja: "Folha {0}", escVacio: "Escolha fotos das folhas: o contorno é detetado e a folha é endireitada.", escProcesandoFoto: "A processar a foto {0} de {1}…", escProcesando: "A processar…", escHojaX: "Folha {0} de {1}…", escNombre: "Digitalizacao", escCrear: "Criar PDF", escAjustar: "Ajustar cantos", escFiltro: "Filtro", escGirar: "Rodar 90°", escAuto: "Detetar de novo", escHecho: "Concluído", esc_color: "Cor", esc_gris: "Cinzento", esc_bn: "Preto e branco",
     crSinMargen: "Sem margem", crPequeno: "Pequena", crUnido: "juntos", crImagenesNombre: "imagens", crHecho: "PDF criado.",
     imTitulo: "Várias páginas por folha", imAyuda: "Coloca várias páginas em cada folha ou prepara um folheto para imprimir. É guardado como um PDF novo.", imModo: "Disposição",
     imN: "{0} páginas por folha", imFolleto: "Folheto", imHoja: "Folha", imNota: "As páginas são colocadas por linhas, redimensionadas e centradas na sua célula.",

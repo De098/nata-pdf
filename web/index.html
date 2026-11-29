@@ -49,6 +49,7 @@
     <div class="dos solo-movil">
       <button class="tarjeta" id="bunir"></button>
       <button class="tarjeta" id="bimagenes"></button>
+      <button class="tarjeta esc-ancha" id="bescanear"></button>
     </div>
   </main>
 </section>
@@ -107,6 +108,15 @@
   <div class="cuerpo" id="crcuerpo"></div>
 </section>
 
+<!-- ESCANEAR (fotos de hojas → PDF) -->
+<section id="escanear" class="pantalla" hidden>
+  <header class="vcab">
+    <button class="atras flecha-atras" id="escAtras" data-t-titulo="volver"></button>
+    <div class="titulo"><b id="esctitulo"></b></div>
+  </header>
+  <div class="cuerpo" id="esccuerpo"></div>
+</section>
+
 <div id="menu" class="menu" hidden></div>
 <div id="dialogo" class="fondo-caja" hidden><div class="caja" id="caja-dialogo"></div></div>
 <div id="paleta" class="fondo-caja" hidden><div class="caja" id="caja-paleta">
@@ -126,6 +136,7 @@
 <script src="anotar.js"></script>
 <script src="censurar.js"></script>
 <script src="convertir.js"></script>
+<script src="escanear.js"></script>
 <script src="imagenes.js"></script>
 <script src="paginas.js"></script>
 <script src="proteger.js"></script>

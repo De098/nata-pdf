@@ -1,5 +1,5 @@
 // Nata PDF: formatos de imagen extra y edición de imágenes.
-//  · TIFF (UTIF.js, vendor/utif, carga perezosa): se abre convertido a un PDF con una página por imagen.
+//  · TIFF (UTIF.js + pako para Deflate, vendor/utif y vendor/pako, carga perezosa): se abre convertido a un PDF con una página por imagen.
 //  · HEIC/HEIF: se pasa a JPEG con Plataforma.heicAJpeg (Android: ImageDecoder; PC: lo que lea el motor web).
 //  · Editar una imagen abierta (dibujar a mano y recortar): se pinta en un canvas a su tamaño real, se exporta en el MISMO formato
 //    y se reabre como nueva versión con el historial común (editarImagen, igual que editarDoc para los PDF).
@@ -11,13 +11,16 @@ const Imagenes = (() => {
   function cargarUtif() {
     if (window.UTIF) return Promise.resolve(window.UTIF);
     if (promesaUtif) return promesaUtif;
-    promesaUtif = new Promise((ok, no) => {
+    // pako (solo descomprimir) va primero: UTIF lo busca al cargarse para los TIFF con Deflate.
+    const script = (src) => new Promise((ok, no) => {
       const s = document.createElement("script");
-      s.src = "vendor/utif/UTIF.js";
-      s.onload = () => ok(window.UTIF);
-      s.onerror = () => { promesaUtif = null; no(new Error("utif")); };
+      s.src = src; s.onload = ok; s.onerror = no;
       document.head.appendChild(s);
     });
+    promesaUtif = (window.pako ? Promise.resolve() : script("vendor/pako/pako_inflate.min.js"))
+      .then(() => script("vendor/utif/UTIF.js"))
+      .then(() => window.UTIF)
+      .catch(() => { promesaUtif = null; throw new Error("utif"); });
     return promesaUtif;
   }
 
@@ -27,7 +30,7 @@ const Imagenes = (() => {
     const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
     let ifds;
     try { ifds = U.decode(buf); ifds.forEach(f => U.decodeImage(buf, f, ifds)); }
-    catch (e) { throw new Error("formato"); }   // p. ej. TIFF comprimido con Deflate (UTIF necesitaría pako)
+    catch (e) { throw new Error("formato"); }   // TIFF dañado o con una compresión que UTIF no conoce
     const res = [];
     for (const f of ifds) {
       if (!f.width || !f.height || !f.data) continue;

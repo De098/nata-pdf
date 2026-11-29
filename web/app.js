@@ -590,6 +590,7 @@ const HERRAMIENTAS = {
   reordenar: { grupo: "organizar", ic: "organizar", nom: "h_reordenar", el: "org-sube" },
   extraer: { grupo: "organizar", ic: "doc", nom: "orgExtraer", el: "org-extraer" },
   dividir: { grupo: "organizar", ic: "pagina", nom: "h_dividir", el: "org-div-rango" },
+  tamano: { grupo: "organizar", ic: "pagina", nom: "h_tamano", el: "org-tam-btn" },
   blanco: { grupo: "organizar", ic: "pagina", nom: "orgBlanco", el: "org-blanco" },
   duplicar: { grupo: "organizar", ic: "doc", nom: "orgDuplicar", el: "org-duplicar" },
   invertir: { grupo: "organizar", ic: "organizar", nom: "orgInvertir", el: "org-invertir" },

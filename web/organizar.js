@@ -64,6 +64,11 @@ function herramientasOrganizar(c) {
     `<div class="org-fila"><input class="texto" id="org-rango" type="text" placeholder="${eh(t("orgRangoPH"))}">${b("org-div-rango", t("orgDividirBtn"))}</div>` +
     `<p class="nota">${eh(t("orgDivCada"))}</p>` +
     `<div class="org-fila"><input class="texto" id="org-cada" type="number" min="1" placeholder="${eh(t("orgNPH"))}">${b("org-div-cada", t("orgDividirBtn"))}</div>` +
+    `<p class="nota">${eh(t("tmNota"))}</p>` +
+    `<div class="org-fila tm-fila">${[5, 10, 18, 20, 25].map(m => m === 18
+      ? `<button class="org-tam recom" data-mb="18" title="${eh(t("tmGmail"))}">18 MB<small>Gmail</small></button>`
+      : `<button class="org-tam" data-mb="${m}">${m} MB</button>`).join("")}</div>` +
+    `<div class="org-fila"><input class="texto" id="org-tam" type="number" min="0.5" step="0.5" inputmode="decimal" placeholder="${eh(t("tmOtroPH"))}">${b("org-tam-btn", t("tmBtn"))}</div>` +
     `<p class="nota">${eh(t("orgInterNota"))}</p>` +
     `<label class="calarma"><input type="checkbox" role="switch" id="org-inter-rev"><span>${eh(t("orgInterRev"))}</span></label>` +
     `<div class="org-fila">${b("org-intercalar", t("orgInterBtn"))}</div>` +
@@ -116,6 +121,12 @@ function herramientasOrganizar(c) {
   $("org-recortar").onclick = () => { contarUso("recortar"); recortarMargenes(); };
   $("org-div-rango").onclick = () => { contarUso("dividir"); dividirPorRangos(); };
   $("org-div-cada").onclick = () => { contarUso("dividir"); dividirCadaN(); };
+  c.querySelectorAll(".org-tam").forEach(bt => { bt.onclick = () => { contarUso("tamano"); partirPorTamano(+bt.dataset.mb); }; });
+  $("org-tam-btn").onclick = () => {
+    const mb = parseFloat(String($("org-tam").value).replace(",", "."));
+    if (!(mb >= 0.5)) { aviso(t("tmMal")); return; }
+    contarUso("tamano"); partirPorTamano(mb);
+  };
 }
 
 /** Imagen abierta: solo se puede recortar (márgenes en %; en el PC además con el recorte de la barrita flotante). Lo hace imagenes.js. */
@@ -515,6 +526,101 @@ function dividirCadaN() {
   const partes = [];
   for (let i = 0; i < n; i += k) { const l = []; for (let j = i; j < Math.min(n, i + k); j++) l.push(j); partes.push(l); }
   guardarPartes(partes);
+}
+
+// ---------------------------------------------------------------- partir por tamaño (trozos de menos de X MB, p. ej. para el correo)
+/** Va llenando cada trozo con páginas seguidas mientras el PDF resultante quepa en «mb» megas (1 MB = 1 000 000 bytes, a la baja
+ *  para ir sobrados). Los recursos compartidos (letras, imágenes repetidas) van en cada trozo, así que el peso se mide guardando
+ *  de verdad: se parte de la media de bytes por página y se ajusta subiendo o bajando y luego a medias, pocas pruebas por trozo.
+ *  Una página que sola ya no cabe va sola en su trozo y se avisa. Antes de guardar se enseña la lista de trozos. */
+async function partirPorTamano(mb) {
+  if (ocupadoOrg || !Visor.abierto() || !esPdf || !bytesDoc) return;
+  const lim = Math.floor(mb * 1e6), n = Visor.total();
+  const progreso = txt => { const sp = $("cargando").firstElementChild; if (sp) sp.textContent = txt; };
+  let trozos = [];
+  ocupado(true);
+  try {
+    const L = await cargarPdfLib();
+    const origen = await L.PDFDocument.load(bytesDoc, { ignoreEncryption: true, updateMetadata: false });
+    const medir = async (a, b) => {   // páginas a..b (incluidas) → bytes del PDF
+      const nuevo = await L.PDFDocument.create({ updateMetadata: false });
+      const idx = []; for (let i = a; i <= b; i++) idx.push(i);
+      (await nuevo.copyPages(origen, idx)).forEach(p => nuevo.addPage(p));
+      return await nuevo.save();
+    };
+    const todo = await medir(0, n - 1);
+    if (todo.length <= lim) { ocupado(false); aviso(t("tmCabe", formatoTam(todo.length), mb)); return; }
+    let media = todo.length / n;
+    for (let s = 0; s < n;) {
+      progreso(t("tmCalculando", trozos.length + 1, s + 1, n));
+      const cache = new Map();
+      const cabe = async k => {   // ¿caben k páginas desde s?
+        if (!cache.has(k)) cache.set(k, await medir(s, s + k - 1));
+        return cache.get(k).length <= lim;
+      };
+      const resto = n - s;
+      let k;
+      if (!(await cabe(1))) k = 1;   // la página sola ya pasa del límite
+      else {
+        let bien = 1, mal = resto + 1;   // bien: cabe seguro; mal: no cabe seguro (resto + 1 = «más que todas»)
+        let g = Math.max(1, Math.min(resto, Math.floor(lim / media * 0.95)));
+        if (g > 1) { if (await cabe(g)) bien = g; else mal = g; }
+        // galope desde lo que se sabe hasta encerrar el corte y luego a medias
+        let paso = Math.max(1, Math.ceil(bien * 0.15));
+        while (mal === resto + 1 && bien < resto) {
+          const p = Math.min(resto, bien + paso);
+          if (await cabe(p)) bien = p; else mal = p;
+          paso *= 2;
+        }
+        paso = Math.max(1, Math.ceil(mal * 0.15));
+        while (bien === 1 && mal > 2) {
+          const p = Math.max(1, mal - paso);
+          if (p === 1) break;
+          if (await cabe(p)) bien = p; else mal = p;
+          paso *= 2;
+        }
+        while (mal - bien > 1) {
+          const p = (bien + mal) >> 1;
+          if (await cabe(p)) bien = p; else mal = p;
+        }
+        k = bien;
+      }
+      const bytes = cache.get(k);
+      trozos.push({ ini: s, fin: s + k - 1, bytes, grande: bytes.length > lim });
+      if (k > 0) media = bytes.length / k;
+      s += k;
+    }
+  } catch (e) { ocupado(false); aviso(t("orgError")); return; }
+  ocupado(false);
+  mostrarTrozos(trozos, mb);
+}
+
+function mostrarTrozos(trozos, mb) {
+  const paginas = tr => tr.ini === tr.fin ? t("tmPag1", tr.ini + 1) : t("tmPags", tr.ini + 1, tr.fin + 1);
+  const grandes = trozos.filter(tr => tr.grande);
+  abrirCaja(t("tmTitulo", mb), (c, cerrar) => {
+    c.insertAdjacentHTML("beforeend",
+      `<p class="nota">${eh(t("tmResumen", trozos.length))}</p>` +
+      `<ol class="tm-lista">${trozos.map((tr, i) =>
+        `<li${tr.grande ? ' class="tm-grande"' : ""}><b>${eh(t("tmTrozo", i + 1))}</b> · ${eh(paginas(tr))} · ${eh(formatoTam(tr.bytes.length))}${tr.grande ? " ⚠" : ""}</li>`).join("")}</ol>` +
+      (grandes.length ? `<p class="nota tm-aviso">${eh(t("tmGrande", grandes.map(tr => tr.ini + 1).join(", "), mb))}</p>` : "") +
+      `<div class="org-fila"><button id="tm-guardar" class="primario">${eh(t("tmGuardar", trozos.length))}</button></div>`);
+    $("tm-guardar").onclick = () => { cerrar(); guardarTrozos(trozos); };
+  });
+}
+
+/** Pregunta dónde guardar cada trozo, de uno en uno (como dividir). Si se cancela uno, se paran los demás. */
+async function guardarTrozos(trozos) {
+  let hechos = 0;
+  try {
+    for (const tr of trozos) {
+      const idx = []; for (let i = tr.ini; i <= tr.fin; i++) idx.push(i);
+      const ref = await Plataforma.guardarComo(nombreBase() + "_" + etiquetaPartes(idx) + ".pdf", tr.bytes);
+      if (!ref && Plataforma.nombre !== "web") break;   // cancelado
+      hechos++;
+    }
+    if (hechos) aviso(t("orgDividido", hechos));
+  } catch (e) { aviso(t("orgError")); }
 }
 
 /** Crea un PDF por parte y pregunta dónde guardar cada uno, de uno en uno. Si se cancela uno, se paran los demás. */

@@ -202,6 +202,12 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 .org-fila > button.primario { border-color: var(--acento); }
 .org-fila > input.texto { flex: 1; min-width: 0; }
 .org-fila > input.texto + button { flex: none; min-width: 96px; }
+.tm-lista { margin: 4px 0 10px; padding-left: 1.6em; line-height: 1.5; }
+.tm-lista li.tm-grande, .tm-aviso { color: var(--rojo); }
+.org-fila.tm-fila { gap: 6px; }
+.org-fila > button.org-tam { padding: 0 1px; white-space: nowrap; font-size: .92em; }
+.org-fila > button.org-tam.recom { border-color: var(--acento); color: var(--acento); font-weight: 700; }
+.org-tam small { display: block; font-size: .72em; font-weight: 400; }
 @media (min-width: 900px) { #org-grid { max-height: 45vh; } }
 
 /* ---------- bandeja «Firmar y rellenar»: formulario, recuadro de firma y recuadro de colocación ---------- */

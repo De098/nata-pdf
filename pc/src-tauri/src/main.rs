@@ -211,6 +211,26 @@ async fn pdf_cifrar(request: Request<'_>) -> Result<Response, String> {
     Ok(Response::new(cifrado))
 }
 
+/// Repara un PDF dañado: qpdf lo lee rehaciendo lo que haga falta (índice roto o que falta, longitudes
+/// de los streams mal puestas, final cortado…) y lo vuelve a escribir entero, con un índice nuevo.
+/// Devuelve un byte delante del PDF: 1 si qpdf ha tenido que arreglar algo (avisos al leer o al escribir), 0 si no.
+/// Si está cifrado se deja cifrado igual (los que piden contraseña para abrir dan "claveMala").
+#[tauri::command]
+async fn pdf_reparar(request: Request<'_>) -> Result<Response, String> {
+    let datos = cuerpo(&request)?;
+    let doc = qpdf::QPdf::read_from_memory(datos).map_err(error_qpdf)?;
+    if doc.get_num_pages().map_err(error_qpdf)? == 0 {
+        return Err("sinPaginas".into());
+    }
+    let avisos_leer = doc.more_warnings();
+    let pdf = doc.writer().write_to_memory().map_err(error_qpdf)?;
+    let avisos = avisos_leer || doc.more_warnings();
+    let mut salida = Vec::with_capacity(pdf.len() + 1);
+    salida.push(u8::from(avisos));
+    salida.extend_from_slice(&pdf);
+    Ok(Response::new(salida))
+}
+
 fn main() {
     let app = tauri::Builder::default()
         // tiene que ir el primero: si ya hay una ventana abierta, le pasa el archivo y se cierra esta
@@ -225,7 +245,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .invoke_handler(tauri::generate_handler![archivo_inicial, abrir_enlace, pdf_permisos, pdf_descifrar, pdf_cifrar])
+        .invoke_handler(tauri::generate_handler![archivo_inicial, abrir_enlace, pdf_permisos, pdf_descifrar, pdf_cifrar, pdf_reparar])
         .build(tauri::generate_context!())
         .expect("error al arrancar Nata PDF");
 

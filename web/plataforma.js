@@ -307,7 +307,18 @@ const Plataforma = (() => {
     async descifrarPdf(bytes, clave = "") { return new Uint8Array(await llamarQpdf("pdf_descifrar", bytes, { "x-clave": aHex(clave) })); },
     /** Pone contraseña AES-256 a un PDF SIN cifrar. o = {clave, clave_dueno?, imprimir?, imprimir_bien?, modificar?,
      *  copiar?, anotar?, formularios?, montar?} (los permisos que falten quedan permitidos; clave_dueno vacía = la misma). */
-    async cifrarPdf(bytes, o) { return new Uint8Array(await llamarQpdf("pdf_cifrar", bytes, { "x-opciones": aHex(JSON.stringify(o)) })); }
+    async cifrarPdf(bytes, o) { return new Uint8Array(await llamarQpdf("pdf_cifrar", bytes, { "x-opciones": aHex(JSON.stringify(o)) })); },
+
+    // ---------- reparar un PDF dañado (solo PC: qpdf; el móvil lo intenta con pdf-lib en reparar.js) ----------
+    /** true si este sistema tiene qpdf para reparar. */
+    puedeReparar: tauri,
+    /** {bytes, avisos}: el PDF reescrito entero por qpdf; avisos = qpdf ha tenido que arreglar algo.
+     *  Lanza "danado" si no hay forma, "claveMala" si pide contraseña para abrir, "sinPaginas" si no queda ninguna. */
+    async repararPdf(bytes) {
+      const r = new Uint8Array(await llamarQpdf("pdf_reparar", bytes, {}));
+      if (r.length < 2) throw new Error("danado");
+      return { bytes: r.slice(1), avisos: r[0] === 1 };   // el primer byte es la marca de avisos
+    }
   };
 
   // Las cabeceras solo admiten ASCII: la contraseña (y las opciones) van en hexadecimal de su UTF-8.

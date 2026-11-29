@@ -104,9 +104,11 @@ function herramientasConvertir(c) {
   if (cvVista === "imagenes") { formularioImagenes(c); return; }
   if (cvVista === "comprimir") { formularioComprimir(c); return; }
   if (cvVista === "sacarimg") { formularioSacarImg(c); return; }
+  if (cvVista === "reparar") { formularioReparar(c); return; }   // reparar.js
   if (cvVista === "imponer") { formularioImponer(c); return; }   // imponer.js
   c.insertAdjacentHTML("beforeend",
-    `<div class="cv-menu">${b("cv-imagenes", t("cvImagenes"))}${b("cv-sacarimg", t("cvSacarImg"))}${b("cv-texto", t("cvTexto"))}${b("cv-gris", t("cvGris"))}${b("cv-comprimir", t("cvComprimir"))}${b("cv-imponer", t("imTitulo"))}</div>`);
+    `<div class="cv-menu">${b("cv-imagenes", t("cvImagenes"))}${b("cv-sacarimg", t("cvSacarImg"))}${b("cv-texto", t("cvTexto"))}${b("cv-gris", t("cvGris"))}${b("cv-comprimir", t("cvComprimir"))}${b("cv-imponer", t("imTitulo"))}${b("cv-reparar", t("rpHerr"))}</div>`);
+  $("cv-reparar").onclick = () => { cvVista = "reparar"; abrirGrupo("convertir"); };
   $("cv-imponer").onclick = () => { cvVista = "imponer"; abrirGrupo("convertir"); };
   $("cv-imagenes").onclick = () => { cvVista = "imagenes"; abrirGrupo("convertir"); };
   $("cv-comprimir").onclick = () => { cvVista = "comprimir"; abrirGrupo("convertir"); };

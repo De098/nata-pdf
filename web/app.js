@@ -68,6 +68,9 @@ const ICO = (() => {
     marcaagua: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><path d="M15,34 L33,14" stroke="${C}" stroke-width="7" stroke-linecap="round"/><path d="M15,34 L33,14" stroke="${AC}" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="4 5"/>`),
     numeros: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(16, 14, 32) + l(16, 21, 28) + `<rect x="20" y="30" width="8" height="7" rx="2" fill="${AC}"/>`),
     ponerimg: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(15, 12, 33) + `<rect x="15" y="18" width="18" height="15" rx="2.5" fill="#FFFFFF" stroke="${AC}" stroke-width="2.6"/><circle cx="20" cy="22.5" r="2" fill="${AC}"/><path d="M17,31 L22,26 L25,29 L28,26 L31,31" fill="none" stroke="${C}" stroke-width="2.2" stroke-linejoin="round"/>` + l(15, 38, 29)),
+    reparar: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(16, 12, 32) +
+      `<g transform="rotate(-40 24 28)"><rect x="9" y="22" width="30" height="12" rx="6" fill="${C}" stroke="${AC}" stroke-width="2.6"/><rect x="19" y="22" width="10" height="12" fill="#FFFFFF" stroke="${AC}" stroke-width="2.2"/>` +
+      `<circle cx="22.5" cy="26" r="1.1" fill="${AC}"/><circle cx="25.5" cy="30" r="1.1" fill="${AC}"/></g>`),
     bates: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(16, 13, 32) + l(16, 20, 28) + `<rect x="16" y="29" width="20" height="9" rx="2" fill="#FFFFFF" stroke="${AC}" stroke-width="2.6"/>` + l(19.5, 33.5, 32.5, AC, 2.4)),
     membrete: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><rect x="14" y="9" width="20" height="8" rx="2" fill="${C}"/><circle cx="18.5" cy="13" r="2.4" fill="${AC}"/>` + l(22.5, 13, 30.5, AC, 2.4) + l(16, 24, 32) + l(16, 30, 32) + l(16, 36, 26)),
     encabezado: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(15, 12, 33, AC, 3.4) + l(16, 24, 32) + l(16, 29, 28) + l(15, 37, 33, AC, 3.4)),
@@ -331,11 +334,23 @@ async function cargarEnVisor(bytes, ref, nombre, est, protPrevia) {
   if (!est) { const c = await Imagenes.alAbrir(bytes, nombre); if (c) { bytes = c.bytes; nombre = c.nombre; nuevo = true; } }   // imagenes.js
   // contraseñas (proteger.js): en el PC se descifra y se guarda la protección en memoria; en el móvil queda en solo lectura
   let prot = est ? est.proteccion || null : null, lectura = false, clavePdf;
-  if (!est) { const r = await prepararProtegido(bytes, nombre, protPrevia); bytes = r.bytes; prot = r.proteccion; lectura = r.soloLectura; }
-  let info;
+  if (!est) {
+    let r;
+    try { r = await prepararProtegido(bytes, nombre, protPrevia); }
+    catch (e) { if (!(e && e.message === "danado")) throw e; r = { bytes, proteccion: null, soloLectura: false }; }   // dañado: lo verá Visor.abrir y se ofrecerá repararlo
+    bytes = r.bytes; prot = r.proteccion; lectura = r.soloLectura;
+  }
+  let info, reparado = null;
   for (let intento = 0; ; intento++) {
     try { info = await Visor.abrir(bytes.slice(), { tamAbrir: AJ.tamAbrir, clave: clavePdf }); break; }   // copia: pdf.js se queda con la suya
     catch (e) {
+      // dañado (reparar.js): se ofrece repararlo; lo reparado se abre como documento nuevo «X (reparado).pdf»
+      if (!est && !reparado && e && e.message === "formato" && parecePdf(bytes)) {
+        const r = await ofrecerReparar(bytes, nombre);   // null si se dice que no; lanza "noReparable" si no hay forma
+        if (!r) throw e;
+        reparado = r; bytes = r.bytes; nombre = nombreReparado(nombre); nuevo = true;
+        continue;
+      }
       if (!(e && e.message === "pdfClave")) throw e;
       const c = await pedirClave(nombre, intento > 0);   // móvil: pdf.js pide la contraseña (solo lectura)
       if (c === null) throw e;
@@ -354,6 +369,7 @@ async function cargarEnVisor(bytes, ref, nombre, est, protPrevia) {
   Visor.limpiarBusqueda(); cerrarBusqueda(); cerrarGrupo();
   textoCabecera();
   if (window.repartirFilaAnotar) repartirFilaAnotar();   // con imagen se esconden las herramientas solo para PDF
+  if (reparado) aviso(textoReparado(reparado));
   return info;
 }
 
@@ -376,7 +392,7 @@ async function abrirDocumento(ref, nombre) {
   pintarRecientes();
 }
 
-const textoErrorAbrir = e => t(e && e.message === "pdfClave" ? "errPdfClave" : e && e.message === "heicNo" ? "heicNo" : "errAbrir");
+const textoErrorAbrir = e => t(e && e.message === "pdfClave" ? "errPdfClave" : e && e.message === "heicNo" ? "heicNo" : e && e.message === "noReparable" ? "rpNoSe" : "errAbrir");
 
 async function volverAlInicio() {
   if (hayPestanas()) { await activarPestana(null); return; }   // PC: el documento se queda en su pestaña
@@ -632,6 +648,7 @@ const HERRAMIENTAS = {
   crearform: { grupo: "firmar", ic: "editar", nom: "cfHerr", vista: "crearform" },
   imagenes: { grupo: "convertir", ic: "imagen", nom: "cvImagenes", vista: "imagenes" },
   sacarimg: { grupo: "convertir", ic: "imagen", nom: "cvSacarImg", vista: "sacarimg" },
+  reparar: { grupo: "convertir", ic: "reparar", nom: "rpHerr", vista: "reparar" },
   extraertexto: { grupo: "convertir", ic: "doc", nom: "cvTexto", el: "cv-texto" },
   gris: { grupo: "convertir", ic: "ver", nom: "cvGris", el: "cv-gris" },
   comprimir: { grupo: "convertir", ic: "convertir", nom: "cvComprimir", vista: "comprimir" },

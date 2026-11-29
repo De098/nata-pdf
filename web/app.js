@@ -601,6 +601,7 @@ const HERRAMIENTAS = {
   fecha: { grupo: "firmar", ic: "pagina", nom: "h_fecha", el: "fir-fecha" },
   marcas: { grupo: "firmar", ic: "ver", nom: "h_marcas", el: "fir-si" },
   sellos: { grupo: "firmar", ic: "sello", nom: "hdSellos", vista: "sellos" },
+  crearform: { grupo: "firmar", ic: "editar", nom: "cfHerr", vista: "crearform" },
   imagenes: { grupo: "convertir", ic: "imagen", nom: "cvImagenes", vista: "imagenes" },
   extraertexto: { grupo: "convertir", ic: "doc", nom: "cvTexto", el: "cv-texto" },
   gris: { grupo: "convertir", ic: "ver", nom: "cvGris", el: "cv-gris" },

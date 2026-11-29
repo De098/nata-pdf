@@ -491,3 +491,18 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 .pr-lista { margin: 4px 4px 8px; padding-left: 20px; color: var(--suave); font-size: .95rem; }
 .pr-mas { margin: 6px 4px; }
 .pr-mas > summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+
+/* ---------- crear campos de formulario (formularios.js) ---------- */
+#cf-cuerpo textarea.texto { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
+.cf-fila { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--borde); }
+.cf-fila:first-child { border-top: 0; }
+.cf-nom { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.cf-nom small { color: var(--suave); }
+.cf-fila button { flex: none; min-height: 40px; padding: 0 12px; }
+.fir-cont.fir-campo { box-sizing: border-box; background: #fbfbfc; border: 1px solid #78858f; color: #78858f; justify-content: flex-start;
+  padding: 0 4px; white-space: nowrap; font-family: Helvetica, Arial, "Liberation Sans", sans-serif; line-height: 1; }
+.fir-cont.fir-campo span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fir-cont.fir-campo i { flex: none; font-style: normal; padding-left: 4px; }
+.fir-cont.fir-campo-casilla, .fir-cont.fir-campo-opcion { justify-content: center; padding: 0; color: #241f31; }
+.fir-cont.fir-campo-opcion { border-radius: 50%; }
+.fir-cont.fir-campo-multi { align-items: flex-start; padding-top: 3px; }

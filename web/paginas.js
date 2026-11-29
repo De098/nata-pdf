@@ -31,7 +31,7 @@ function abrirVista(grupo, vista) { vistaGrupo[grupo] = vista; abrirGrupo(grupo)
 function rellenarVistaGrupo(grupo, c) {
   const v = vistaGrupo[grupo];
   if (!v) return false;
-  const f = { marca: formularioMarca, numeros: formularioNumeros, encabezado: formularioEncabezado, sellos: formularioSellos, proteger: formularioProteger }[v];
+  const f = { marca: formularioMarca, numeros: formularioNumeros, encabezado: formularioEncabezado, sellos: formularioSellos, proteger: formularioProteger, crearform: formularioCrearCampos }[v];
   if (!f) { vistaGrupo[grupo] = null; return false; }
   botonVolverVista(c, grupo);
   f(c);

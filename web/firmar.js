@@ -42,7 +42,9 @@ function herramientasFirmar(c) {
     `<div class="org-fila">${b("fir-sellos", t("hdPonerSello"))}</div>` +
     (Plataforma.puedeCifrar ? `<h3 class="ap-tit">${eh(t("prSeccion"))}</h3>` + (proteccion ? `<p class="nota">${eh(t("prProtegidoCorto"))}</p>` : "") +
       `<div class="org-fila">${b("fir-proteger", t(proteccion ? "prCambiarCorto" : "prPonerCorto"))}</div>` : "") +
-    `<h3 class="ap-tit">${eh(t("hdForms"))}</h3><div id="fir-form"><p class="nota">${eh(t("firBuscando"))}</p></div>`);
+    `<h3 class="ap-tit">${eh(t("hdForms"))}</h3>` +
+    (soloLectura ? "" : `<div class="org-fila">${b("fir-crearform", t("cfCrear"))}</div>`) +
+    `<div id="fir-form"><p class="nota">${eh(t("firBuscando"))}</p></div>`);
 
   prepararLienzoFirma();
   pintarListaFirmas();
@@ -54,6 +56,7 @@ function herramientasFirmar(c) {
     contarUso("ponertexto"); empezarColocar({ tipo: "texto", texto: tx });
   };
   $("fir-fecha").onclick = () => contarUso("fecha") || empezarColocar({ tipo: "texto", texto: fechaHoy() });
+  if ($("fir-crearform")) $("fir-crearform").onclick = () => { contarUso("crearform"); abrirVista("firmar", "crearform"); };
   $("fir-sellos").onclick = () => abrirVista("firmar", "sellos");
   if ($("fir-proteger")) $("fir-proteger").onclick = () => { contarUso("proteger"); abrirVista("firmar", "proteger"); };
   $("fir-si").onclick = () => contarUso("marcas") || empezarColocar({ tipo: "si" });
@@ -224,10 +227,12 @@ function crearCaja(item, pag, cx, cy) {
   if (item.tipo === "firma") fw = Math.min(0.28, 200 / g.w);
   else if (item.tipo === "texto") fw = 14 * ALTO_LINEA * item.asp / g.w;
   else if (item.tipo === "sello") fw = 22 * ALTO_SELLO * item.asp / g.w;   // cuerpo de letra de 22 pt
+  else if (item.tipo === "campo") fw = item.ancho / g.w;   // campo de formulario: ancho y alto propios (formularios.js)
   else fw = 28 / g.w;
   fw = Math.min(fw, 0.9);
-  fh = fw * W / (item.asp * H);
-  const fx = Math.min(Math.max(0, (cx - r.left) / r.width - fw / 2), 1 - fw), fy = Math.min(Math.max(0, (cy - r.top) / r.height - fh / 2), 1 - fh);
+  fh = item.tipo === "campo" ? Math.min(item.alto / g.h, 0.9) : fw * W / (item.asp * H);
+  let fx = Math.min(Math.max(0, (cx - r.left) / r.width - fw / 2), 1 - fw), fy = Math.min(Math.max(0, (cy - r.top) / r.height - fh / 2), 1 - fh);
+  if (item.pos) ({ fx, fy, fw, fh } = item.pos);   // mover un campo: parte de su sitio y tamaño
 
   const el = document.createElement("div");
   el.className = "fir-caja";
@@ -237,7 +242,10 @@ function crearCaja(item, pag, cx, cy) {
   const cont = el.firstChild;
   if (item.tipo === "firma") cont.innerHTML = `<img alt="" draggable="false" src="${item.png}">`;
   else if (item.tipo === "texto") { cont.className = "fir-cont fir-texto"; cont.textContent = item.texto; }
-  else if (item.tipo === "sello") {
+  else if (item.tipo === "campo") {   // vista previa según el tipo: recuadro con el nombre, ✓, ○ o ▾
+    cont.className = "fir-cont fir-campo fir-campo-" + item.sub;
+    cont.innerHTML = item.sub === "casilla" ? "✓" : item.sub === "opcion" ? "○" : `<span>${eh(item.nombre)}</span>` + (item.sub === "lista" ? "<i>▾</i>" : "");
+  } else if (item.tipo === "sello") {
     cont.className = "fir-cont fir-sello"; cont.textContent = item.texto;
     cont.style.color = cont.style.borderColor = `rgb(${item.color.map(x => Math.round(x * 255)).join(",")})`;
   } else cont.innerHTML = item.tipo === "si"
@@ -263,8 +271,13 @@ function crearCaja(item, pag, cx, cy) {
   const asa = el.querySelector(".fir-asa");
   asa.onpointerdown = e => {
     e.preventDefault(); e.stopPropagation(); asa.setPointerCapture(e.pointerId);
-    const gg = Visor.geomPagina(caja.pag), W2 = gg.el.offsetWidth, H2 = gg.el.offsetHeight, x0 = e.clientX, fw0 = caja.fw;
+    const gg = Visor.geomPagina(caja.pag), W2 = gg.el.offsetWidth, H2 = gg.el.offsetHeight, x0 = e.clientX, y0 = e.clientY, fw0 = caja.fw, fh0 = caja.fh;
     asa.onpointermove = m => {
+      if (caja.item.tipo === "campo" && !esCuadradoCF(caja.item.sub)) {   // un campo cambia de ancho y de alto por separado
+        caja.fw = Math.min(Math.max(0.02, fw0 + (m.clientX - x0) / W2), 1 - caja.fx);
+        caja.fh = Math.min(Math.max(0.01, fh0 + (m.clientY - y0) / H2), 1 - caja.fy);
+        colocarCaja(); return;
+      }
       let fw2 = Math.max(0.03, fw0 + (m.clientX - x0) / W2);
       fw2 = Math.min(fw2, 1 - caja.fx, (1 - caja.fy) * H2 * caja.asp / W2);   // que no se salga de la página
       caja.fw = fw2; caja.fh = fw2 * W2 / (caja.asp * H2);
@@ -284,6 +297,7 @@ function colocarCaja() {
   s.left = Math.round(g.el.offsetLeft + caja.fx * W) + "px"; s.top = Math.round(g.el.offsetTop + caja.fy * H) + "px";
   s.width = Math.round(caja.fw * W) + "px"; s.height = Math.round(caja.fh * H) + "px";
   if (caja.item.tipo === "texto") caja.el.firstChild.style.fontSize = (caja.fh * H / ALTO_LINEA) + "px", caja.el.firstChild.style.lineHeight = (caja.fh * H) + "px";
+  if (caja.item.tipo === "campo") caja.el.firstChild.style.fontSize = Math.max(7, Math.min(caja.fh * H * 0.6, 14, caja.fw * W * 0.8)) + "px";
   if (caja.item.tipo === "sello") {   // letra, borde y esquinas en proporción al alto del recuadro
     const s = caja.fh * H / ALTO_SELLO, cs = caja.el.firstChild.style;
     cs.fontSize = s + "px"; cs.borderWidth = Math.max(1, s * 0.09) + "px"; cs.borderRadius = s * 0.35 + "px";
@@ -328,9 +342,10 @@ async function fijarCaja() {
   if (!caja) return;
   const { item, pag, fx, fy, fw, fh } = caja;
   cancelarColocacion();
-  await editarDoc(async (d, L) => {
+  const ok = await editarDoc(async (d, L) => {
     const pagina = d.getPage(pag), { aPdf, vw, vh, giro } = conversorPagina(pagina);
     const u = fx * vw, v = fy * vh, w = fw * vw, h = fh * vh;
+    if (item.tipo === "campo") return await fijarCampo(d, L, item, pagina, u, v, w, h);   // formularios.js
     const rotate = L.degrees(giro);   // el contenido queda derecho tal como se ve en pantalla
     const color = L.rgb(TINTA_PDF[0], TINTA_PDF[1], TINTA_PDF[2]);
     if (item.tipo === "firma") {
@@ -354,4 +369,5 @@ async function fijarCaja() {
         lineCap: L.LineCapStyle ? L.LineCapStyle.Round : undefined }));
     }
   });
+  if (ok && item.tipo === "campo") { aviso(t(item.mover ? "cfMovido" : "cfHecho")); abrirVista("firmar", "crearform"); }   // listo para el siguiente
 }

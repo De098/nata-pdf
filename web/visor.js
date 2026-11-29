@@ -647,7 +647,7 @@ const Visor = (() => {
 
   return {
     iniciar, abrir, cerrar, irA, marcarActual, ajustar, bytesPdf, miniatura, posicion, irAPosicion,
-    zoomMas, zoomMenos, zoomA100, ponerZoomPct: pct => ponerZoom(pct / 100), relayout: () => { calcularBase(); recolocar(true); crearMiniaturasSiHaceFalta(); },
+    zoomMas, zoomMenos, zoomA100, ponerZoomPct: pct => ponerZoom(pct / 100), relayout: () => { calcularBase(); recolocar(true); crearMiniaturasSiHaceFalta(); }, repintar,
     buscar, siguienteResultado, anteriorResultado, numResultados, indiceResultado, limpiarBusqueda,
     geomPagina: i => (P[i] ? { el: P[i].el, w: P[i].w, h: P[i].h } : null),   // marco en pantalla y tamaño en puntos (con giro) de la página i
     documento: () => (modo === "pdf" ? doc : null),   // el documento de pdf.js (índice, anotaciones, metadatos); null si es una imagen
@@ -656,4 +656,13 @@ const Visor = (() => {
     pagina: () => actual, total: () => P.length, zoomPct: () => Math.round(zoom * 100), abierto: () => P.length > 0
   };
   function crearMiniaturasSiHaceFalta() { if (minis && P.length && !minis.children.length) crearMiniaturas(); }
+  /** Vuelve a pintar todas las páginas y miniaturas. WebKitGTK (PC) y el WebView de Android pueden tirar el dibujo de los
+   *  canvas mientras el visor está escondido (al ir a Ajustes): al volver se veían el PDF y las miniaturas en blanco. */
+  function repintar() {
+    if (!P.length) return;
+    P.forEach((p, i) => { if (p.vivo || p.viejo || p.tarea) liberar(i); });
+    cola.length = 0;
+    if (minis && minis.children.length) crearMiniaturas();
+    actualizar();
+  }
 })();

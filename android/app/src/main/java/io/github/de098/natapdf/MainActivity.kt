@@ -40,6 +40,7 @@ class MainActivity : Activity() {
         private const val PEDIR_DESTINO = 52
         private const val TROZO = 384 * 1024          // múltiplo de 3: cada trozo en base64 sale sin relleno
         private const val MAX_LECTURA = 400L * 1024 * 1024   // 400 MB: más no cabría en el WebView
+        private const val MAX_COPIAS = 20                     // copias de archivos llegados de otras apps (ver copiaDe)
     }
 
     private lateinit var web: WebView
@@ -75,7 +76,10 @@ class MainActivity : Activity() {
             thread {
                 try {
                     val uri = Uri.parse(ref)
-                    val entrada = contentResolver.openInputStream(uri) ?: throw Exception("sin acceso")
+                    // si el permiso de la otra app ya caducó (Recientes en otra sesión), se lee la copia propia
+                    val entrada = try { contentResolver.openInputStream(uri) } catch (e: Exception) { null }
+                        ?: copiaDe(ref).takeIf { it.isFile }?.inputStream()
+                        ?: throw Exception("sin acceso")
                     entrada.use { s ->
                         var total = 0L
                         val buf = ByteArray(TROZO)
@@ -264,7 +268,34 @@ class MainActivity : Activity() {
         }
         if (u == null) return null
         guardarPermiso(u)
+        if (!permisoGuardado(u)) copiarEnSegundoPlano(u)
         return describir(u)
+    }
+
+    /** ¿Quedó un permiso permanente para este URI? (Brave, Chrome, WhatsApp… solo dan uno temporal). */
+    private fun permisoGuardado(u: Uri): Boolean =
+        u.scheme == "file" || contentResolver.persistedUriPermissions.any { it.uri == u && it.isReadPermission }
+
+    /** Copia privada de un archivo abierto desde otra app, para que «Recientes» lo pueda volver a abrir. */
+    private fun copiaDe(ref: String): java.io.File {
+        val h = java.security.MessageDigest.getInstance("SHA-256").digest(ref.toByteArray())
+            .joinToString("") { "%02x".format(it) }.take(32)
+        return java.io.File(java.io.File(filesDir, "externos"), h)
+    }
+
+    /** Mientras dura el permiso temporal se copia el archivo; se guardan como mucho MAX_COPIAS (se borran las más viejas). */
+    private fun copiarEnSegundoPlano(u: Uri) = thread {
+        try {
+            val dest = copiaDe(u.toString())
+            dest.parentFile?.mkdirs()
+            val tmp = java.io.File(dest.path + ".tmp")
+            contentResolver.openInputStream(u)?.use { e -> tmp.outputStream().use { s -> e.copyTo(s) } } ?: return@thread
+            if (tmp.length() > MAX_LECTURA) { tmp.delete(); return@thread }
+            dest.delete(); tmp.renameTo(dest)
+            dest.setLastModified(System.currentTimeMillis())
+            dest.parentFile?.listFiles()?.filter { !it.name.endsWith(".tmp") }?.sortedByDescending { it.lastModified() }
+                ?.drop(MAX_COPIAS)?.forEach { it.delete() }
+        } catch (_: Exception) {}
     }
 
     private fun leerLleno(s: java.io.InputStream, b: ByteArray): Int {

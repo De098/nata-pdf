@@ -96,29 +96,39 @@ function refrescar() {
   if ($("an-herr") && $("an-herr").isConnected) {
     $("an-herr").parentNode.querySelectorAll(".an-rej button").forEach(b => b.classList.toggle("este", b.dataset.h === herr));
     const h = herr && HERR[herr], cont = $("an-opc");
-    let o = "";
-    if (h && h.color) {
-      const nombres = Object.keys(COLORES).filter(n => !(h.marca && n === "negro"));
-      o += `<p class="nota"><b>${eh(t("anColor"))}</b></p><div class="circulos an-col">` +
-        nombres.map(n => `<button data-c="${n}" class="${n === color ? "este" : ""}" style="background:${hexDe(COLORES[n])}" title="${eh(t("anC_" + n))}" aria-label="${eh(t("anC_" + n))}"></button>`).join("") + `</div>`;
-    }
-    if (h && (h.grosor || h.tam)) {
-      o += `<p class="nota"><b>${eh(t(h.tam ? "anTamano" : "anGrosor"))}</b></p><div class="org-fila an-gro">` +
-        [0, 1, 2].map(k => `<button data-g="${k}" class="${k === grosor ? "este" : ""}" aria-label="${eh(t("anG_" + k))}" title="${eh(t("anG_" + k))}">` +
-          (h.tam ? `<span style="font-size:${[.9, 1.25, 1.7][k]}rem;font-weight:800">A</span>` : `<i style="height:${[2, 5, 9][k]}px"></i>`) + `</button>`).join("") + `</div>`;
-    }
+    let o = opcionesHtml(h);
     if (h && h.marca) o += `<div class="org-fila an-aplicar-fila"><button id="an-aplicar" class="primario">${eh(t("anAplicar"))}</button></div>`;
     cont.innerHTML = o;
-    cont.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { color = b.dataset.c; refrescar(); });
-    cont.querySelectorAll("[data-g]").forEach(b => b.onclick = () => { grosor = +b.dataset.g; refrescar(); });
+    enlazarOpciones(cont);
     const ap = $("an-aplicar"); if (ap) ap.onclick = aplicarMarca;
     $("an-undo").disabled = !hayDeshacer();
     $("an-del").disabled = !sel;
     $("an-ayuda").textContent = herr ? "" : t("anAyudaToca");
   }
   pintarBarra();
+  marcarFila();
   pintarCapas();
   if (typeof VisorPc !== "undefined") VisorPc.sincronizar();   // la barrita flotante del visor de PC marca la herramienta elegida
+}
+
+/** Color y grosor (o tamaño de letra) de la herramienta h, como HTML. Lo usan el panel (móvil) y la barrita de abajo (PC). */
+function opcionesHtml(h) {
+  let o = "";
+  if (h && h.color) {
+    const nombres = Object.keys(COLORES).filter(n => !(h.marca && n === "negro"));
+    o += `<p class="nota"><b>${eh(t("anColor"))}</b></p><div class="circulos an-col">` +
+      nombres.map(n => `<button data-c="${n}" class="${n === color ? "este" : ""}" style="background:${hexDe(COLORES[n])}" title="${eh(t("anC_" + n))}" aria-label="${eh(t("anC_" + n))}"></button>`).join("") + `</div>`;
+  }
+  if (h && (h.grosor || h.tam)) {
+    o += `<p class="nota"><b>${eh(t(h.tam ? "anTamano" : "anGrosor"))}</b></p><div class="org-fila an-gro">` +
+      [0, 1, 2].map(k => `<button data-g="${k}" class="${k === grosor ? "este" : ""}" aria-label="${eh(t("anG_" + k))}" title="${eh(t("anG_" + k))}">` +
+        (h.tam ? `<span style="font-size:${[.9, 1.25, 1.7][k]}rem;font-weight:800">A</span>` : `<i style="height:${[2, 5, 9][k]}px"></i>`) + `</button>`).join("") + `</div>`;
+  }
+  return o;
+}
+function enlazarOpciones(cont) {
+  cont.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { color = b.dataset.c; refrescar(); });
+  cont.querySelectorAll("[data-g]").forEach(b => b.onclick = () => { grosor = +b.dataset.g; refrescar(); });
 }
 
 // ---------------------------------------------------------------- activar / salir
@@ -155,6 +165,7 @@ function salirAnotar() {
   document.removeEventListener("pointerup", alSoltarRaton);
   lz.querySelectorAll(".an-capa").forEach(e => e.remove());
   if (barra) { barra.remove(); barra = null; }
+  marcarFila();
 }
 
 /** Con ratón (PC) resaltar/subrayar/tachar es automático: al soltar tras seleccionar texto de las páginas se marca solo.
@@ -218,10 +229,13 @@ function pintarBarra() {
   if (!barra) return;
   const h = herr && HERR[herr];
   if (typeof refrescarBotonesHist === "function") refrescarBotonesHist();   // el borrar de la fila de arriba (PC) sigue a la selección
-  barra.classList.add("vacia-pc");   // en el PC esta barra no sale: deshacer/rehacer/borrar van arriba y el marcado es automático al soltar
+  // PC: sin herramienta no sale (deshacer/rehacer/borrar van arriba); con una, enseña su color y grosor (el panel de Anotar ya no existe)
+  barra.classList.toggle("vacia-pc", !h);
   barra.innerHTML =
     `<span class="an-etq">${herr ? ic(h.ic) + `<b>${eh(t("anH_" + herr))}</b>` : `<b>${eh(t("anotar"))}</b>`}</span>` +
-    (h && h.marca ? `<button id="anb-aplicar" class="primario">${eh(t("anAplicar"))}</button>` : "") +
+    (h ? `<div class="an-solo-pc an-opc-pc">${opcionesHtml(h)}</div>` : "") +
+    (h && h.marca ? `<button id="anb-aplicar" class="primario an-aplicar-fila">${eh(t("anAplicar"))}</button>` : "") +
+    (h ? `<button id="anb-soltar" class="an-solo-pc" title="${eh(t("cerrar"))}" aria-label="${eh(t("cerrar"))}">✕</button>` : "") +
     `<button id="anb-undo" class="an-solo-movil" title="${eh(t("anDeshacer"))}" aria-label="${eh(t("anDeshacer"))}"${hayDeshacer() ? "" : " disabled"}>${ic("deshacer")}</button>` +
     `<button id="anb-redo" class="an-solo-movil" title="${eh(t("rehacer"))}" aria-label="${eh(t("rehacer"))}"${hayRehacer() ? "" : " disabled"}>${ic("rehacer")}</button>` +
     `<button id="anb-del" class="peligro an-solo-movil" title="${eh(t("anBorrar"))}" aria-label="${eh(t("anBorrar"))}"${sel ? "" : " disabled"}>${ic("borrar")}</button>` +
@@ -229,6 +243,73 @@ function pintarBarra() {
   const ap = $("anb-aplicar"); if (ap) ap.onclick = aplicarMarca;
   $("anb-undo").onclick = deshacer; $("anb-redo").onclick = rehacerDoc; $("anb-del").onclick = borrarSeleccion;
   $("anb-herr").onclick = () => abrirGrupo("anotar");
+  const so = $("anb-soltar"); if (so) so.onclick = () => elegirHerr(herr);   // elegir la misma la apaga
+  enlazarOpciones(barra);
+}
+
+// ---------------------------------------------------------------- PC: herramientas en la fila de arriba (sin pestaña ni panel)
+// A la derecha de la fila de Páginas/Organizar/Firmar/Convertir, ocupando como mucho la mitad del hueco libre; lo que no cabe va a «Más ▾».
+const FILA = ["resaltar", "subrayar", "tachar", "dibujar", "texto", "nota", "rect", "circulo", "flecha"];
+let roFila = null, anchos = null;
+const esPc = () => matchMedia("(min-width: 900px)").matches;
+function pintarFilaAnotar(fg) {
+  const hueco = document.createElement("span"); hueco.id = "an-hueco";
+  const fila = document.createElement("div"); fila.id = "an-fila";
+  fila.innerHTML = FILA.map(id => `<button type="button" data-fh="${id}" title="${eh(t("anH_" + id))}">${ic(HERR[id].ic)}<span>${eh(t("anH_" + id))}</span></button>`).join("") +
+    `<button type="button" id="an-fmas" aria-haspopup="menu">${eh(t("anMas"))} ▾</button>`;
+  fila.addEventListener("mousedown", e => e.preventDefault());   // que pulsar no deseleccione el texto
+  fila.querySelectorAll("[data-fh]").forEach(b => b.onclick = () => usarDeFila(b.dataset.fh));
+  fila.querySelector("#an-fmas").onclick = e => menuMas(e.currentTarget);
+  fg.append(hueco, fila);
+  anchos = null;
+  if (!roFila) roFila = new ResizeObserver(() => repartirFila());
+  roFila.disconnect(); roFila.observe(fg);
+  repartirFila(); marcarFila();
+}
+/** Deja a la vista las herramientas que caben en la mitad del hueco libre; el resto se esconde (salen en «Más»). */
+function repartirFila() {
+  const fg = $("grupos"), fila = $("an-fila"), mas = $("an-fmas");
+  if (!fila || !esPc() || !fg.clientWidth) return;
+  const bs = [...fila.querySelectorAll("[data-fh]")], cs = getComputedStyle(fg), gap = parseFloat(cs.columnGap) || 0;
+  if (!anchos) { bs.forEach(b => { b.hidden = false; }); anchos = bs.map(b => b.offsetWidth); }
+  if (!anchos[0]) { anchos = null; return; }   // aún sin pintar
+  let usado = 0;
+  [...fg.children].forEach(el => { if (el !== fila && el.id !== "an-hueco" && el.offsetWidth) usado += el.offsetWidth + gap; });
+  const libre = fg.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - usado;
+  let max = libre / 2 - mas.offsetWidth, i = 0;
+  while (i < bs.length && max - anchos[i] - gap >= 0) { max -= anchos[i] + gap; i++; }
+  bs.forEach((b, k) => { b.hidden = k >= i; });
+}
+function marcarFila() {
+  const fila = $("an-fila"); if (!fila) return;
+  const h = activo ? herr : null;
+  let enMas = false;
+  fila.querySelectorAll("[data-fh]").forEach(b => { const si = b.dataset.fh === h; b.classList.toggle("este", si); if (si && b.hidden) enMas = true; });
+  $("an-fmas").classList.toggle("este", enMas);
+}
+/** Elegir una herramienta desde la fila (o desde las del inicio en el PC). Pulsar la que ya está puesta la quita. */
+function usarDeFila(id, sinContar) {
+  if (!Visor.abierto()) return;
+  if (!esPdf) { aviso(t("orgSoloPdf")); return; }
+  if (grupoAbierto === "firmar" && typeof cancelarColocacion === "function") cancelarColocacion();
+  if (grupoAbierto) cerrarGrupo();
+  if (typeof VisorPc !== "undefined") VisorPc.cerrarPanel();
+  activar();
+  if (herr !== id && !sinContar) contarUso(["rect", "circulo", "flecha"].includes(id) ? "formas" : id);
+  elegirHerr(id);
+}
+function menuMas(boton) {
+  const sinPdf = !Visor.abierto() || !esPdf;
+  const ocultas = [...$("an-fila").querySelectorAll("[data-fh]")].filter(b => b.hidden).map(b => b.dataset.fh);
+  const items = ocultas.map(id => ({ texto: t("anH_" + id), icono: HERR[id].ic, desactivado: sinPdf, clase: id === herr ? "este" : "", accion: () => usarDeFila(id) }));
+  if (items.length) items.push("sep");
+  const vista = v => () => { if (herr) elegirHerr(herr); abrirVista("anotar", v); };
+  items.push({ texto: t("hdMarcaAgua"), icono: "marcaagua", desactivado: sinPdf, accion: vista("marca") },
+    { texto: t("hdNumeros"), icono: "numeros", desactivado: sinPdf, accion: vista("numeros") },
+    { texto: t("hdEncab"), icono: "encabezado", desactivado: sinPdf, accion: vista("encabezado") },
+    "sep",
+    { texto: t("hdQuitarAnot"), icono: "quitaranot", desactivado: sinPdf, clase: "rojo", accion: quitarAnotaciones });
+  menu(boton, items);
 }
 
 // ---------------------------------------------------------------- capas sobre las páginas (cajas para tocar lo hecho en esta sesión)
@@ -773,6 +854,9 @@ function fuenteDe(d, L) {
 }
 
 window.herramientasAnotar = herramientasAnotar;
+window.pintarFilaAnotar = pintarFilaAnotar;
+window.usarDeFilaAnotar = usarDeFila;
+window.repartirFilaAnotar = () => { anchos = null; repartirFila(); };
 window.olvidarAnotaciones = () => { items = []; sel = null; if (activo) refrescar(); };   // tras quitar todas las anotaciones (paginas.js): no deben quedar cajas de las borradas
 window.salirAnotar = salirAnotar;
 window.vaciarAnotar = vaciarTinta;

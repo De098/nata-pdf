@@ -250,8 +250,9 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 .an-hit.an-sel { touch-action: none; border: 2px dashed var(--acento); background: rgba(53,132,228,.10); }
 #lienzo.an-dib .pagina { touch-action: pan-x pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; }
 /* con ratón el marcado es automático al soltar: sin botón «Aplicar» (en pantallas táctiles grandes sí sale) */
-@media (min-width: 900px) { .an-aplicar-fila { display: none; } }
-@media (min-width: 900px) and (pointer: coarse) { .an-aplicar-fila { display: flex; } }
+#an-hueco, #an-fila, #an-barra .an-solo-pc { display: none; }   /* móvil: Anotar sigue con su pestaña y su bandeja */
+@media (min-width: 900px) { .an-aplicar-fila, #an-barra .an-aplicar-fila { display: none; } }
+@media (min-width: 900px) and (pointer: coarse) { .an-aplicar-fila, #an-barra .an-aplicar-fila { display: flex; } }
 @media (min-width: 900px) {
   #an-barra .an-solo-movil, #an-barra.vacia-pc, .org-fila.an-solo-movil { display: none; }   /* PC: deshacer/rehacer/borrar van arriba; la barra solo sale para «Aplicar» */
   #grupos button.hist { display: flex; padding: 6px 10px; }
@@ -259,7 +260,24 @@ label.calarma:has(> input:checked) { color: var(--acento); }
   #grupos button.hist .ico { opacity: .8; filter: none; }
   #grupos button.hist.peligro .ico { color: var(--rojo); }
   #grupos .hist-sep { display: block; width: 1px; align-self: stretch; margin: 4px 6px; background: var(--borde); }
+  /* herramientas de Anotar a la derecha de la fila (sin pestaña ni panel) y «Más ▾» con lo que no cabe */
+  #grupos button.solo-movil { display: none; }
+  #grupos #an-hueco { display: block; flex: 1; min-width: 0; }
+  #grupos #an-fila { display: flex; gap: 6px; flex: none; }
+  #grupos #an-fila button[hidden] { display: none; }
+  #grupos #an-fila button { white-space: nowrap; }
+  #grupos #an-fila .ico { opacity: .8; filter: none; }
+  #an-fmas { font-weight: 700; }
+  /* barrita de abajo con la herramienta puesta: color y grosor */
+  #an-barra .an-solo-pc { display: flex; }
+  #an-barra .an-opc-pc { align-items: center; gap: 10px; }
+  #an-barra .an-opc-pc p.nota { display: none; }
+  #an-barra .an-opc-pc .circulos { flex-wrap: nowrap; gap: 6px; padding: 0 4px; }
+  #an-barra .an-opc-pc .circulos button { width: 26px; height: 26px; min-width: 0; min-height: 0; padding: 0; border: 0; }
+  #an-barra .an-opc-pc .an-gro { display: flex; gap: 4px; margin: 0; }
+  #an-barra .an-opc-pc .an-gro button { min-width: 38px; min-height: 38px; }
 }
+.menu button.este { background: var(--sel); font-weight: 800; }
 
 /* ---------- AJUSTES ---------- */
 #ajustes { z-index: 19; align-items: center; padding: calc(16px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom)); }
@@ -364,6 +382,7 @@ label.calarma:has(> input:checked) { color: var(--acento); }
   .pil input { width: 3.4em; text-align: center; min-height: 28px; background: var(--fondo); border: 1px solid var(--borde); border-radius: 8px; }
   .pil select { min-height: 28px; max-width: 150px; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 8px; padding: 0 4px; }
   #an-barra { bottom: 70px; }   /* la barra flotante de Anotar sube para no tapar las pastillas */
+  #aviso { bottom: 150px; }   /* por encima de la barrita de Anotar */
   .campo.solo-pc { display: flex; }   /* opción solo de PC en Ajustes */
   #bcerrar-caja { display: none; }
 }

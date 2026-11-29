@@ -179,6 +179,7 @@ window.atras = function () {
   if (p === "crear") { const m = cr && cr.modo; cerrarCrear(); if (m) pilaAdelante.push({ tipo: "crear", modo: m }); return true; }
   if (p === "visor") {
     if (!$("bandeja").hidden) { cerrarGrupo(); return true; }
+    if (window.herrAnotarActual && herrAnotarActual() && matchMedia("(min-width: 900px)").matches) { elegirHerrAnotar(herrAnotarActual()); return true; }   // PC: suelta la herramienta de Anotar (ya no hay panel que cerrar)
     if (VisorPc.soltarModo()) return true;
     if (!$("pcol").hidden) { VisorPc.cerrarPanel(); return true; }
     if (!$("vbuscar").hidden) { cerrarBusqueda(); return true; }
@@ -456,11 +457,12 @@ function pintarGrupos() {
   ponerMinis(minisVisibles());
   Object.keys(GRUPOS).forEach(id => {
     const b = document.createElement("button");
-    b.dataset.g = id; b.className = id === grupoAbierto ? "este" : "";
+    b.dataset.g = id; b.className = (id === grupoAbierto ? "este" : "") + (id === "anotar" ? " solo-movil" : "");   // PC: Anotar no tiene pestaña, sus herramientas van a la derecha de esta fila
     b.innerHTML = ic(GRUPOS[id].icono) + `<span>${eh(t(id))}</span>`;
     b.onclick = () => (grupoAbierto === id ? cerrarGrupo() : abrirGrupo(id));
     barra.appendChild(b);
   });
+  if (window.pintarFilaAnotar) pintarFilaAnotar(barra);   // anotar.js
   if (grupoAbierto) abrirGrupo(grupoAbierto);
 }
 /** Activa o apaga deshacer, rehacer y borrar de la fila de arriba (PC). Se llama en cada cambio del documento y al seleccionar en Anotar. */
@@ -607,6 +609,10 @@ async function usarHerramienta(id) {
 /** Abre la bandeja de la herramienta en el documento que está a la vista. */
 function aplicarHerramienta(id) {
   const h = HERRAMIENTAS[id]; if (!h) return;
+  if (h.grupo === "anotar" && !h.vista && matchMedia("(min-width: 900px)").matches) {   // PC: Anotar no tiene panel
+    if (id === "quitaranot") quitarAnotaciones(); else if (window.usarDeFilaAnotar) usarDeFilaAnotar(h.h, true);   // el uso ya se ha contado
+    return;
+  }
   if (h.vista) { if (h.grupo === "convertir") cvVista = h.vista; else vistaGrupo[h.grupo] = h.vista; }   // se pone después de abrir, porque abrir el documento reinicia las vistas
   abrirGrupo(h.grupo, id);
 }

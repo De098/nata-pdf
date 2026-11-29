@@ -64,7 +64,7 @@ function herramientasAnotar(c) {
     `<button id="an-del" class="peligro">${ic("borrar")}<span>${eh(t("anBorrar"))}</span></button></div>` +
     `<p class="nota" id="an-ayuda"></p>` +
     `<h3 class="ap-tit">${eh(t("hdTodas"))}</h3>` +
-    `<div class="cv-menu"><button id="an-marca">${eh(t("hdMarcaAgua"))}</button><button id="an-numeros">${eh(t("hdNumeros"))}</button><button id="an-bates">${eh(t("btTitulo"))}</button><button id="an-encab">${eh(t("hdEncab"))}</button></div>` +
+    `<div class="cv-menu"><button id="an-marca">${eh(t("hdMarcaAgua"))}</button><button id="an-numeros">${eh(t("hdNumeros"))}</button><button id="an-bates">${eh(t("btTitulo"))}</button><button id="an-membrete">${eh(t("mbTitulo"))}</button><button id="an-encab">${eh(t("hdEncab"))}</button></div>` +
     `<h3 class="ap-tit">${eh(t("hdLimpiar"))}</h3>` +
     `<div class="org-fila"><button id="an-limpiar" class="peligro">${eh(t("hdQuitarAnot"))}</button></div>`);
   const boton = id => `<button data-h="${id}" class="an-h">${ic(HERR[id].ic)}<span>${eh(t("anH_" + id))}</span></button>`;
@@ -73,6 +73,7 @@ function herramientasAnotar(c) {
   $("an-marca").onclick = () => abrirVista("anotar", "marca");
   $("an-numeros").onclick = () => abrirVista("anotar", "numeros");
   $("an-bates").onclick = () => abrirVista("anotar", "bates");
+  $("an-membrete").onclick = () => abrirVista("anotar", "membrete");   // membrete.js
   $("an-encab").onclick = () => abrirVista("anotar", "encabezado");
   $("an-limpiar").onclick = quitarAnotaciones;   // paginas.js
   $("an-herr-1").parentNode.querySelectorAll(".an-rej button").forEach(b => b.onclick = () => {
@@ -352,6 +353,7 @@ function menuMas(boton) {
     { texto: t("hdNumeros"), icono: "numeros", desactivado: sinPdf, accion: vista("numeros") },
     { texto: t("piTitulo"), icono: "ponerimg", desactivado: sinPdf, accion: vista("imagen") },
     { texto: t("btTitulo"), icono: "bates", desactivado: sinPdf, accion: vista("bates") },
+    { texto: t("mbTitulo"), icono: "membrete", desactivado: sinPdf, accion: vista("membrete") },
     { texto: t("hdEncab"), icono: "encabezado", desactivado: sinPdf, accion: vista("encabezado") },
     "sep",
     { texto: t("hdQuitarAnot"), icono: "quitaranot", desactivado: sinPdf, clase: "rojo", accion: quitarAnotaciones });

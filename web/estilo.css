@@ -234,6 +234,10 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 .fir-barra button.primario { background: var(--acento); border-color: var(--acento); color: var(--hoy-texto); }
 .fir-barra button.peligro { color: var(--rojo); }
 .org-fila > .pi-peq { flex: none; width: 52px; min-width: 0; padding: 0; font-size: 1.3rem; }
+/* membrete.js: fila con miniatura pequeña y nombre */
+#mb-fav .fir-mini, #mb-ult .fir-mini { flex: none; width: 40px; }
+.mb-nombre { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; }
+.mb-nombre small { display: block; opacity: .7; overflow: hidden; text-overflow: ellipsis; }
 .pi-estrella.este { color: var(--acento); border-color: var(--acento); }
 
 /* ---------- bandeja «Anotar»: herramientas, colores, grosores y barra flotante ---------- */

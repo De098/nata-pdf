@@ -12,7 +12,7 @@ const VisorPc = (() => {
   const POS_DEF = { c: "tr", x: 24, y: 12 };      // esquina más cercana + distancia a sus dos bordes (arriba a la derecha de la hoja)
   const GRUPOS_ICO = { indice: ["indice", "pcIndice"], comentarios: ["comentarios", "pcComentarios"], props: ["props", "pcProps"], adjuntos: ["adjunto", "adTitulo"] };
   // atajos de la columna (debajo del separador): id de HERRAMIENTAS (app.js), icono y texto del title
-  const ATAJOS = [["marcaagua", "marcaagua", "hdMarcaAgua"], ["numeros", "numeros", "hdNumeros"], ["bates", "bates", "btTitulo"], ["ponerimg", "ponerimg", "piTitulo"], ["encabezado", "encabezado", "hdEncab"],
+  const ATAJOS = [["marcaagua", "marcaagua", "hdMarcaAgua"], ["numeros", "numeros", "hdNumeros"], ["bates", "bates", "btTitulo"], ["membrete", "membrete", "mbTitulo"], ["ponerimg", "ponerimg", "piTitulo"], ["encabezado", "encabezado", "hdEncab"],
     ["sellos", "sello", "hdSellos"], ["quitaranot", "quitaranot", "hdQuitarAnot"]];
   const BOTONES = [   // barrita flotante: id, icono, texto del title
     ["sel", "cursor", "bfSel"], ["mano", "mano", "bfMano"], ["recortar", "recortar", "bfRecortar"]

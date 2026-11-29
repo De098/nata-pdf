@@ -12,8 +12,10 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
 import android.util.Base64
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
@@ -210,6 +212,22 @@ class MainActivity : Activity() {
         fun pantallaEncendida(si: Boolean) = runOnUiThread {
             if (si) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+
+        /** Modo presentación: esconde (o vuelve a enseñar) las barras de estado y de navegación. Deslizar desde el borde las enseña un momento. */
+        @JavascriptInterface
+        fun pantallaCompleta(si: Boolean) = runOnUiThread {
+            if (Build.VERSION.SDK_INT >= 30) {
+                val c = window.insetsController ?: return@runOnUiThread
+                if (si) {
+                    c.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    c.hide(WindowInsets.Type.systemBars())
+                } else c.show(WindowInsets.Type.systemBars())
+            } else {
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility = if (si) (View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE) else View.SYSTEM_UI_FLAG_VISIBLE
+            }
         }
 
         /** Enlaces (código fuente): al navegador. */

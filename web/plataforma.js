@@ -5,7 +5,7 @@
 //   Navegador normal → input type=file (para probar en Firefox/Chromium sin nada más).
 // Una «ref» es la forma de volver a abrir un archivo: URI en Android, ruta en PC, null en el navegador.
 // API (todo promesas): elegirArchivos, leerArchivo, guardarArchivo, guardarComo, recientes, anotarReciente,
-// quitarReciente, borrarRecientes, archivoInicial, compartir, pantallaEncendida, escalaLetra, heicAJpeg,
+// quitarReciente, borrarRecientes, archivoInicial, compartir, pantallaEncendida, pantallaCompleta, escalaLetra, heicAJpeg,
 // puedeCifrar, permisosPdf, descifrarPdf, cifrarPdf (contraseñas, solo PC).
 const Plataforma = (() => {
   const android = typeof window.NataAndroid !== "undefined";
@@ -264,6 +264,19 @@ const Plataforma = (() => {
     },
 
     /** Mantener la pantalla encendida (Android: FLAG_KEEP_SCREEN_ON; navegador: Wake Lock si existe). */
+    /** Pantalla completa (modo presentación). PC: la ventana de Tauri; Android: esconde las barras del sistema; web: la del navegador. */
+    pantallaCompleta(si) {
+      try {
+        if (android) { if (window.NataAndroid.pantallaCompleta) window.NataAndroid.pantallaCompleta(!!si); return; }
+        if (tauri) {
+          const w = window.__TAURI__.window && window.__TAURI__.window.getCurrentWindow && window.__TAURI__.window.getCurrentWindow();
+          if (w) w.setFullscreen(!!si).catch(() => {});
+          return;
+        }
+        if (si && document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+        else if (!si && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      } catch (e) { /* sin soporte: se queda en la ventana */ }
+    },
     pantallaEncendida(si) {
       if (android) { window.NataAndroid.pantallaEncendida(!!si); return; }
       try {

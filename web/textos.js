@@ -266,6 +266,7 @@ const TEXTOS = {
     imN: "{0} páginas por hoja", imFolleto: "Folleto", imHoja: "Hoja", imNota: "Las páginas se colocan por filas, escaladas y centradas en su casilla.",
     imNotaFolleto: "Hojas apaisadas con 2 páginas por cara, en orden de cuadernillo (se añaden páginas en blanco hasta un múltiplo de 4). Imprime a doble cara girando por el lado corto y dobla las hojas por la mitad.",
     imHecho: "PDF creado.", imSufijoFolleto: "folleto", imSufijoN: "{0}_por_hoja",
+    prMenu: "Presentación", prSalir: "Salir de la presentación",
     adTitulo: "Archivos adjuntos", adNinguno: "Este PDF no tiene archivos adjuntos.", adSacar: "Sacar", adSacado: "Adjunto guardado.",
     heicNo: "Este sistema no puede abrir fotos HEIC.", anSoloImagen: "Con una imagen solo se puede dibujar a mano y recortar; el resto de herramientas son para PDF.",
     imgRecortarNota: "Recortar la imagen: cuánto quitar por cada lado, en % de la imagen",
@@ -545,6 +546,7 @@ const TEXTOS = {
     imN: "{0} pages per sheet", imFolleto: "Booklet", imHoja: "Sheet", imNota: "Pages are laid out in rows, scaled and centred in their cell.",
     imNotaFolleto: "Landscape sheets with 2 pages per side, in booklet order (blank pages are added up to a multiple of 4). Print double-sided, flipping on the short edge, and fold the sheets in half.",
     imHecho: "PDF created.", imSufijoFolleto: "booklet", imSufijoN: "{0}_per_sheet",
+    prMenu: "Presentation", prSalir: "Exit presentation",
     adTitulo: "Attached files", adNinguno: "This PDF has no attached files.", adSacar: "Save", adSacado: "Attachment saved.",
     heicNo: "This system can't open HEIC photos.", anSoloImagen: "With an image you can only draw by hand and crop; the other tools are for PDFs.",
     imgRecortarNota: "Crop the image: how much to remove from each side, as a % of the image",
@@ -833,6 +835,7 @@ const TEXTOS = {
     imN: "{0} pages par feuille", imFolleto: "Livret", imHoja: "Feuille", imNota: "Les pages sont placées ligne par ligne, mises à l'échelle et centrées dans leur case.",
     imNotaFolleto: "Feuilles à l'italienne avec 2 pages par face, dans l'ordre d'un cahier (des pages blanches sont ajoutées jusqu'à un multiple de 4). Imprimez en recto verso, retournement sur le bord court, puis pliez les feuilles en deux.",
     imHecho: "PDF créé.", imSufijoFolleto: "livret", imSufijoN: "{0}_par_feuille",
+    prMenu: "Présentation", prSalir: "Quitter la présentation",
     adTitulo: "Pièces jointes", adNinguno: "Ce PDF n'a pas de pièces jointes.", adSacar: "Enregistrer", adSacado: "Pièce jointe enregistrée.",
     heicNo: "Ce système ne peut pas ouvrir les photos HEIC.", anSoloImagen: "Sur une image, on peut seulement dessiner à main levée et rogner ; les autres outils sont pour les PDF.",
     imgRecortarNota: "Rogner l'image : combien retirer de chaque côté, en % de l'image"
@@ -1103,6 +1106,7 @@ const TEXTOS = {
     imN: "{0} pàgines per full", imFolleto: "Fullet", imHoja: "Full", imNota: "Les pàgines es col·loquen per files, a escala i centrades a la seva casella.",
     imNotaFolleto: "Fulls apaïsats amb 2 pàgines per cara, en ordre de quadernet (s'hi afegeixen pàgines en blanc fins a un múltiple de 4). Imprimeix a doble cara girant pel costat curt i doblega els fulls per la meitat.",
     imHecho: "PDF creat.", imSufijoFolleto: "fullet", imSufijoN: "{0}_per_full",
+    prMenu: "Presentació", prSalir: "Surt de la presentació",
     adTitulo: "Fitxers adjunts", adNinguno: "Aquest PDF no té fitxers adjunts.", adSacar: "Desa", adSacado: "Adjunt desat.",
     heicNo: "Aquest sistema no pot obrir fotos HEIC.", anSoloImagen: "Amb una imatge només es pot dibuixar a mà i retallar; la resta d'eines són per a PDF.",
     imgRecortarNota: "Retallar la imatge: quant cal treure de cada costat, en % de la imatge"
@@ -1373,6 +1377,7 @@ const TEXTOS = {
     imN: "{0} Seiten pro Blatt", imFolleto: "Broschüre", imHoja: "Blatt", imNota: "Die Seiten werden zeilenweise angeordnet, skaliert und in ihrem Feld zentriert.",
     imNotaFolleto: "Blätter im Querformat mit 2 Seiten pro Seite, in Broschürenreihenfolge (leere Seiten werden bis zu einem Vielfachen von 4 ergänzt). Drucke beidseitig, an der kurzen Kante gewendet, und falte die Blätter in der Mitte.",
     imHecho: "PDF erstellt.", imSufijoFolleto: "broschuere", imSufijoN: "{0}_pro_blatt",
+    prMenu: "Präsentation", prSalir: "Präsentation beenden",
     adTitulo: "Angehängte Dateien", adNinguno: "Dieses PDF hat keine angehängten Dateien.", adSacar: "Speichern", adSacado: "Anhang gespeichert.",
     heicNo: "Dieses System kann keine HEIC-Fotos öffnen.", anSoloImagen: "Bei einem Bild kannst du nur freihand zeichnen und zuschneiden; die anderen Werkzeuge sind für PDFs.",
     imgRecortarNota: "Bild zuschneiden: wie viel auf jeder Seite wegfällt, in % des Bildes"
@@ -1643,6 +1648,7 @@ const TEXTOS = {
     imN: "{0} pagine per foglio", imFolleto: "Opuscolo", imHoja: "Foglio", imNota: "Le pagine vengono disposte per righe, ridimensionate e centrate nella loro casella.",
     imNotaFolleto: "Fogli orizzontali con 2 pagine per facciata, in ordine di fascicolo (si aggiungono pagine bianche fino a un multiplo di 4). Stampa fronte-retro capovolgendo sul lato corto e piega i fogli a metà.",
     imHecho: "PDF creato.", imSufijoFolleto: "opuscolo", imSufijoN: "{0}_per_foglio",
+    prMenu: "Presentazione", prSalir: "Esci dalla presentazione",
     adTitulo: "File allegati", adNinguno: "Questo PDF non ha file allegati.", adSacar: "Salva", adSacado: "Allegato salvato.",
     heicNo: "Questo sistema non può aprire le foto HEIC.", anSoloImagen: "Con un'immagine puoi solo disegnare a mano libera e ritagliare; gli altri strumenti sono per i PDF.",
     imgRecortarNota: "Ritaglia l'immagine: quanto togliere da ogni lato, in % dell'immagine"
@@ -1914,6 +1920,7 @@ const TEXTOS = {
     imN: "{0} páginas por folha", imFolleto: "Folheto", imHoja: "Folha", imNota: "As páginas são colocadas por linhas, redimensionadas e centradas na sua célula.",
     imNotaFolleto: "Folhas na horizontal com 2 páginas por face, em ordem de caderno (acrescentam-se páginas em branco até um múltiplo de 4). Imprima frente e verso virando pelo lado curto e dobre as folhas ao meio.",
     imHecho: "PDF criado.", imSufijoFolleto: "folheto", imSufijoN: "{0}_por_folha",
+    prMenu: "Apresentação", prSalir: "Sair da apresentação",
     adTitulo: "Ficheiros anexos", adNinguno: "Este PDF não tem ficheiros anexos.", adSacar: "Guardar", adSacado: "Anexo guardado.",
     heicNo: "Este sistema não consegue abrir fotos HEIC.", anSoloImagen: "Com uma imagem só pode desenhar à mão e recortar; as restantes ferramentas são para PDF.",
     imgRecortarNota: "Recortar a imagem: quanto retirar de cada lado, em % da imagem"

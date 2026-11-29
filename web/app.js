@@ -24,6 +24,7 @@ const ICO = (() => {
       l(16, 15, 22) + l(16, 22, 32) + `<rect x="16" y="28" width="9" height="9" rx="1.5" fill="${AC}"/>` + l(29, 30, 32, C, 2.6) + l(29, 35, 32, C, 2.6)),
     inicio: svg48(`<path d="M6,23 L24,7 L42,23" fill="none" stroke="${G}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M11,21 V39 a3,3 0 0 0 3,3 H34 a3,3 0 0 0 3,-3 V21 L24,10 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.4" stroke-linejoin="round"/><rect x="20" y="28" width="8" height="14" rx="1.5" fill="${AC}"/>`),
     editar: svg48(`<g transform="rotate(45 24 24)"><rect x="19" y="6" width="10" height="27" rx="2" fill="${AC}" stroke="${G}" stroke-width="3"/><path d="M19,33 L24,43 L29,33 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3" stroke-linejoin="round"/><line x1="19" y1="12" x2="29" y2="12" stroke="${G}" stroke-width="3"/></g>`),
+    presentacion: svg48(`<rect x="6" y="8" width="36" height="24" rx="3" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><path d="M24,32 L24,38 M17,42 L24,37 L31,42" fill="none" stroke="${G}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M20,14 L30,20 L20,26 Z" fill="${AC}"/>`),
     ver: svg48(`<path d="M5,24 Q24,6 43,24 Q24,42 5,24 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.4" stroke-linejoin="round"/><circle cx="24" cy="24" r="6.5" fill="${C}"/><circle cx="24" cy="24" r="2.8" fill="${AC}"/>`),
     borrar: svg48(`<path d="M12,14 L14.5,40 a3,3 0 0 0 3,2.7 H30.5 a3,3 0 0 0 3,-2.7 L36,14" fill="#FFFFFF" stroke="${G}" stroke-width="3.4" stroke-linejoin="round"/>` + l(8, 13, 40, G, 3.4) + `<path d="M19,13 V8 H29 V13" fill="none" stroke="${G}" stroke-width="3.2" stroke-linejoin="round"/><g stroke="${C}" stroke-width="2.8" stroke-linecap="round"><line x1="20" y1="20" x2="20.8" y2="35"/><line x1="28" y1="20" x2="27.2" y2="35"/></g>`),
     rueda: svg48(`<path d="${d} Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.2" stroke-linejoin="round"/><circle cx="24" cy="24" r="6" fill="none" stroke="${C}" stroke-width="3.2"/>`),
@@ -179,6 +180,7 @@ function mostrar(nombre) {
 
 /** Lo llama el botón atrás de Android (y Escape). true = se ha usado; false = no queda nada y la app puede cerrarse. */
 window.atras = function () {
+  if (Presentacion.abierta()) { Presentacion.cerrar(); return true; }
   if (cierraMenu) { cerrarMenu(); return true; }
   if (cierraDialogo) { cierraDialogo(); return true; }
   if (cierraPaleta) { cierraPaleta(); return true; }
@@ -426,6 +428,7 @@ function menuVisor() {
   const ancho = matchMedia("(min-width: 900px)").matches;   // en el PC Índice y Propiedades ya tienen su panel
   menu($("vmas"), [
     { texto: t("irPagina"), icono: "pagina", accion: irAPagina },
+    { texto: t("prMenu"), icono: "presentacion", desactivado: !esPdf, accion: () => Presentacion.abrir() },
     ...(ancho ? [] : [
       { texto: t("pcIndice"), icono: "indice", desactivado: !esPdf, accion: () => { contarUso("indice"); abrirIndiceCaja(); } },
       { texto: t("dtMenu"), icono: "props", desactivado: !esPdf, accion: abrirDatosCaja },
@@ -719,7 +722,8 @@ function enlazar() {
   $("ezoom").onclick = () => Visor.zoomA100();
   document.addEventListener("keydown", e => {
     if ($("visor").hidden || !$("ajustes").hidden) return;
-    if ((e.ctrlKey || e.metaKey) && e.key === "f") { e.preventDefault(); abrirBusqueda(); }
+    if (e.key === "F5" && !e.ctrlKey && !e.metaKey && !e.altKey && !cierraMenu && !cierraDialogo && !cierraPaleta) { e.preventDefault(); Presentacion.abrir(); }
+    else if ((e.ctrlKey || e.metaKey) && e.key === "f") { e.preventDefault(); abrirBusqueda(); }
     else if ((e.ctrlKey || e.metaKey) && (e.key === "+" || e.key === "=")) { e.preventDefault(); Visor.zoomMas(); }
     else if ((e.ctrlKey || e.metaKey) && e.key === "-") { e.preventDefault(); Visor.zoomMenos(); }
     else if ((e.ctrlKey || e.metaKey) && e.key === "0") { e.preventDefault(); Visor.zoomA100(); }

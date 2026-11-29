@@ -321,6 +321,7 @@ async function cargarEnVisor(bytes, ref, nombre, est) {
   } else { esPdf = info.tipo === "pdf"; sucio = nuevo; selOrg = new Set(); reiniciarHistorial(); if (nuevo) hist.guardado = null; }
   Visor.limpiarBusqueda(); cerrarBusqueda(); cerrarGrupo();
   textoCabecera();
+  if (window.repartirFilaAnotar) repartirFilaAnotar();   // con imagen se esconden las herramientas solo para PDF
   return info;
 }
 

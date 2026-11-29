@@ -114,7 +114,7 @@ function herramientasConvertir(c) {
 const opcionesHtml = (ops, sel) => ops.map(([v, tx]) => `<option value="${v}"${String(sel) === String(v) ? " selected" : ""}>${eh(tx)}</option>`).join("");
 const campoCv = (id, nombre, ops, sel) => `<label class="cv-campo"><span>${eh(t(nombre))}</span><select id="${id}">${opcionesHtml(ops, sel)}</select></label>`;
 function botonVolverCv(c) {
-  c.insertAdjacentHTML("beforeend", `<div class="org-fila"><button id="cv-volver">‹ ${eh(t("volver"))}</button></div>`);
+  c.insertAdjacentHTML("beforeend", `<div class="org-fila"><button id="cv-volver" class="flecha-atras">${eh(t("volver"))}</button></div>`);
   $("cv-volver").onclick = () => { cvVista = null; abrirGrupo("convertir"); };
 }
 

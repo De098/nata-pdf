@@ -288,13 +288,19 @@ function repartirFila() {
   const bs = [...fila.querySelectorAll("[data-fh]")], cs = getComputedStyle(fg), gap = parseFloat(cs.columnGap) || 0;
   if (!anchos) { bs.forEach(b => { b.hidden = false; }); anchos = bs.map(b => b.offsetWidth); }
   if (!anchos[0]) { anchos = null; return; }   // aún sin pintar
+  const img = soloImagen();   // con una imagen abierta lo que es solo para PDF ni se ve
+  bs.forEach(b => b.classList.toggle("an-fuera", img && b.dataset.fh !== "dibujar"));
+  mas.hidden = img;
   let usado = 0;
   [...fg.children].forEach(el => { if (el !== fila && el.id !== "an-hueco" && el.offsetWidth) usado += el.offsetWidth + gap; });
   const libre = fg.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - usado;
-  let max = libre / 2 - mas.offsetWidth, i = 0;
-  while (i < bs.length && max - anchos[i] - gap >= 0) { max -= anchos[i] + gap; i++; }
-  bs.forEach((b, k) => { b.hidden = k >= i; });
+  let max = libre / 2 - (img ? 0 : mas.offsetWidth), lleno = false;
+  bs.forEach((b, k) => {
+    if (b.classList.contains("an-fuera")) { b.hidden = false; return; }
+    if (!lleno && max - anchos[k] - gap >= 0) { max -= anchos[k] + gap; b.hidden = false; } else { lleno = true; b.hidden = true; }
+  });
 }
+const soloImagen = () => Visor.abierto() && !esPdf;
 function marcarFila() {
   const fila = $("an-fila"); if (!fila) return;
   const h = activo ? herr : null;
@@ -315,7 +321,7 @@ function usarDeFila(id, sinContar) {
 }
 function menuMas(boton) {
   const sinPdf = !Visor.abierto() || !esPdf;
-  const ocultas = [...$("an-fila").querySelectorAll("[data-fh]")].filter(b => b.hidden).map(b => b.dataset.fh);
+  const ocultas = [...$("an-fila").querySelectorAll("[data-fh]")].filter(b => b.hidden && !b.classList.contains("an-fuera")).map(b => b.dataset.fh);
   const items = ocultas.map(id => ({ texto: t("anH_" + id), icono: HERR[id].ic, desactivado: sinPdf && !(id === "dibujar" && Visor.abierto()), clase: id === herr ? "este" : "", accion: () => usarDeFila(id) }));
   if (items.length) items.push("sep");
   const vista = v => () => { if (herr) elegirHerr(herr); abrirVista("anotar", v); };

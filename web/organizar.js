@@ -56,6 +56,9 @@ function herramientasOrganizar(c) {
     `<div class="org-fila"><input class="texto" id="org-m-arriba" type="number" min="0" step="0.5" placeholder="${eh(t("orgMArriba"))}"><input class="texto" id="org-m-abajo" type="number" min="0" step="0.5" placeholder="${eh(t("orgMAbajo"))}"></div>` +
     `<div class="org-fila"><input class="texto" id="org-m-izq" type="number" min="0" step="0.5" placeholder="${eh(t("orgMIzq"))}"><input class="texto" id="org-m-der" type="number" min="0" step="0.5" placeholder="${eh(t("orgMDer"))}"></div>` +
     `<div class="org-fila">${b("org-m-igualar", t("orgMIguales"))}${b("org-recortar", t("orgRecortarBtn"), "primario")}</div>` +
+    `<p class="nota">${eh(t("orgAutoNota"))}</p>` +
+    `<label class="cv-campo"><span>${eh(t("orgAutoMargen"))}</span><input id="org-auto-mm" type="number" min="0" step="0.5" inputmode="decimal" value="5"></label>` +
+    `<div class="org-fila">${b("org-auto", t("orgAutoBtn"), "primario")}</div>` +
     `<h3 class="ap-tit">${eh(t("hdDocumento"))}</h3>` +
     `<div class="org-fila">${b("org-datos", t("dtEditar"))}${b("org-indice", t("inAbrir"))}</div>` +
     `<h3 class="ap-tit">${eh(t("hdSepJunt"))}</h3>` +
@@ -119,6 +122,7 @@ function herramientasOrganizar(c) {
     ids.forEach(i => { $(i).value = v; });
   };
   $("org-recortar").onclick = () => { contarUso("recortar"); recortarMargenes(); };
+  $("org-auto").onclick = () => { contarUso("recortarsolo"); recortarSolo(); };
   $("org-div-rango").onclick = () => { contarUso("dividir"); dividirPorRangos(); };
   $("org-div-cada").onclick = () => { contarUso("dividir"); dividirCadaN(); };
   c.querySelectorAll(".org-tam").forEach(bt => { bt.onclick = () => { contarUso("tamano"); partirPorTamano(+bt.dataset.mb); }; });
@@ -464,6 +468,69 @@ function recortarMargenes() {
     }
     cambios.forEach(([p, r]) => p.setCropBox(r.x, r.y, r.w, r.h));
   });
+}
+
+/** Blanco de alrededor de una página pintada: { arriba, abajo, izq, der } en fracciones del alto/ancho visibles, o null si está en blanco.
+ *  Un punto oscuro solo cuenta si está en medio de 3 seguidos (en horizontal o en vertical): así no frena una mota suelta
+ *  de un escaneo, pero sí cuenta un trazo fino (un número de página, una raya de 1 punto). */
+function blancoDePagina(cv) {
+  const w = cv.width, h = cv.height, px = cv.getContext("2d").getImageData(0, 0, w, h).data;
+  const tinta = new Uint8Array(w * h);
+  for (let i = 0, k = 0; i < tinta.length; i++, k += 4) if (0.299 * px[k] + 0.587 * px[k + 1] + 0.114 * px[k + 2] < 230) tinta[i] = 1;
+  let y0 = h, y1 = -1, x0 = w, x1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (!tinta[y * w + x]) continue;
+    const i = y * w + x;
+    const enRaya = (x > 0 && x < w - 1 && tinta[i - 1] && tinta[i + 1]) || (y > 0 && y < h - 1 && tinta[i - w] && tinta[i + w]);
+    if (!enRaya) continue;
+    if (y < y0) y0 = y; if (y > y1) y1 = y; if (x < x0) x0 = x; if (x > x1) x1 = x;
+  }
+  if (y1 < 0) return null;
+  // dos puntos de más por cada lado (a 72 ppp, 1 punto = 1 pt ≈ 0,35 mm): el extremo de cada raya y el borde suave de una letra
+  return { arriba: Math.max(0, y0 - 2) / h, abajo: Math.max(0, h - y1 - 3) / h, izq: Math.max(0, x0 - 2) / w, der: Math.max(0, w - x1 - 3) / w };
+}
+
+/** Recortar solo: mira dónde hay contenido en las marcadas (o en todas) y quita el mismo blanco en todas, dejando «margen» mm.
+ *  Se usa el blanco más pequeño de cada lado entre todas las páginas, para que ninguna pierda nada y no cambie el sitio del texto. */
+async function recortarSolo() {
+  if (ocupadoCv || ocupadoOrg || !Visor.abierto() || !esPdf) return;
+  const deja = Math.max(0, parseFloat(String($("org-auto-mm").value).replace(",", ".")) || 0) * 72 / 25.4;
+  const sel = marcadasOTodas();
+  const min = { arriba: Infinity, abajo: Infinity, izq: Infinity, der: Infinity };   // en puntos, tal como se ve
+  let d = null, conTinta = 0;
+  ocupadoCv = true; ocupado(true);
+  try {
+    d = await abrirParaConvertir();
+    for (let k = 0; k < sel.length; k++) {
+      progreso(t("cvPagX", k + 1, sel.length));
+      const { cv, w, h } = await pintarPagina(d, sel[k], 72, false);
+      const b = blancoDePagina(cv);
+      soltar(cv);
+      if (!b) continue;
+      conTinta++;
+      min.arriba = Math.min(min.arriba, b.arriba * h); min.abajo = Math.min(min.abajo, b.abajo * h);
+      min.izq = Math.min(min.izq, b.izq * w); min.der = Math.min(min.der, b.der * w);
+    }
+  } catch (e) { aviso(t("cvError")); return; }
+  finally { ocupadoCv = false; ocupado(false); if (d) d.destroy(); }
+  if (!conTinta) { aviso(t("orgAutoVacias")); return; }
+  const q = {}; for (const l in min) q[l] = Math.max(0, min[l] - deja);
+  if (q.arriba < 1 && q.abajo < 1 && q.izq < 1 && q.der < 1) { aviso(t("orgAutoNada")); return; }
+  const hecho = await editarDoc(dd => {
+    let alguna = false;
+    for (const i of sel) {
+      const p = dd.getPage(i), caja = p.getCropBox(), rot = angPag(p);
+      const dw = rot % 180 ? caja.height : caja.width, dh = rot % 180 ? caja.width : caja.height;
+      if (q.izq + q.der >= dw - 10 || q.arriba + q.abajo >= dh - 10) continue;   // página en blanco más pequeña: se deja como está
+      const r = cajaVista(caja, rot, q.izq / dw, q.arriba / dh, 1 - q.der / dw, 1 - q.abajo / dh);
+      p.setCropBox(r.x, r.y, r.w, r.h); alguna = true;
+    }
+    return alguna ? undefined : false;
+  });
+  if (hecho) {
+    const f = new Intl.NumberFormat(LOCALE(), { maximumFractionDigits: 1 }), mm = x => f.format(x * 25.4 / 72);
+    aviso(t("orgAutoHecho", mm(q.arriba), mm(q.abajo), mm(q.izq), mm(q.der)));
+  }
 }
 
 // ---------------------------------------------------------------- extraer y dividir (PDF nuevos, el documento no cambia)

@@ -191,7 +191,7 @@ async function empezarColocar(item) {
     } catch (e) { aviso(t("firCaracteres")); return; }
   } else if (item.tipo === "sello") {   // el sello mide su texto en negrita más el margen del recuadro (paginas.js)
     try { item.asp = await proporcionSello(item.texto); } catch (e) { aviso(t("firCaracteres")); return; }
-  } else if (item.tipo !== "firma") item.asp = 1;
+  } else if (item.tipo !== "firma" && item.tipo !== "imagen") item.asp = 1;   // la imagen trae su proporción (ponerimagen.js)
   cancelarColocacion();
   colocando = item;
   cerrarGrupo();
@@ -225,6 +225,7 @@ function crearCaja(item, pag, cx, cy) {
   // tamaño inicial en fracciones de la página: firma ≈ 28 % del ancho; texto de 14 pt; marca de 28 pt
   let fw, fh;
   if (item.tipo === "firma") fw = Math.min(0.28, 200 / g.w);
+  else if (item.tipo === "imagen") fw = Math.min(0.4, 240 / g.w, 0.6 * g.h * item.asp / g.w);   // ≈ 40 % del ancho, sin pasar del 60 % del alto
   else if (item.tipo === "texto") fw = 14 * ALTO_LINEA * item.asp / g.w;
   else if (item.tipo === "sello") fw = 22 * ALTO_SELLO * item.asp / g.w;   // cuerpo de letra de 22 pt
   else if (item.tipo === "campo") fw = item.ancho / g.w;   // campo de formulario: ancho y alto propios (formularios.js)
@@ -237,10 +238,12 @@ function crearCaja(item, pag, cx, cy) {
   const el = document.createElement("div");
   el.className = "fir-caja";
   el.innerHTML = `<div class="fir-cont"></div><button class="fir-asa" title="${eh(t("firTamano"))}" aria-label="${eh(t("firTamano"))}"></button>` +
-    `<div class="fir-barra"><button class="fir-ok primario" title="${eh(t("firFijar"))}" aria-label="${eh(t("firFijar"))}">✓</button>` +
+    `<div class="fir-barra">` + (item.tipo === "imagen" ? `<button class="fir-girar" title="${eh(t("piGirar"))}" aria-label="${eh(t("piGirar"))}">↻</button>` : "") +
+    `<button class="fir-ok primario" title="${eh(t("firFijar"))}" aria-label="${eh(t("firFijar"))}">✓</button>` +
     `<button class="fir-no peligro" title="${eh(t("cancelar"))}" aria-label="${eh(t("cancelar"))}">✕</button></div>`;
   const cont = el.firstChild;
   if (item.tipo === "firma") cont.innerHTML = `<img alt="" draggable="false" src="${item.png}">`;
+  else if (item.tipo === "imagen") { cont.innerHTML = `<img alt="" draggable="false" src="${item.vista}">`; if (item.opac < 1) cont.firstChild.style.opacity = item.opac; }
   else if (item.tipo === "texto") { cont.className = "fir-cont fir-texto"; cont.textContent = item.texto; }
   else if (item.tipo === "campo") {   // vista previa según el tipo: recuadro con el nombre, ✓, ○ o ▾
     cont.className = "fir-cont fir-campo fir-campo-" + item.sub;
@@ -287,6 +290,7 @@ function crearCaja(item, pag, cx, cy) {
   };
   el.querySelector(".fir-no").onclick = cancelarColocacion;
   el.querySelector(".fir-ok").onclick = fijarCaja;
+  if (item.tipo === "imagen") el.querySelector(".fir-girar").onclick = girarCajaImagen;   // ponerimagen.js
   vigilarCaja();
 }
 
@@ -346,6 +350,7 @@ async function fijarCaja() {
     const pagina = d.getPage(pag), { aPdf, vw, vh, giro } = conversorPagina(pagina);
     const u = fx * vw, v = fy * vh, w = fw * vw, h = fh * vh;
     if (item.tipo === "campo") return await fijarCampo(d, L, item, pagina, u, v, w, h);   // formularios.js
+    if (item.tipo === "imagen") return await fijarImagenPag(d, L, item, pag, fx, fy, fw);   // ponerimagen.js
     const rotate = L.degrees(giro);   // el contenido queda derecho tal como se ve en pantalla
     const color = L.rgb(TINTA_PDF[0], TINTA_PDF[1], TINTA_PDF[2]);
     if (item.tipo === "firma") {
@@ -369,5 +374,6 @@ async function fijarCaja() {
         lineCap: L.LineCapStyle ? L.LineCapStyle.Round : undefined }));
     }
   });
+  if (ok && item.tipo === "imagen" && item.paginas) aviso(t("hdAplicadoN", item.hechas));
   if (ok && item.tipo === "campo") { aviso(t(item.mover ? "cfMovido" : "cfHecho")); abrirVista("firmar", "crearform"); }   // listo para el siguiente
 }

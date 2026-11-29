@@ -233,6 +233,8 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 .fir-barra button { width: 44px; height: 44px; min-height: 0; padding: 0; border: 2px solid var(--borde); background: var(--tarjeta); font-size: 1.3rem; font-weight: 800; }
 .fir-barra button.primario { background: var(--acento); border-color: var(--acento); color: var(--hoy-texto); }
 .fir-barra button.peligro { color: var(--rojo); }
+.org-fila > .pi-peq { flex: none; width: 52px; min-width: 0; padding: 0; font-size: 1.3rem; }
+.pi-estrella.este { color: var(--acento); border-color: var(--acento); }
 
 /* ---------- bandeja «Anotar»: herramientas, colores, grosores y barra flotante ---------- */
 .an-rej { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }

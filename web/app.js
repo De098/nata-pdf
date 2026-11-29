@@ -66,6 +66,7 @@ const ICO = (() => {
     // herramientas «en todas las páginas» (columna de iconos del visor de PC)
     marcaagua: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><path d="M15,34 L33,14" stroke="${C}" stroke-width="7" stroke-linecap="round"/><path d="M15,34 L33,14" stroke="${AC}" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="4 5"/>`),
     numeros: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(16, 14, 32) + l(16, 21, 28) + `<rect x="20" y="30" width="8" height="7" rx="2" fill="${AC}"/>`),
+    ponerimg: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(15, 12, 33) + `<rect x="15" y="18" width="18" height="15" rx="2.5" fill="#FFFFFF" stroke="${AC}" stroke-width="2.6"/><circle cx="20" cy="22.5" r="2" fill="${AC}"/><path d="M17,31 L22,26 L25,29 L28,26 L31,31" fill="none" stroke="${C}" stroke-width="2.2" stroke-linejoin="round"/>` + l(15, 38, 29)),
     bates: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(16, 13, 32) + l(16, 20, 28) + `<rect x="16" y="29" width="20" height="9" rx="2" fill="#FFFFFF" stroke="${AC}" stroke-width="2.6"/>` + l(19.5, 33.5, 32.5, AC, 2.4)),
     encabezado: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(15, 12, 33, AC, 3.4) + l(16, 24, 32) + l(16, 29, 28) + l(15, 37, 33, AC, 3.4)),
     sello: svg48(`<rect x="6" y="12" width="36" height="24" rx="7" fill="#FFFFFF" stroke="${AC}" stroke-width="3.6"/><rect x="11" y="17" width="26" height="14" rx="4" fill="none" stroke="${C}" stroke-width="2.4"/>` + l(16, 24, 32, G, 3.2)),
@@ -612,6 +613,7 @@ const HERRAMIENTAS = {
   formas: { grupo: "anotar", ic: "rectan", nom: "h_formas", h: "rect" },
   enlace: { grupo: "anotar", ic: "enlace", nom: "anH_enlace", h: "enlace" },
   censurar: { grupo: "anotar", ic: "censurar", nom: "anH_censurar", h: "censurar" },
+  ponerimg: { grupo: "anotar", ic: "ponerimg", nom: "piTitulo", vista: "imagen" },
   marcaagua: { grupo: "anotar", ic: "marcaagua", nom: "hdMarcaAgua", vista: "marca" },
   numeros: { grupo: "anotar", ic: "numeros", nom: "hdNumeros", vista: "numeros" },
   bates: { grupo: "anotar", ic: "bates", nom: "btTitulo", vista: "bates" },

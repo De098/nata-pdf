@@ -79,6 +79,8 @@ function herramientasAnotar(c) {
     contarUso(["rect", "circulo", "flecha"].includes(b.dataset.h) ? "formas" : b.dataset.h);
     elegirHerr(b.dataset.h);
   });
+  $("an-herr").insertAdjacentHTML("beforeend", `<button id="an-imagen" class="an-h">${ic("ponerimg")}<span>${eh(t("piCorto"))}</span></button>`);
+  $("an-imagen").onclick = () => { if (herr) elegirHerr(herr); abrirVista("anotar", "imagen"); };   // ponerimagen.js
   $("an-undo").onclick = deshacer;
   $("an-del").onclick = borrarSeleccion;
   refrescar();
@@ -348,6 +350,7 @@ function menuMas(boton) {
   const vista = v => () => { if (herr) elegirHerr(herr); abrirVista("anotar", v); };
   items.push({ texto: t("hdMarcaAgua"), icono: "marcaagua", desactivado: sinPdf, accion: vista("marca") },
     { texto: t("hdNumeros"), icono: "numeros", desactivado: sinPdf, accion: vista("numeros") },
+    { texto: t("piTitulo"), icono: "ponerimg", desactivado: sinPdf, accion: vista("imagen") },
     { texto: t("btTitulo"), icono: "bates", desactivado: sinPdf, accion: vista("bates") },
     { texto: t("hdEncab"), icono: "encabezado", desactivado: sinPdf, accion: vista("encabezado") },
     "sep",

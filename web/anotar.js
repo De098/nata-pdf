@@ -55,7 +55,7 @@ function herramientasAnotar(c) {
   c.insertAdjacentHTML("beforeend",
     `<h3 class="ap-tit">${eh(t("hdMarcar"))}</h3><div id="an-herr-1" class="an-rej"></div>` +
     `<h3 class="ap-tit">${eh(t("hdDibujar"))}</h3><div id="an-herr" class="an-rej"></div><div id="an-opc"></div>` +
-    `<div class="org-fila"><button id="an-undo">${ic("deshacer")}<span>${eh(t("anDeshacer"))}</span></button>` +
+    `<div class="org-fila an-solo-movil"><button id="an-undo">${ic("deshacer")}<span>${eh(t("anDeshacer"))}</span></button>` +
     `<button id="an-del" class="peligro">${ic("borrar")}<span>${eh(t("anBorrar"))}</span></button></div>` +
     `<p class="nota" id="an-ayuda"></p>` +
     `<h3 class="ap-tit">${eh(t("hdTodas"))}</h3>` +
@@ -201,12 +201,14 @@ function vigilar() {
 function pintarBarra() {
   if (!barra) return;
   const h = herr && HERR[herr];
+  if (typeof refrescarBotonesHist === "function") refrescarBotonesHist();   // el borrar de la fila de arriba (PC) sigue a la selección
+  barra.classList.toggle("vacia-pc", !(h && h.marca) || grupoAbierto === "anotar");   // en el PC la barra solo sale para «Aplicar a la selección» y con el panel cerrado (el panel ya lo tiene)
   barra.innerHTML =
     `<span class="an-etq">${herr ? ic(h.ic) + `<b>${eh(t("anH_" + herr))}</b>` : `<b>${eh(t("anotar"))}</b>`}</span>` +
     (h && h.marca ? `<button id="anb-aplicar" class="primario">${eh(t("anAplicar"))}</button>` : "") +
-    `<button id="anb-undo" title="${eh(t("anDeshacer"))}" aria-label="${eh(t("anDeshacer"))}"${hayDeshacer() ? "" : " disabled"}>${ic("deshacer")}</button>` +
-    `<button id="anb-redo" title="${eh(t("rehacer"))}" aria-label="${eh(t("rehacer"))}"${hayRehacer() ? "" : " disabled"}>${ic("rehacer")}</button>` +
-    `<button id="anb-del" class="peligro" title="${eh(t("anBorrar"))}" aria-label="${eh(t("anBorrar"))}"${sel ? "" : " disabled"}>${ic("borrar")}</button>` +
+    `<button id="anb-undo" class="an-solo-movil" title="${eh(t("anDeshacer"))}" aria-label="${eh(t("anDeshacer"))}"${hayDeshacer() ? "" : " disabled"}>${ic("deshacer")}</button>` +
+    `<button id="anb-redo" class="an-solo-movil" title="${eh(t("rehacer"))}" aria-label="${eh(t("rehacer"))}"${hayRehacer() ? "" : " disabled"}>${ic("rehacer")}</button>` +
+    `<button id="anb-del" class="peligro an-solo-movil" title="${eh(t("anBorrar"))}" aria-label="${eh(t("anBorrar"))}"${sel ? "" : " disabled"}>${ic("borrar")}</button>` +
     `<button id="anb-herr" class="an-solo-movil" title="${eh(t("anHerramientas"))}" aria-label="${eh(t("anHerramientas"))}">⋯</button>`;
   const ap = $("anb-aplicar"); if (ap) ap.onclick = aplicarMarca;
   $("anb-undo").onclick = deshacer; $("anb-redo").onclick = rehacerDoc; $("anb-del").onclick = borrarSeleccion;
@@ -307,6 +309,8 @@ function trasladar(it, dx, dy) {
 // Deshacer y rehacer son los comunes (organizar.js); aquí solo se guarda y se repone la lista de anotaciones de
 // esta sesión, para que mover y borrar sigan funcionando con lo que haya en cada versión.
 async function deshacer() { if (!ocupadoAn) await deshacerDoc(); }
+window.borrarAnotSel = () => { if (activo) borrarSeleccion(); };   // botón borrar de la fila de arriba (PC)
+window.anotSel = () => (activo ? sel : null);
 window.fotoAnotar = () => (activo ? items.map(x => ({ ...x })) : null);
 window.ponerFotoAnotar = f => { if (!activo) return; items = f ? f.map(x => ({ ...x })) : []; sel = null; refrescar(); };
 async function borrarSeleccion() {

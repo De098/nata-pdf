@@ -1,6 +1,6 @@
 // Nata PDF: extras del visor SOLO para el ordenador (ventana ≥ 900 px; en el móvil todo esto está escondido con .solo-pc):
 //  A. columna fija de iconos a la derecha (Índice, Comentarios, Propiedades) con su panel en el hueco de la bandeja,
-//  B. barrita flotante y arrastrable (Seleccionar, Mano, Recortar y atajos a Dibujar, Firma y Resaltar),
+//  B. barrita flotante y arrastrable (Seleccionar, Mano y Recortar: solo cómo se usa el ratón; las herramientas están en las pestañas),
 //  C. tres pastillas flotando abajo (tamaño de la página, «Página N de M» y zoom).
 // Se carga después de convertir.js y antes de app.js. Usa de los demás archivos (en el momento de ejecutarse): $, eh, t, ic,
 // dialogo, aviso, AJ, doc, esPdf, grupoAbierto, abrirGrupo, cerrarGrupo, contarUso, editarDoc, conversorPagina,
@@ -15,10 +15,9 @@ const VisorPc = (() => {
   const ATAJOS = [["marcaagua", "marcaagua", "hdMarcaAgua"], ["numeros", "numeros", "hdNumeros"], ["encabezado", "encabezado", "hdEncab"],
     ["sellos", "sello", "hdSellos"], ["quitaranot", "quitaranot", "hdQuitarAnot"]];
   const BOTONES = [   // barrita flotante: id, icono, texto del title
-    ["sel", "cursor", "bfSel"], ["mano", "mano", "bfMano"], ["recortar", "recortar", "bfRecortar"],
-    ["dibujar", "lapiz", "bfDibujar"], ["firma", "firmar", "bfFirma"], ["resaltar", "resaltar", "bfResaltar"]
+    ["sel", "cursor", "bfSel"], ["mano", "mano", "bfMano"], ["recortar", "recortar", "bfRecortar"]
   ];
-  const SOLO_PDF = ["recortar", "dibujar", "firma", "resaltar"];
+  const SOLO_PDF = ["recortar"];
   const ESTANDAR = [["A3", 297, 420], ["A4", 210, 297], ["A5", 148, 210], ["pcCarta", 216, 279], ["Legal", 216, 356]];   // mm
 
   let panel = null, tokenPanel = 0;     // panel abierto de la columna de iconos
@@ -328,8 +327,9 @@ const VisorPc = (() => {
   function sincronizar() {
     const b = $("bflot"); if (!b) return;
     const a = herrAnotar(), enFirmar = grupoAbierto === "firmar";
+    const ab = $("an-barra"); if (ab) ab.classList.toggle("vacia-pc", !(a && ["resaltar", "subrayar", "tachar"].includes(a)) || grupoAbierto === "anotar");   // misma regla que pintarBarra (anotar.js)
     if ((a || enFirmar) && modo !== "sel") ponerModo("sel");   // al volver a Anotar o Firmar se suelta la mano o el recorte
-    const marca = a ? (a === "dibujar" || a === "resaltar" ? a : null) : enFirmar ? "firma" : modo;
+    const marca = (a || enFirmar) ? null : modo;   // con una herramienta de Anotar o Firmar no se marca nada aquí (ya la marca su pestaña)
     b.querySelectorAll("button").forEach(x => {
       x.classList.toggle("este", x.dataset.b === marca); x.setAttribute("aria-pressed", x.dataset.b === marca ? "true" : "false");
       x.disabled = SOLO_PDF.includes(x.dataset.b) && !esPdf;

@@ -181,6 +181,7 @@ function pintarPestanas() {
 
 /** Pone o quita el «•» de la pestaña activa sin repintar toda la barra (se llama cada vez que cambia «sucio»). */
 function refrescarSucio() {
+  if (typeof refrescarBotonesHist === "function") refrescarBotonesHist();   // deshacer/rehacer de la fila de arriba (PC)
   const p = pestanaActual(); if (!p || !doc || posId(doc) !== posId(p)) return;   // a medio cambiar de pestaña, los globales aún son de la otra
   p.sucio = sucio;
   const el = document.querySelector(`#pestanas .pt[data-id="${p.id}"]`);

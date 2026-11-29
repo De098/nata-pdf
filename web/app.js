@@ -441,6 +441,18 @@ function pintarGrupos() {
   bm.innerHTML = ic("panel") + `<span>${eh(t("miniaturas"))}</span>`;
   bm.onclick = () => { const abrir = $("vcuerpo").classList.contains("sin-minis"); ponerMinis(abrir); if (abrir) Visor.marcarActual(); };
   barra.appendChild(bm);
+  // PC: deshacer, rehacer y borrar junto a «Páginas» (valen para todas las herramientas; en el móvil siguen en el ⋮ y en la barra de Anotar)
+  [["hdeshacer", "deshacer", "deshacer", () => deshacerDoc()], ["hrehacer", "rehacer", "rehacer", () => rehacerDoc()],
+   ["hborrar", "borrar", "anBorrarSel", () => { if (window.borrarAnotSel) window.borrarAnotSel(); }]].forEach(([id, icono, txt, fn]) => {
+    const b = document.createElement("button");
+    b.id = id; b.type = "button"; b.className = "solo-pc hist" + (id === "hborrar" ? " peligro" : ""); b.title = t(txt); b.setAttribute("aria-label", t(txt));
+    b.innerHTML = ic(icono);
+    b.addEventListener("mousedown", e => e.preventDefault());   // que pulsar no deseleccione el texto
+    b.onclick = fn;
+    barra.appendChild(b);
+  });
+  const sep = document.createElement("span"); sep.className = "solo-pc hist-sep"; barra.appendChild(sep);
+  refrescarBotonesHist();
   ponerMinis(minisVisibles());
   Object.keys(GRUPOS).forEach(id => {
     const b = document.createElement("button");
@@ -450,6 +462,12 @@ function pintarGrupos() {
     barra.appendChild(b);
   });
   if (grupoAbierto) abrirGrupo(grupoAbierto);
+}
+/** Activa o apaga deshacer, rehacer y borrar de la fila de arriba (PC). Se llama en cada cambio del documento y al seleccionar en Anotar. */
+function refrescarBotonesHist() {
+  const d = $("hdeshacer"); if (!d) return;
+  d.disabled = !doc || !hayDeshacer(); $("hrehacer").disabled = !doc || !hayRehacer();
+  $("hborrar").disabled = !(window.anotSel && window.anotSel());
 }
 /** destacar: id opcional de una herramienta (de HERRAMIENTAS) que se deja a la vista y resaltada en la bandeja. */
 function abrirGrupo(id, destacar) {

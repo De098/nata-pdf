@@ -314,7 +314,8 @@ const VisorPc = (() => {
   /** Deja las herramientas de Anotar y Firmar y vuelve a seleccionar texto. */
   function soltarHerramientas() {
     const a = herrAnotar(); if (a) elegirHerr(a);   // elegir la misma la apaga
-    if (grupoAbierto === "firmar") { cancelarColocacion(); cerrarGrupo(); }
+    if (grupoAbierto === "firmar") cancelarColocacion();
+    if (grupoAbierto === "firmar" || grupoAbierto === "anotar") cerrarGrupo();   // y se cierra su panel de la derecha
   }
   function ponerModo(m) {
     modo = m;
@@ -335,7 +336,7 @@ const VisorPc = (() => {
       return;
     }
     // dibujar y resaltar: se reutiliza la pestaña Anotar con su herramienta elegida
-    if (herrAnotar() === id) { elegirHerr(id); return; }
+    if (herrAnotar() === id) { elegirHerr(id); if (grupoAbierto === "anotar") cerrarGrupo(); sincronizar(); return; }   // pulsar otra vez la apaga y cierra el panel
     ponerModo("sel"); contarUso(id);
     if (grupoAbierto !== "anotar") abrirGrupo("anotar");
     if (esPdf && herrAnotar() !== id) elegirHerr(id);

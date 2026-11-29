@@ -822,7 +822,7 @@ async function unirPdfs() {
       const it = cr.items[k];
       progreso(t("cvPagX", k + 1, cr.items.length));
       try {
-        const o = await L.PDFDocument.load(await leerRef(it));   // los cifrados lanzan error aquí
+        const o = await L.PDFDocument.load(await bytesSinClave(await leerRef(it), it.nombre));   // proteger.js pide la contraseña en el PC; en el móvil los cifrados lanzan error aquí
         (await salida.copyPages(o, o.getPageIndices())).forEach(p => salida.addPage(p));
       } catch (e) { fallos.push(it.nombre); }
     }

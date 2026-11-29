@@ -23,7 +23,7 @@ function nuevaPestana(ref, nombre, tipo, esNueva) {
 function guardarEstadoPestana() {
   const p = pestanaActual(); if (!p || !doc) return;
   p.nuevo = !!doc.nuevo; p.nombre = doc.nombre;   // nuevo: TIFF/HEIC convertido, sin guardar (nombre ya con la extensión nueva)
-  p.bytes = bytesDoc; p.esPdf = esPdf; p.sucio = sucio; p.selOrg = selOrg;
+  p.proteccion = proteccion; p.bytes = bytesDoc; p.esPdf = esPdf; p.sucio = sucio; p.selOrg = selOrg;
   p.hist = { atras: hist.atras, adelante: hist.adelante, guardado: hist.guardado };
 }
 
@@ -46,7 +46,7 @@ async function dejarDocumento(guardar = true) {
 
 /** Deja las variables globales como si no hubiera ningún documento. */
 function vaciarDocumentoGlobal() {
-  Visor.cerrar(); doc = null; bytesDoc = null; esPdf = false; sucio = false; selOrg = new Set(); reiniciarHistorial();
+  Visor.cerrar(); doc = null; proteccion = null; soloLectura = false; bytesDoc = null; esPdf = false; sucio = false; selOrg = new Set(); reiniciarHistorial();
 }
 
 function quitarPestana(p) { const i = pests.indexOf(p); if (i >= 0) pests.splice(i, 1); }
@@ -72,12 +72,12 @@ async function irAPestana(id) {
     catch (e) { aviso(t("errAbrir")); quitarPestana(p); return; }
   }
   // copia: mientras se carga, el visor avisa de la página nueva y refrescarSucio() no debe pisar el estado guardado
-  const est = p.bytes && p.hist ? { esPdf: p.esPdf, sucio: p.sucio, selOrg: p.selOrg, hist: p.hist, nuevo: !!p.nuevo } : null;
+  const est = p.bytes && p.hist ? { esPdf: p.esPdf, sucio: p.sucio, selOrg: p.selOrg, hist: p.hist, nuevo: !!p.nuevo, proteccion: p.proteccion || null } : null;
   await dejarDocumento();
   pestActiva = id;
   mostrar("visor");
   try {
-    const info = await cargarEnVisor(bytes, p.ref, p.nombre, est);
+    const info = await cargarEnVisor(bytes, p.ref, p.nombre, est, p.proteccion);
     p.tipo = info.tipo; p.nombre = doc.nombre; p.nuevo = !!doc.nuevo;
     if (p.esNueva) { p.esNueva = false; await Plataforma.anotarReciente(p.ref, { nombre: p.nombre, paginas: info.paginas, tipo: info.tipo }); pintarRecientes(); }
   } catch (e) {

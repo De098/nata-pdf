@@ -40,6 +40,8 @@ function herramientasFirmar(c) {
     `<div class="org-fila">${b("fir-si", "✓", "fir-marca")}${b("fir-no", "✗", "fir-marca")}</div>` +
     `<h3 class="ap-tit">${eh(t("hdSellos"))}</h3>` +
     `<div class="org-fila">${b("fir-sellos", t("hdPonerSello"))}</div>` +
+    (Plataforma.puedeCifrar ? `<h3 class="ap-tit">${eh(t("prSeccion"))}</h3>` + (proteccion ? `<p class="nota">${eh(t("prProtegidoCorto"))}</p>` : "") +
+      `<div class="org-fila">${b("fir-proteger", t(proteccion ? "prCambiarCorto" : "prPonerCorto"))}</div>` : "") +
     `<h3 class="ap-tit">${eh(t("hdForms"))}</h3><div id="fir-form"><p class="nota">${eh(t("firBuscando"))}</p></div>`);
 
   prepararLienzoFirma();
@@ -53,6 +55,7 @@ function herramientasFirmar(c) {
   };
   $("fir-fecha").onclick = () => contarUso("fecha") || empezarColocar({ tipo: "texto", texto: fechaHoy() });
   $("fir-sellos").onclick = () => abrirVista("firmar", "sellos");
+  if ($("fir-proteger")) $("fir-proteger").onclick = () => { contarUso("proteger"); abrirVista("firmar", "proteger"); };
   $("fir-si").onclick = () => contarUso("marcas") || empezarColocar({ tipo: "si" });
   $("fir-no").onclick = () => contarUso("marcas") || empezarColocar({ tipo: "no" });
   leerFormulario();

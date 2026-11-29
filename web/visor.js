@@ -66,9 +66,10 @@ const Visor = (() => {
     return null;
   }
 
-  /** Abre un PDF o una imagen. Devuelve {paginas, tipo}. Lanza Error("clave") con clave "pdfClave" o "formato". */
+  let cifradoPdf = false;   // el PDF abierto está cifrado (con contraseña o solo con permisos)
+  /** Abre un PDF o una imagen. Devuelve {paginas, tipo, cifrado}. Lanza Error("clave") con clave "pdfClave" o "formato". */
   async function abrir(bytes, ajustes = {}) {
-    cerrar();
+    cerrar(); cifradoPdf = false;
     tamAbrir = ajustes.tamAbrir || "ancho";
     const tipo = tipoPorBytes(bytes);
     if (!tipo || tipo === "tiff" || tipo === "heic") throw new Error("formato");
@@ -76,12 +77,13 @@ const Visor = (() => {
       await cargarPdfjs();
       try {
         doc = await pdfjs.getDocument({
-          data: bytes, isEvalSupported: false,
+          data: bytes, isEvalSupported: false, password: ajustes.clave || undefined,
           cMapUrl: new URL("vendor/pdfjs/cmaps/", document.baseURI).href, cMapPacked: true,
           standardFontDataUrl: new URL("vendor/pdfjs/standard_fonts/", document.baseURI).href
         }).promise;
       } catch (e) { throw new Error(e && e.name === "PasswordException" ? "pdfClave" : "formato"); }
       modo = "pdf";
+      try { const md = await doc.getMetadata(); cifradoPdf = !!(md && md.info && md.info.EncryptFilterName); } catch (e) { cifradoPdf = false; }   // de verdad cifrado (no solo «/Encrypt» suelto)
       const p1 = await doc.getPage(1); const v = p1.getViewport({ scale: 1 });
       P = Array.from({ length: doc.numPages }, () => ({ w: v.width, h: v.height }));
       tamanosEnSegundoPlano();
@@ -98,7 +100,7 @@ const Visor = (() => {
     crearMiniaturas();
     actualizar();
     cb.abierto && cb.abierto();
-    return { paginas: P.length, tipo: modo === "pdf" ? "pdf" : "imagen" };
+    return { paginas: P.length, tipo: modo === "pdf" ? "pdf" : "imagen", cifrado: modo === "pdf" && cifradoPdf };
   }
 
   /** Libera todo: se llama al volver al inicio. */

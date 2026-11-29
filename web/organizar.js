@@ -249,7 +249,7 @@ function enlazarArrastreOrg(grid) {
 // «sucio» se calcula comparando con la última versión guardada: si se deshace hasta ella, ya no hay cambios.
 const hist = { atras: [], adelante: [], guardado: null };
 const HIST_MAX = 30;
-function fotoDoc() { return { bytes: bytesDoc, sel: [...selOrg], anotar: window.fotoAnotar ? window.fotoAnotar() : null }; }
+function fotoDoc() { return { bytes: bytesDoc, prot: proteccion, sel: [...selOrg], anotar: window.fotoAnotar ? window.fotoAnotar() : null }; }
 function apuntarCambio() {
   hist.atras.push(fotoDoc()); if (hist.atras.length > HIST_MAX) hist.atras.shift();
   hist.adelante = [];
@@ -266,6 +266,7 @@ async function moverHistorial(desde, hacia, nada) {
   hacia.push(fotoDoc());
   const area = $("area"), st = area.scrollTop, sl = area.scrollLeft, pct = Visor.zoomPct(), pag = Visor.pagina();
   try {
+    proteccion = v.prot || null;   // proteger.js: deshacer también devuelve la contraseña de antes
     bytesDoc = v.bytes; sucio = bytesDoc !== hist.guardado; refrescarSucio(); selOrg = new Set(v.sel);
     await Visor.abrir(bytesDoc.slice(), { tamAbrir: AJ.tamAbrir });
     Visor.limpiarBusqueda(); cerrarBusqueda();
@@ -273,6 +274,7 @@ async function moverHistorial(desde, hacia, nada) {
     if (pag < Visor.total()) { area.scrollTop = st; area.scrollLeft = sl; } else Visor.irA(Visor.total() - 1);
     textoCabecera();
     if (window.ponerFotoAnotar) window.ponerFotoAnotar(v.anotar);
+    if (grupoAbierto === "firmar" && vistaGrupo.firmar === "proteger") abrirGrupo("firmar");
     if (grupoAbierto === "organizar") { const g = $("org-grid"), sc = g ? g.scrollTop : 0; abrirGrupo("organizar"); const g2 = $("org-grid"); if (g2) g2.scrollTop = sc; }
   } catch (e) { aviso(t("orgError")); }
   finally { ocupadoHist = false; ocupado(false); }
@@ -393,7 +395,8 @@ async function intercalarConOtro(alReves) {
   catch (e) { aviso(t("errAbrir")); return; }
   if (!elegido) return;
   let otroBytes;
-  try { otroBytes = await leerRef(elegido); } catch (e) { aviso(t("orgInterError")); return; }
+  try { otroBytes = await bytesSinClave(await leerRef(elegido), elegido.nombre); }   // proteger.js: pide la contraseña si la tiene
+  catch (e) { if (!(e && e.message === "pdfClave")) aviso(t("orgInterError")); return; }
   editarDoc(async (d, L) => {
     let otro;
     try { otro = await L.PDFDocument.load(otroBytes); } catch (e) { aviso(t("orgInterError")); return false; }   // los cifrados fallan aquí
@@ -530,31 +533,33 @@ async function guardarPartes(partes) {
 
 // ---------------------------------------------------------------- guardar y avisar al salir
 async function guardarCambios() {
+  if (bloqueaSoloLectura()) return false;
   if (window.vaciarAnotar) await window.vaciarAnotar();   // dibujo a mano pendiente de Anotar
   if (!doc || !bytesDoc) return false;
   // PDF que llegó de otra app (Brave…) y vive en una copia propia: se pregunta dónde guardarlo de verdad
   // (también un TIFF/HEIC convertido, doc.nuevo: el original no se toca)
   if (Plataforma.esCopia(doc.ref) || doc.nuevo) {
     try {
-      const ref = await Plataforma.guardarComo(doc.nombre, bytesDoc, Imagenes.tipoGuardado());
+      const ref = await Plataforma.guardarComo(doc.nombre, await bytesParaGuardar(bytesDoc), Imagenes.tipoGuardado());   // bytesParaGuardar: vuelve a poner la contraseña
       if (!ref) return false;
       await pasarDocA(ref);
       sucio = false; hist.guardado = bytesDoc; refrescarSucio(); aviso(t("guardado")); return true;
     } catch (e) { aviso(t("errGuardar")); return false; }
   }
   try {
-    await Plataforma.guardarArchivo(doc.ref == null ? { nombre: doc.nombre } : doc.ref, bytesDoc);
+    await Plataforma.guardarArchivo(doc.ref == null ? { nombre: doc.nombre } : doc.ref, await bytesParaGuardar(bytesDoc));
     sucio = false; hist.guardado = bytesDoc; refrescarSucio(); aviso(t("guardado")); return true;
   } catch (e) { aviso(t("errGuardar")); return false; }
 }
 
 async function guardarCopiaCambios() {
+  if (bloqueaSoloLectura()) return;
   if (window.vaciarAnotar) await window.vaciarAnotar();
   if (!doc || !bytesDoc) return;
   try {
     const deFuera = Plataforma.esCopia(doc.ref) || doc.nuevo;   // de otra app o convertido: el guardado pasa a ser el documento
     const tipo = Imagenes.tipoGuardado();
-    const ref = await Plataforma.guardarComo(deFuera ? doc.nombre : nombreBase() + "_copia." + tipo, bytesDoc, tipo);
+    const ref = await Plataforma.guardarComo(deFuera ? doc.nombre : nombreBase() + "_copia." + tipo, await bytesParaGuardar(bytesDoc), tipo);
     if (ref && deFuera) { await pasarDocA(ref); sucio = false; hist.guardado = bytesDoc; refrescarSucio(); }
     if (ref || Plataforma.nombre === "web") aviso(t("guardado"));
   } catch (e) { aviso(t("errGuardar")); }

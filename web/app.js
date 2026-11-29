@@ -63,6 +63,7 @@ const ICO = (() => {
     numeros: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(16, 14, 32) + l(16, 21, 28) + `<rect x="20" y="30" width="8" height="7" rx="2" fill="${AC}"/>`),
     encabezado: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(15, 12, 33, AC, 3.4) + l(16, 24, 32) + l(16, 29, 28) + l(15, 37, 33, AC, 3.4)),
     sello: svg48(`<rect x="6" y="12" width="36" height="24" rx="7" fill="#FFFFFF" stroke="${AC}" stroke-width="3.6"/><rect x="11" y="17" width="26" height="14" rx="4" fill="none" stroke="${C}" stroke-width="2.4"/>` + l(16, 24, 32, G, 3.2)),
+    candado: svg48(`<path d="M15,21 V15 A9,9 0 0 1 33,15 V21" fill="none" stroke="${G}" stroke-width="4" stroke-linecap="round"/><rect x="9" y="21" width="30" height="21" rx="5" fill="#FFFFFF" stroke="${AC}" stroke-width="3.6"/><circle cx="24" cy="30.5" r="3" fill="${C}"/><path d="M24,33 V37" stroke="${C}" stroke-width="3" stroke-linecap="round"/>`),
     quitaranot: svg48(`<g transform="rotate(-45 24 24)"><rect x="9" y="15" width="30" height="18" rx="4" fill="${C}" stroke="${G}" stroke-width="3.2"/><path d="M22,15 V33" stroke="${G}" stroke-width="3"/></g>` + l(8, 42, 40, AC, 3.4))
   };
 })();
@@ -114,7 +115,10 @@ function dialogo(o) {
   return new Promise(res => {
     const caja = $("caja-dialogo");
     caja.innerHTML = `<h2>${eh(o.titulo)}</h2>` + (o.texto ? `<p class="nota">${eh(o.texto)}</p>` : "") +
-      (o.campo ? `<input class="texto" id="dcampo" type="${o.campo.tipo || "text"}" value="${eh(o.campo.valor || "")}">` : "") +
+      (o.error ? `<p class="nota error">${eh(o.error)}</p>` : "") +
+      (o.campo ? (o.campo.ojo   // ojo: botón para ver la contraseña
+        ? `<span class="campo-clave"><input class="texto" id="dcampo" type="${o.campo.tipo || "text"}" value="${eh(o.campo.valor || "")}"><button type="button" class="ojo" id="dojo" title="${eh(t("prVer"))}" aria-label="${eh(t("prVer"))}">${ic("ver")}</button></span>`
+        : `<input class="texto" id="dcampo" type="${o.campo.tipo || "text"}" value="${eh(o.campo.valor || "")}">`) : "") +
       `<div class="botones">${o.botones.map((b, i) => `<button data-i="${i}" class="${b.clase || ""}">${eh(b.texto)}</button>`).join("")}</div>`;
     const cerrar = (boton) => {
       const v = o.campo ? $("dcampo").value : null;
@@ -125,6 +129,7 @@ function dialogo(o) {
     cierraDialogo = () => cerrar(null);
     $("dialogo").hidden = false;
     const c = $("dcampo");
+    if ($("dojo")) $("dojo").onclick = () => { c.type = c.type === "password" ? "text" : "password"; c.focus(); };
     if (c) { c.focus(); c.select(); c.onkeydown = e => { if (e.key === "Enter") cerrar("ok"); }; }
   });
 }
@@ -307,10 +312,23 @@ async function elegirYAbrir() {
 }
 
 /** Enseña los bytes en el visor y pone el estado del documento. est (opcional): estado guardado de una pestaña {sucio, esPdf, selOrg, hist}. */
-async function cargarEnVisor(bytes, ref, nombre, est) {
+async function cargarEnVisor(bytes, ref, nombre, est, protPrevia) {
   let nuevo = !!(est && est.nuevo);   // «nuevo»: lo abierto salió de convertir un TIFF/HEIC; se guarda con «Guardar como»
   if (!est) { const c = await Imagenes.alAbrir(bytes, nombre); if (c) { bytes = c.bytes; nombre = c.nombre; nuevo = true; } }   // imagenes.js
-  const info = await Visor.abrir(bytes.slice(), { tamAbrir: AJ.tamAbrir });   // copia: pdf.js se queda con la suya
+  // contraseñas (proteger.js): en el PC se descifra y se guarda la protección en memoria; en el móvil queda en solo lectura
+  let prot = est ? est.proteccion || null : null, lectura = false, clavePdf;
+  if (!est) { const r = await prepararProtegido(bytes, nombre, protPrevia); bytes = r.bytes; prot = r.proteccion; lectura = r.soloLectura; }
+  let info;
+  for (let intento = 0; ; intento++) {
+    try { info = await Visor.abrir(bytes.slice(), { tamAbrir: AJ.tamAbrir, clave: clavePdf }); break; }   // copia: pdf.js se queda con la suya
+    catch (e) {
+      if (!(e && e.message === "pdfClave")) throw e;
+      const c = await pedirClave(nombre, intento > 0);   // móvil: pdf.js pide la contraseña (solo lectura)
+      if (c === null) throw e;
+      clavePdf = c; lectura = true;
+    }
+  }
+  proteccion = prot; soloLectura = (lectura || (!Plataforma.puedeCifrar && info.cifrado)) && info.tipo === "pdf";
   doc = { ref, nombre, nuevo };
   VisorPc.nuevoDocumento();
   Visor.irAPosicion(leerPosiciones()[posId(doc)]);
@@ -350,7 +368,7 @@ async function volverAlInicio() {
   if (hayPestanas()) { await activarPestana(null); return; }   // PC: el documento se queda en su pestaña
   if (!(await confirmarSalir())) return;
   clearTimeout(tPos); guardarPosicion();
-  cerrarGrupo(); cerrarBusqueda(); Visor.cerrar(); doc = null; bytesDoc = null; esPdf = false; sucio = false; selOrg = new Set(); reiniciarHistorial();
+  cerrarGrupo(); cerrarBusqueda(); Visor.cerrar(); doc = null; proteccion = null; soloLectura = false; bytesDoc = null; esPdf = false; sucio = false; selOrg = new Set(); reiniciarHistorial();
   mostrar("inicio"); pintarRecientes();
 }
 
@@ -358,8 +376,10 @@ async function volverAlInicio() {
 function textoCabecera() {
   if (!doc) return;
   $("vnombre").textContent = doc.nombre;
+  if (proteccion) $("vnombre").insertAdjacentHTML("afterbegin", ic("candado", "cand"));   // PC: protegido con contraseña
   const n = Visor.total(), p = Visor.pagina() + 1;
   $("vpag").textContent = t("paginaDe", p, n);
+  if (soloLectura) $("vpag").insertAdjacentHTML("afterbegin", ic("candado", "cand") + eh(t("prSoloLectura")) + " · ");
   $("epag").textContent = t("paginaDe", p, n);
   $("ezoom").textContent = new Intl.NumberFormat(LOCALE(), { style: "percent" }).format(Visor.zoomPct() / 100);
   refrescarSucio();
@@ -393,7 +413,7 @@ async function compartirDoc() {
   if (!doc) return;
   let bytes = null;
   if (sucio && Plataforma.nombre === "android") { aviso(t("guardaAntes")); return; }   // en Android se comparte el archivo, no la copia en memoria
-  if (Plataforma.nombre !== "android") { try { bytes = await Visor.bytesPdf(); } catch (e) { bytes = null; } }
+  if (Plataforma.nombre !== "android") { try { bytes = await bytesParaGuardar(await Visor.bytesPdf()); } catch (e) { bytes = null; } }
   const ok = await Plataforma.compartir(doc.ref, doc.nombre, bytes);
   if (!ok) aviso(t("noCompartir"));
 }
@@ -480,6 +500,7 @@ function refrescarBotonesHist() {
 }
 /** destacar: id opcional de una herramienta (de HERRAMIENTAS) que se deja a la vista y resaltada en la bandeja. */
 function abrirGrupo(id, destacar) {
+  if (bloqueaSoloLectura()) return;   // móvil con un PDF protegido: solo se puede leer
   if (id !== "anotar" && typeof salirAnotar === "function") salirAnotar();   // al dejar Anotar se sueltan sus herramientas
   grupoAbierto = id;
   VisorPc.cerrarPanel();   // el panel de la columna de iconos y la bandeja comparten hueco
@@ -588,6 +609,7 @@ const HERRAMIENTAS = {
   imponer: { grupo: "convertir", ic: "organizar", nom: "imTitulo", vista: "imponer" },
   imgs: { grupo: "crear", ic: "imagen", nom: "deImagenes" }
 };
+if (Plataforma.puedeCifrar) HERRAMIENTAS.proteger = { grupo: "firmar", ic: "candado", nom: "prTitulo", vista: "proteger" };   // solo el PC sabe cifrar
 const DEFECTO_USADAS = ["reordenar", "resaltar", "firma", "comprimir", "unir"];
 const USOS_CLAVE = "nata.usos", SIN_GITHUB_CLAVE = "nata.inicio.sinGithub";
 let panelDesplegado = false;

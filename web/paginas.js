@@ -31,7 +31,7 @@ function abrirVista(grupo, vista) { vistaGrupo[grupo] = vista; abrirGrupo(grupo)
 function rellenarVistaGrupo(grupo, c) {
   const v = vistaGrupo[grupo];
   if (!v) return false;
-  const f = { marca: formularioMarca, numeros: formularioNumeros, encabezado: formularioEncabezado, sellos: formularioSellos }[v];
+  const f = { marca: formularioMarca, numeros: formularioNumeros, encabezado: formularioEncabezado, sellos: formularioSellos, proteger: formularioProteger }[v];
   if (!f) { vistaGrupo[grupo] = null; return false; }
   botonVolverVista(c, grupo);
   f(c);
@@ -417,6 +417,7 @@ async function borrarDatos(alTerminar) {
 
 /** Móvil (y botón de Organizar): el formulario en una caja. */
 async function abrirDatosCaja() {
+  if (bloqueaSoloLectura()) return;
   if (!Visor.abierto() || !esPdf) { aviso(t("orgSoloPdf")); return; }
   const info = await infoDocumento();
   abrirCaja(t("dtMenu"), (c, cerrar) => formularioDatos(c, info, cerrar));

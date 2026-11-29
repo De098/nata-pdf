@@ -479,3 +479,15 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 .caja-ind-fila { display: flex; align-items: center; gap: 2px; background: var(--tarjeta); border-radius: 12px; }
 .caja-ind-fila .ind-t { flex: 1; min-width: 0; background: none; text-align: left; overflow-wrap: anywhere; }
 .fila .ad-sacar { flex: none; min-height: 36px; padding: 0 14px; }
+
+/* contraseñas (proteger.js): campo con ojo, candado de la cabecera, lista de permisos y «Más opciones» */
+.campo-clave { display: flex; align-items: center; gap: 6px; width: 100%; }
+.campo-clave > input { flex: 1; min-width: 0; }
+.campo-clave > .ojo { flex: none; width: 46px; min-width: 46px; min-height: 46px; padding: 0; display: flex; align-items: center; justify-content: center; }
+.campo-clave > .ojo .ico { width: 1.6em; height: 1.6em; }
+.ico.cand, .vcab .ico.cand { display: inline-block; width: .95em; height: .95em; vertical-align: -.12em; margin-right: 5px; }
+.campo label.calarma > span { flex: 1; min-width: 0; }   /* textos largos: el interruptor no se sale */
+.caja .nota.error { color: var(--rojo); font-weight: 600; }
+.pr-lista { margin: 4px 4px 8px; padding-left: 20px; color: var(--suave); font-size: .95rem; }
+.pr-mas { margin: 6px 4px; }
+.pr-mas > summary { cursor: pointer; font-weight: 600; padding: 6px 0; }

@@ -14,7 +14,14 @@ const Plataforma = (() => {
   // ---------- recientes (en localStorage en todas las plataformas) ----------
   const CLAVE_REC = "nata.recientes";
   function leerRec() { try { return JSON.parse(localStorage.getItem(CLAVE_REC)) || []; } catch (e) { return []; } }
-  function escribirRec(l) { try { localStorage.setItem(CLAVE_REC, JSON.stringify(l)); } catch (e) { /* sin almacenamiento */ } }
+  function escribirRec(l) {
+    try { localStorage.setItem(CLAVE_REC, JSON.stringify(l)); } catch (e) { /* sin almacenamiento */ }
+    // Android: las copias propias (archivos de Brave, WhatsApp…) que ya no están en la lista se borran
+    if (android && window.NataAndroid.limpiarCopias) window.NataAndroid.limpiarCopias(JSON.stringify(l.map(r => r.ref).filter(esCopia)));
+  }
+  // copia propia de Android de un archivo que llegó de otra app con permiso solo temporal (ver Copias.kt)
+  const esCopia = r => typeof r === "string" && r.startsWith("content://io.github.de098.natapdf.copias/");
+  const nombresGuardados = new Map();   // ref de «Guardar como» → nombre que eligió la persona
 
   // ---------- Android: llamadas asíncronas con id ----------
   const esperando = new Map();   // id → {ok, fallo, trozos, total}
@@ -35,6 +42,11 @@ const Plataforma = (() => {
   /** Mensajes que manda la app de Android: {tipo:"elegidos"|"trozo"|"guardado"|"error"|"externo", id, …}. */
   window.alNativo = m => {
     if (m.tipo === "externo") { if (alRecibirExterno) alRecibirExterno(m.archivo); return; }
+    if (m.tipo === "sinCopia") {   // no se pudo copiar: se vuelve a la ref de la otra app (valdrá mientras dure su permiso)
+      const l = leerRec(); l.forEach(r => { if (r.ref === m.ref) r.ref = m.origen; }); escribirRec(l);
+      window.dispatchEvent(new CustomEvent("nata-ref", { detail: { vieja: m.ref, nueva: m.origen } }));
+      return;
+    }
     const e = esperando.get(m.id);
     if (!e) return;
     if (m.tipo === "error") { esperando.delete(m.id); e.fallo(new Error(m.mensaje || "error")); return; }
@@ -75,7 +87,9 @@ const Plataforma = (() => {
   const EXT_DEF = ["pdf", "jpg", "jpeg", "png", "webp"];
 
   return {
-    nombre, android, tauri,
+    nombre, android, tauri, esCopia,
+    /** Nombre del archivo guardado con guardarComo (el que se eligió en el selector). */
+    nombreGuardado(ref) { return nombresGuardados.get(ref) || nombreDeRuta(ref); },
 
     /** Abre el selector. Devuelve [{ref, nombre, tam, mime}] (vacío si se cancela). */
     async elegirArchivos({ multiple = false, tipos = TIPOS_DEF } = {}) {
@@ -129,6 +143,7 @@ const Plataforma = (() => {
         window.NataAndroid.pedirDestino(id, nombreSugerido, mime);
         const m = await p;
         if (!m.ref) return null;
+        if (m.nombre) nombresGuardados.set(m.ref, m.nombre);
         await this.guardarArchivo(m.ref, bytes);
         return m.ref;
       }
@@ -154,6 +169,7 @@ const Plataforma = (() => {
     },
     async quitarReciente(ref, nombreArch) {
       const clave = ref == null ? "n:" + nombreArch : ref;
+      if (android && esCopia(ref) && window.NataAndroid.quitarCopia) window.NataAndroid.quitarCopia(ref);
       escribirRec(leerRec().filter(r => (r.ref == null ? "n:" + r.nombre : r.ref) !== clave));
     },
     async borrarRecientes() { escribirRec([]); },

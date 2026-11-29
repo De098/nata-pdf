@@ -657,6 +657,8 @@ async function iniciar() {
   VisorPc.iniciar();
   aplicarAjustes();
   mostrar("inicio");
+  // Android: si no se pudo copiar un archivo de otra app, el documento vuelve a su ref original
+  window.addEventListener("nata-ref", e => { if (doc && doc.ref === e.detail.vieja) doc.ref = e.detail.nueva; });
   // archivo que llega con la app ya abierta (Android: «Abrir con»/compartir)
   Plataforma.alRecibirExterno(f => { if (f && !(doc && doc.ref === f.ref)) abrirDocumento(f.ref, f.nombre); });
   // 1.º el archivo que nos mandaron de fuera; 2.º «último documento» si así se ha elegido

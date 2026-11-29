@@ -368,6 +368,15 @@ async function guardarPartes(partes) {
 async function guardarCambios() {
   if (window.vaciarAnotar) await window.vaciarAnotar();   // dibujo a mano pendiente de Anotar
   if (!doc || !bytesDoc) return false;
+  // PDF que llegó de otra app (Brave…) y vive en una copia propia: se pregunta dónde guardarlo de verdad
+  if (Plataforma.esCopia(doc.ref) && esPdf) {
+    try {
+      const ref = await Plataforma.guardarComo(doc.nombre, bytesDoc);
+      if (!ref) return false;
+      await pasarDocA(ref);
+      sucio = false; hist.guardado = bytesDoc; refrescarSucio(); aviso(t("guardado")); return true;
+    } catch (e) { aviso(t("errGuardar")); return false; }
+  }
   try {
     await Plataforma.guardarArchivo(doc.ref == null ? { nombre: doc.nombre } : doc.ref, bytesDoc);
     sucio = false; hist.guardado = bytesDoc; refrescarSucio(); aviso(t("guardado")); return true;
@@ -378,9 +387,22 @@ async function guardarCopiaCambios() {
   if (window.vaciarAnotar) await window.vaciarAnotar();
   if (!doc || !bytesDoc) return;
   try {
-    const ref = await Plataforma.guardarComo(nombreBase() + "_copia.pdf", bytesDoc);
+    const deFuera = Plataforma.esCopia(doc.ref);   // de otra app: el guardado pasa a ser el documento
+    const ref = await Plataforma.guardarComo(deFuera ? doc.nombre : nombreBase() + "_copia.pdf", bytesDoc);
+    if (ref && deFuera) { await pasarDocA(ref); sucio = false; hist.guardado = bytesDoc; refrescarSucio(); }
     if (ref || Plataforma.nombre === "web") aviso(t("guardado"));
   } catch (e) { aviso(t("errGuardar")); }
+}
+
+/** El documento abierto (una copia propia de un archivo de otra app) pasa a ser el archivo recién guardado:
+ *  Recientes apunta a él y la copia se borra. */
+async function pasarDocA(ref) {
+  const vieja = doc.ref, nombre = Plataforma.nombreGuardado(ref);
+  const r = (await Plataforma.recientes()).find(x => x.ref === vieja);
+  doc.ref = ref; doc.nombre = nombre;
+  await Plataforma.anotarReciente(ref, { nombre, paginas: r ? r.paginas : Visor.total(), tipo: r ? r.tipo : "pdf" });
+  await Plataforma.quitarReciente(vieja, nombre);
+  textoCabecera();
 }
 
 /** true si se puede dejar el documento (sin cambios, guardados o descartados). */

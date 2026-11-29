@@ -37,5 +37,12 @@
                 <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
+
+        <!-- Copias propias de lo que llega de otras apps con permiso temporal (ver Copias.kt) -->
+        <provider
+            android:name=".Copias"
+            android:authorities="io.github.de098.natapdf.copias"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

@@ -84,7 +84,7 @@ const Plataforma = (() => {
   const nombreDeRuta = r => String(r).split(/[\\/]/).pop();
   const TIPOS_DEF = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/tiff", "image/heic", "image/heif"];
   // guardarComo: tipo → [mime, extensión, nombre del filtro]
-  const TIPOS_SALIDA = { pdf: ["application/pdf", "pdf", "PDF"], png: ["image/png", "png", "PNG"], jpg: ["image/jpeg", "jpg", "JPG"], zip: ["application/zip", "zip", "ZIP"], txt: ["text/plain", "txt", "TXT"],
+  const TIPOS_SALIDA = { pdf: ["application/pdf", "pdf", "PDF"], png: ["image/png", "png", "PNG"], jpg: ["image/jpeg", "jpg", "JPG"], zip: ["application/zip", "zip", "ZIP"], txt: ["text/plain", "txt", "TXT"], epub: ["application/epub+zip", "epub", "EPUB"],
     webp: ["image/webp", "webp", "WEBP"], bin: ["application/octet-stream", "", "Archivo"] };   // bin: archivo adjunto de cualquier tipo (la extensión sale de su nombre)
   const MIME_EXT = { txt: "text/plain", csv: "text/csv", json: "application/json", xml: "application/xml", html: "text/html", zip: "application/zip", pdf: "application/pdf",
     png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", doc: "application/msword",

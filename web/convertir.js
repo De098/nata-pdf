@@ -105,9 +105,11 @@ function herramientasConvertir(c) {
   if (cvVista === "comprimir") { formularioComprimir(c); return; }
   if (cvVista === "sacarimg") { formularioSacarImg(c); return; }
   if (cvVista === "reparar") { formularioReparar(c); return; }   // reparar.js
+  if (cvVista === "epub") { formularioEpub(c); return; }         // epub.js
   if (cvVista === "imponer") { formularioImponer(c); return; }   // imponer.js
   c.insertAdjacentHTML("beforeend",
-    `<div class="cv-menu">${b("cv-imagenes", t("cvImagenes"))}${b("cv-sacarimg", t("cvSacarImg"))}${b("cv-texto", t("cvTexto"))}${b("cv-gris", t("cvGris"))}${b("cv-comprimir", t("cvComprimir"))}${b("cv-imponer", t("imTitulo"))}${b("cv-reparar", t("rpHerr"))}</div>`);
+    `<div class="cv-menu">${b("cv-imagenes", t("cvImagenes"))}${b("cv-sacarimg", t("cvSacarImg"))}${b("cv-texto", t("cvTexto"))}${b("cv-gris", t("cvGris"))}${b("cv-comprimir", t("cvComprimir"))}${b("cv-imponer", t("imTitulo"))}${b("cv-reparar", t("rpHerr"))}${b("cv-epub", t("epHerr"))}</div>`);
+  $("cv-epub").onclick = () => { cvVista = "epub"; abrirGrupo("convertir"); };
   $("cv-reparar").onclick = () => { cvVista = "reparar"; abrirGrupo("convertir"); };
   $("cv-imponer").onclick = () => { cvVista = "imponer"; abrirGrupo("convertir"); };
   $("cv-imagenes").onclick = () => { cvVista = "imagenes"; abrirGrupo("convertir"); };
@@ -306,7 +308,7 @@ function trozosDePagina(items, vt) {
     const [xa, ya] = pt(tr[4], tr[5]);
     const [xb, yb] = pt(tr[4] + tr[0] / m * (it.width || 0), tr[5] + tr[1] / m * (it.width || 0));
     const h = Math.abs(it.height) || Math.hypot(tr[2], tr[3]) || 10;
-    its.push({ x0: Math.min(xa, xb), x1: Math.max(xa, xb), y: ya, h, s: it.str });
+    its.push({ x0: Math.min(xa, xb), x1: Math.max(xa, xb), y: ya, h, s: it.str, f: it.fontName });
   }
   // 1) agrupar en filas por y (tolerancia según el alto de la letra)
   its.sort((a, b) => a.y - b.y || a.x0 - b.x0);
@@ -325,8 +327,8 @@ function trozosDePagina(items, vt) {
       const hueco = cur ? it.x0 - cur.x1 : 0;
       if (cur && hueco <= 1.2 * f.h) {
         const sp = hueco > 0.12 * f.h && !/\s$/.test(cur.s) && !/^\s/.test(it.s) ? " " : "";
-        cur.s += sp + it.s; cur.x1 = Math.max(cur.x1, it.x1);
-      } else { if (cur) trozos.push(cur); cur = { x0: it.x0, x1: it.x1, y: f.y, h: f.h, s: it.s }; }
+        cur.s += sp + it.s; cur.x1 = Math.max(cur.x1, it.x1); cur.r.push({ s: sp + it.s, f: it.f, h: it.h });   // r: trozos con su fuente y tamaño (para el EPUB)
+      } else { if (cur) trozos.push(cur); cur = { x0: it.x0, x1: it.x1, y: f.y, h: f.h, s: it.s, r: [{ s: it.s, f: it.f, h: it.h }] }; }
     }
     if (cur) trozos.push(cur);
   }
@@ -359,7 +361,11 @@ function unirFilas(segs) {
     if (f && Math.abs(s.y - f.y) <= 0.4 * Math.min(s.h, f.h)) { f.p.push(s); f.h = Math.max(f.h, s.h); }
     else filas.push({ y: s.y, h: s.h, p: [s] });
   }
-  return filas.map(f => ({ t: f.p.sort((a, b) => a.x0 - b.x0).map(s => s.s).join("  "), y: f.y, h: f.h, brk: false }));
+  return filas.map(f => {
+    f.p.sort((a, b) => a.x0 - b.x0);
+    return { t: f.p.map(s => s.s).join("  "), y: f.y, h: f.h, brk: false, x0: f.p[0].x0, x1: Math.max(...f.p.map(s => s.x1)),
+      r: f.p.flatMap((s, k) => (k ? [{ s: "  ", f: null, h: 0 }] : []).concat(s.r || [{ s: s.s, f: null, h: s.h }])) };   // x0, x1 y r: los usa el EPUB
+  });
 }
 /** Orden de lectura: columna a columna (recursivo), con los trozos que cruzan la calle (títulos) como separadores. */
 function flujoLectura(segs) {
@@ -376,7 +382,7 @@ function flujoLectura(segs) {
     tanda = [];
   };
   for (const s of o) {
-    if (s.x0 < g.g1 && s.x1 > g.g0) { vaciar(); out.push({ t: s.s, y: s.y, h: s.h, brk: true }); }
+    if (s.x0 < g.g1 && s.x1 > g.g0) { vaciar(); out.push({ t: s.s, y: s.y, h: s.h, brk: true, x0: s.x0, x1: s.x1, r: s.r }); }
     else tanda.push(s);
   }
   vaciar();

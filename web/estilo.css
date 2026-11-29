@@ -334,6 +334,17 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 .cv-campo { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--tarjeta); border-radius: 14px; padding: 0 14px; min-height: 48px; }
 .cv-campo select { background: none; border: 0; text-align: right; font-weight: 600; max-width: 60%; }
 #crear .cv-campo { background: var(--fondo); }
+/* PDF a EPUB: lista de capítulos */
+.cv-campo input[type="text"]#ep-titulo, .cv-campo input[type="text"]#ep-autor { flex: 1; max-width: 70%; }
+.ep-lista { display: grid; gap: 8px; }
+.ep-cap { background: var(--tarjeta); border-radius: 14px; padding: 10px 12px; display: grid; gap: 4px; }
+.ep-cap.ep-sub { margin-left: 18px; }
+.ep-cab { display: flex; align-items: center; gap: 8px; }
+.ep-num { flex: none; min-width: 22px; text-align: center; font-weight: 800; color: var(--suave); font-size: .85rem; }
+.ep-tit { flex: 1; min-width: 0; font-weight: 700; border-bottom: 1.5px dashed var(--borde, #ccd0da) !important; border-radius: 0 !important; }   /* raya: se nota que el título se puede cambiar */
+.ep-mues { color: var(--suave); font-size: .85rem; overflow-wrap: anywhere; }
+.ep-pie { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; color: var(--suave); font-size: .8rem; }
+.ep-junta { min-height: 36px; padding: 0 12px; font-size: .85rem; }
 #ajustes h2.seccion { margin-top: 12px; }
 #ajustes .seccion + .grupo { margin-top: -4px; }
 

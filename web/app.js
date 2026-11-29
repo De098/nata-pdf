@@ -71,6 +71,7 @@ const ICO = (() => {
     reparar: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(16, 12, 32) +
       `<g transform="rotate(-40 24 28)"><rect x="9" y="22" width="30" height="12" rx="6" fill="${C}" stroke="${AC}" stroke-width="2.6"/><rect x="19" y="22" width="10" height="12" fill="#FFFFFF" stroke="${AC}" stroke-width="2.2"/>` +
       `<circle cx="22.5" cy="26" r="1.1" fill="${AC}"/><circle cx="25.5" cy="30" r="1.1" fill="${AC}"/></g>`),
+    epub: svg48(`<path d="M8,9 Q8,7 10,7 H23 Q24,7 24,9 V41 Q24,39 22,39 H10 Q8,39 8,37 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.2" stroke-linejoin="round"/><path d="M40,9 Q40,7 38,7 H25 Q24,7 24,9 V41 Q24,39 26,39 H38 Q40,39 40,37 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.2" stroke-linejoin="round"/>` + l(12, 15, 20) + l(12, 21, 20) + l(28, 15, 36, AC, 3) + l(28, 21, 36) + `<path d="M31,45 V33 L36,37 L41,33 V45 Z" fill="${AC}"/>`),
     bates: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(16, 13, 32) + l(16, 20, 28) + `<rect x="16" y="29" width="20" height="9" rx="2" fill="#FFFFFF" stroke="${AC}" stroke-width="2.6"/>` + l(19.5, 33.5, 32.5, AC, 2.4)),
     membrete: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><rect x="14" y="9" width="20" height="8" rx="2" fill="${C}"/><circle cx="18.5" cy="13" r="2.4" fill="${AC}"/>` + l(22.5, 13, 30.5, AC, 2.4) + l(16, 24, 32) + l(16, 30, 32) + l(16, 36, 26)),
     encabezado: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(15, 12, 33, AC, 3.4) + l(16, 24, 32) + l(16, 29, 28) + l(15, 37, 33, AC, 3.4)),
@@ -649,6 +650,7 @@ const HERRAMIENTAS = {
   imagenes: { grupo: "convertir", ic: "imagen", nom: "cvImagenes", vista: "imagenes" },
   sacarimg: { grupo: "convertir", ic: "imagen", nom: "cvSacarImg", vista: "sacarimg" },
   reparar: { grupo: "convertir", ic: "reparar", nom: "rpHerr", vista: "reparar" },
+  epub: { grupo: "convertir", ic: "epub", nom: "epHerr", vista: "epub" },
   extraertexto: { grupo: "convertir", ic: "doc", nom: "cvTexto", el: "cv-texto" },
   gris: { grupo: "convertir", ic: "ver", nom: "cvGris", el: "cv-gris" },
   comprimir: { grupo: "convertir", ic: "convertir", nom: "cvComprimir", vista: "comprimir" },

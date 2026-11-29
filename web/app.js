@@ -623,6 +623,7 @@ const HERRAMIENTAS = {
   sellos: { grupo: "firmar", ic: "sello", nom: "hdSellos", vista: "sellos" },
   crearform: { grupo: "firmar", ic: "editar", nom: "cfHerr", vista: "crearform" },
   imagenes: { grupo: "convertir", ic: "imagen", nom: "cvImagenes", vista: "imagenes" },
+  sacarimg: { grupo: "convertir", ic: "imagen", nom: "cvSacarImg", vista: "sacarimg" },
   extraertexto: { grupo: "convertir", ic: "doc", nom: "cvTexto", el: "cv-texto" },
   gris: { grupo: "convertir", ic: "ver", nom: "cvGris", el: "cv-gris" },
   comprimir: { grupo: "convertir", ic: "convertir", nom: "cvComprimir", vista: "comprimir" },

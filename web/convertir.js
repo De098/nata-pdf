@@ -26,10 +26,12 @@ function cargarPdfjsCv() {
   return promesaPdfjsCv;
 }
 /** Abre el documento actual con pdf.js aparte del visor (con una copia de los bytes). Acuérdate de hacer destroy(). */
-async function abrirParaConvertir() {
+async function abrirParaConvertir() { return abrirBytesPdfjs(bytesDoc.slice()); }
+/** Abre unos bytes cualesquiera con pdf.js (se quedan suyos: no pasar bytesDoc sin copiar). */
+async function abrirBytesPdfjs(datos) {
   const m = await cargarPdfjsCv();
   return await m.getDocument({
-    data: bytesDoc.slice(), isEvalSupported: false,
+    data: datos, isEvalSupported: false,
     cMapUrl: new URL("vendor/pdfjs/cmaps/", document.baseURI).href, cMapPacked: true,
     standardFontDataUrl: new URL("vendor/pdfjs/standard_fonts/", document.baseURI).href
   }).promise;
@@ -101,12 +103,14 @@ function herramientasConvertir(c) {
   }
   if (cvVista === "imagenes") { formularioImagenes(c); return; }
   if (cvVista === "comprimir") { formularioComprimir(c); return; }
+  if (cvVista === "sacarimg") { formularioSacarImg(c); return; }
   if (cvVista === "imponer") { formularioImponer(c); return; }   // imponer.js
   c.insertAdjacentHTML("beforeend",
-    `<div class="cv-menu">${b("cv-imagenes", t("cvImagenes"))}${b("cv-texto", t("cvTexto"))}${b("cv-gris", t("cvGris"))}${b("cv-comprimir", t("cvComprimir"))}${b("cv-imponer", t("imTitulo"))}</div>`);
+    `<div class="cv-menu">${b("cv-imagenes", t("cvImagenes"))}${b("cv-sacarimg", t("cvSacarImg"))}${b("cv-texto", t("cvTexto"))}${b("cv-gris", t("cvGris"))}${b("cv-comprimir", t("cvComprimir"))}${b("cv-imponer", t("imTitulo"))}</div>`);
   $("cv-imponer").onclick = () => { cvVista = "imponer"; abrirGrupo("convertir"); };
   $("cv-imagenes").onclick = () => { cvVista = "imagenes"; abrirGrupo("convertir"); };
   $("cv-comprimir").onclick = () => { cvVista = "comprimir"; abrirGrupo("convertir"); };
+  $("cv-sacarimg").onclick = () => { cvVista = "sacarimg"; abrirGrupo("convertir"); };
   $("cv-texto").onclick = () => { contarUso("extraertexto"); sacarTexto(); };
   $("cv-gris").onclick = () => { contarUso("gris"); pasarAGris(); };
 }
@@ -118,6 +122,11 @@ function botonVolverCv(c) {
   $("cv-volver").onclick = () => { cvVista = null; abrirGrupo("convertir"); };
 }
 
+/** Desplegable «Páginas» (todas, marcadas, rango) con su casilla de rango; ids «pre-pags» y «pre-rango». */
+const campoPaginasCv = pre =>
+  campoCv(pre + "-pags", "cvPaginas", [["todas", t("cvTodas")], ...(selOrg.size ? [["marcadas", t("cvMarcadas", selOrg.size)]] : []), ["rango", t("cvRango")]], "todas") +
+  `<input class="texto" id="${pre}-rango" type="text" placeholder="${eh(t("cvRangoPH"))}" hidden>`;
+
 function formularioImagenes(c) {
   botonVolverCv(c);
   c.insertAdjacentHTML("beforeend",
@@ -125,8 +134,7 @@ function formularioImagenes(c) {
     campoCv("cvi-formato", "cvFormato", [["png", "PNG"], ["jpg", "JPG"]], "png") +
     `<div id="cvi-calidad-caja">${campoCv("cvi-calidad", "cvCalidad", [["0.6", "60 %"], ["0.8", "80 %"], ["0.92", "92 %"]], "0.8")}</div>` +
     campoCv("cvi-ppp", "cvResol", [["72", "72 ppp"], ["150", "150 ppp"], ["300", "300 ppp"]], "150") +
-    campoCv("cvi-pags", "cvPaginas", [["todas", t("cvTodas")], ...(selOrg.size ? [["marcadas", t("cvMarcadas", selOrg.size)]] : []), ["rango", t("cvRango")]], "todas") +
-    `<input class="texto" id="cvi-rango" type="text" placeholder="${eh(t("cvRangoPH"))}" hidden>` +
+    campoPaginasCv("cvi") +
     `<div class="org-fila"><button id="cvi-crear" class="primario">${eh(t("cvCrear"))}</button></div>`);
   const ajustar = () => { $("cvi-calidad-caja").hidden = $("cvi-formato").value !== "jpg"; $("cvi-rango").hidden = $("cvi-pags").value !== "rango"; };
   $("cvi-formato").onchange = $("cvi-pags").onchange = ajustar; ajustar();
@@ -143,11 +151,11 @@ function formularioComprimir(c) {
 }
 
 /** Páginas elegidas en el formulario → array de índices (o null si no es válido). */
-function paginasElegidas() {
-  const n = Visor.total(), modo = $("cvi-pags").value;
+function paginasElegidas(pre = "cvi") {
+  const n = Visor.total(), modo = $(pre + "-pags").value;
   if (modo === "todas") return Array.from({ length: n }, (_, i) => i);
   if (modo === "marcadas") return marcadas().filter(i => i < n);
-  const partes = leerRangos($("cvi-rango").value, n);
+  const partes = leerRangos($(pre + "-rango").value, n);
   if (!partes) { aviso(t("orgRangoMal", n)); return null; }
   return Array.from(new Set(partes.flat())).sort((a, b) => a - b);
 }
@@ -175,6 +183,111 @@ async function pdfAImagenes() {
       ? await Plataforma.guardarComo(archivos[0].nombre, archivos[0].datos, ext)
       : await Plataforma.guardarComo(nombreBase() + "_" + t("cvNombreImagenes") + ".zip", crearZip(archivos), "zip");
     if (ref || Plataforma.nombre === "web") aviso(t("cvGuardado"));
+  } catch (e) { aviso(t("cvError")); }
+  finally { ocupadoCv = false; ocupado(false); if (d) d.destroy(); }
+}
+
+// ---------------------------------------------------------------- sacar las imágenes que lleva el PDF
+function formularioSacarImg(c) {
+  botonVolverCv(c);
+  c.insertAdjacentHTML("beforeend",
+    `<h3 class="cv-sub">${eh(t("cvSacarImg"))}</h3><p class="nota">${eh(t("cvSacarAyuda"))}</p>` +
+    campoPaginasCv("cvx") + interruptor("cvx-peq", "cvSaltarPeq", true) +
+    `<div class="org-fila"><button id="cvx-ir" class="primario">${eh(t("cvSacarBoton"))}</button></div>`);
+  $("cvx-pags").onchange = () => { $("cvx-rango").hidden = $("cvx-pags").value !== "rango"; };
+  $("cvx-ir").onclick = () => { contarUso("sacarimg"); sacarImagenes(); };
+}
+
+/** JPG que se puede guardar tal cual: solo DCT, gris o RGB, sin máscaras ni Decode. */
+function jpgTalCual(L, U, d) {
+  const { N, num, lista } = U, f = lista(d, "Filter");
+  if (f.length !== 1 || f[0] !== "DCTDecode") return false;
+  if (d.has(N("SMask")) || d.has(N("Mask")) || d.has(N("Decode")) || (num(d, "SMaskInData") || 0) !== 0) return false;
+  const cs = d.lookup(N("ColorSpace"));
+  if (cs instanceof L.PDFName) return cs.decodeText() === "DeviceRGB" || cs.decodeText() === "DeviceGray";
+  if (cs instanceof L.PDFArray && cs.size() === 2 && cs.lookup(0) instanceof L.PDFName && cs.lookup(0).decodeText() === "ICCBased") {
+    const p = cs.lookup(1), n = p && p.dict ? num(p.dict, "N") : 0; return n === 1 || n === 3;
+  }
+  return false;
+}
+
+/** Busca las imágenes de las páginas elegidas (también dentro de formularios), guarda los JPG tal cual y
+ *  el resto lo pinta pdf.js a su tamaño real en páginas de ayuda añadidas a una copia (así sabe de CMYK, paletas,
+ *  JBIG2, JPEG 2000, máscaras…) y sale en PNG con su transparencia. Una imagen repetida se guarda una vez. */
+async function sacarImagenes() {
+  if (ocupadoCv) return;
+  const idx = paginasElegidas("cvx");
+  if (!idx || !idx.length) return;
+  const saltarPeq = $("cvx-peq").checked;
+  ocupadoCv = true; ocupado(true);
+  let d = null;
+  try {
+    const L = await cargarPdfLib();
+    const pdf = await L.PDFDocument.load(bytesDoc.slice(), { updateMetadata: false, ignoreEncryption: true });
+    const U = utilesLib(L), N = U.N, ctx = pdf.context;
+    const mascaras = new Set();   // imágenes que solo son la transparencia de otra
+    for (const [, ob] of ctx.enumerateIndirectObjects())
+      if (ob instanceof L.PDFRawStream && U.nombre(ob.dict, "Subtype") === "Image")
+        for (const k of ["SMask", "Mask"]) { const r = ob.dict.get(N(k)); if (r instanceof L.PDFRef) mascaras.add(r); }
+    const vistas = new Set(), lista = [];
+    let pequenas = 0;
+    const recorrer = (res, pag, forms) => {
+      const xo = res && res.lookupMaybe(N("XObject"), L.PDFDict);
+      if (!xo) return;
+      for (const [, ref] of xo.entries()) {
+        if (!(ref instanceof L.PDFRef) || vistas.has(ref) || forms.has(ref)) continue;
+        const st = ctx.lookup(ref);
+        if (!(st instanceof L.PDFRawStream)) continue;
+        const sub = U.nombre(st.dict, "Subtype");
+        if (sub === "Form") { forms.add(ref); recorrer(st.dict.lookupMaybe(N("Resources"), L.PDFDict), pag, forms); continue; }
+        if (sub !== "Image" || mascaras.has(ref)) continue;
+        vistas.add(ref);
+        const W = U.num(st.dict, "Width"), H = U.num(st.dict, "Height");
+        if (!W || !H) continue;
+        if (saltarPeq && (Math.max(W, H) < 64 || Math.min(W, H) < 8)) { pequenas++; continue; }
+        lista.push({ ref, st, pag, W, H });
+      }
+    };
+    const paginas = pdf.getPages();
+    for (const i of idx) recorrer(paginas[i].node.Resources(), i, new Set());
+    if (!lista.length) { aviso(pequenas ? t("cvSinImgPeq", pequenas) : t("cvSinImg")); return; }
+
+    // páginas de ayuda para las que no son JPG tal cual: una por imagen, del tamaño de la imagen en píxeles
+    const porPintar = [];
+    for (const im of lista) {
+      if (jpgTalCual(L, U, im.st.dict)) { im.jpg = true; continue; }
+      const esc = Math.min(1, MAX_LADO_PX / Math.max(im.W, im.H)), w = Math.max(1, Math.round(im.W * esc)), h = Math.max(1, Math.round(im.H * esc));
+      const pg = pdf.addPage([w, h]);
+      pg.node.setXObject(N("Im0"), im.ref);
+      pg.pushOperators(L.pushGraphicsState(), L.concatTransformationMatrix(w, 0, 0, h, 0, 0), L.drawObject("Im0"), L.popGraphicsState());
+      im.ayuda = pdf.getPageCount() - 1;
+      porPintar.push(im);
+    }
+    if (porPintar.length) d = await abrirBytesPdfjs(await pdf.save({ useObjectStreams: false }));
+
+    const archivos = [], cuenta = {};
+    let fallos = 0;
+    for (let k = 0; k < lista.length; k++) {
+      progreso(t("cvImgX", k + 1, lista.length));
+      const im = lista[k], num = cuenta[im.pag] = (cuenta[im.pag] || 0) + 1, base = `${nombreBase()}_p${im.pag + 1}_${num}`;
+      try {
+        if (im.jpg) { archivos.push({ nombre: base + ".jpg", datos: im.st.contents }); continue; }
+        const p = await d.getPage(im.ayuda + 1), v = p.getViewport({ scale: 1 });
+        const cv = document.createElement("canvas");
+        cv.width = Math.max(1, Math.round(v.width)); cv.height = Math.max(1, Math.round(v.height));
+        await p.render({ canvasContext: cv.getContext("2d"), viewport: v, background: "rgba(0,0,0,0)" }).promise;
+        p.cleanup();
+        const blob = await aBlob(cv, "image/png"); soltar(cv);
+        if (!blob) throw new Error("blob");
+        archivos.push({ nombre: base + ".png", datos: await aBytesBlob(blob) });
+      } catch (e) { fallos++; }
+    }
+    if (!archivos.length) { aviso(t("cvError")); return; }
+    ocupado(false);
+    const un = archivos.length === 1, ext = un ? archivos[0].nombre.split(".").pop() : "zip";
+    const ref = un ? await Plataforma.guardarComo(archivos[0].nombre, archivos[0].datos, ext)
+      : await Plataforma.guardarComo(nombreBase() + "_" + t("cvNombreImagenes") + ".zip", crearZip(archivos), "zip");
+    if (ref || Plataforma.nombre === "web") aviso((un ? t("cvGuardado") : t("cvImgGuardadas", archivos.length)) + (fallos ? t("cvImgFallo", fallos) : ""));
   } catch (e) { aviso(t("cvError")); }
   finally { ocupadoCv = false; ocupado(false); if (d) d.destroy(); }
 }

@@ -16,6 +16,8 @@ tauri-plugin-fs = "2"
 tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# qpdf compilado desde su código (con zlib y libjpeg): contraseñas y cifrado, solo en el PC
+qpdf = { version = "0.3.8", features = ["vendored"] }
 
 [profile.release]
 strip = true

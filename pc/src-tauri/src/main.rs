@@ -54,6 +54,161 @@ fn abrir_enlace(url: String) -> Result<(), String> {
     r.map(|_| ()).map_err(|e| e.to_string())
 }
 
+// ─── Contraseñas (solo PC, con qpdf metido en el programa) ───────────────────────────
+// La web manda el PDF como cuerpo binario de invoke() y la contraseña/opciones en cabeceras,
+// en hexadecimal de su UTF-8 (las cabeceras solo admiten ASCII y la contraseña puede llevar «ñ»).
+// Errores que ve la web: "claveMala", "danado", "sinDatos" o el texto de qpdf.
+
+use tauri::ipc::{InvokeBody, Request, Response};
+
+fn cuerpo<'a>(req: &'a Request<'_>) -> Result<&'a [u8], String> {
+    match req.body() {
+        InvokeBody::Raw(b) => Ok(b),
+        _ => Err("sinDatos".into()),
+    }
+}
+
+/// Cabecera en hexadecimal → texto (vacío si no viene).
+fn cabecera(req: &Request<'_>, nombre: &str) -> Result<String, String> {
+    let h = req.headers().get(nombre).and_then(|v| v.to_str().ok()).unwrap_or("");
+    if h.len() % 2 != 0 {
+        return Err("sinDatos".into());
+    }
+    let bytes = (0..h.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&h[i..i + 2], 16))
+        .collect::<Result<Vec<u8>, _>>()
+        .map_err(|_| "sinDatos".to_string())?;
+    String::from_utf8(bytes).map_err(|_| "sinDatos".into())
+}
+
+fn error_qpdf(e: qpdf::QPdfError) -> String {
+    match e.error_code() {
+        qpdf::QPdfErrorCode::InvalidPassword => "claveMala".into(),
+        qpdf::QPdfErrorCode::DamagedPdf => "danado".into(),
+        _ => e.to_string(),
+    }
+}
+
+/// Permisos de un PDF cifrado (los bits de /P del diccionario /Encrypt).
+#[derive(serde::Serialize)]
+struct Permisos {
+    imprimir: bool,
+    imprimir_bien: bool,
+    modificar: bool,
+    copiar: bool,
+    anotar: bool,
+    formularios: bool,
+    accesibilidad: bool,
+    montar: bool,
+}
+
+/// ¿Está cifrado? Si lo está, devuelve sus permisos (hace falta la contraseña en «x-clave»);
+/// si no lo está, null.
+#[tauri::command]
+async fn pdf_permisos(request: Request<'_>) -> Result<Option<Permisos>, String> {
+    let datos = cuerpo(&request)?;
+    let clave = cabecera(&request, "x-clave")?;
+    let doc = qpdf::QPdf::read_from_memory_encrypted(datos, &clave).map_err(error_qpdf)?;
+    if !doc.is_encrypted() {
+        return Ok(None);
+    }
+    let p = doc
+        .get_trailer()
+        .and_then(|t| t.get("/Encrypt"))
+        .map(qpdf::QPdfDictionary::from)
+        .and_then(|e| e.get("/P"))
+        .map(|p| qpdf::QPdfScalar::from(p).as_i64())
+        .unwrap_or(-1);
+    let bit = |n: u32| p & (1i64 << (n - 1)) != 0;
+    Ok(Some(Permisos {
+        imprimir: bit(3),
+        imprimir_bien: bit(3) && bit(12),
+        modificar: bit(4),
+        copiar: bit(5),
+        anotar: bit(6),
+        formularios: bit(6) || bit(9),
+        accesibilidad: bit(10),
+        montar: bit(4) || bit(11),
+    }))
+}
+
+/// Quita la contraseña: devuelve el mismo PDF sin cifrar (contraseña en «x-clave»).
+#[tauri::command]
+async fn pdf_descifrar(request: Request<'_>) -> Result<Response, String> {
+    let datos = cuerpo(&request)?;
+    let clave = cabecera(&request, "x-clave")?;
+    let doc = qpdf::QPdf::read_from_memory_encrypted(datos, &clave).map_err(error_qpdf)?;
+    let limpio = doc.writer().preserve_encryption(false).write_to_memory().map_err(error_qpdf)?;
+    Ok(Response::new(limpio))
+}
+
+/// Opciones de cifrado que manda la web (JSON en «x-opciones»). Los permisos que falten se dan por permitidos.
+#[derive(serde::Deserialize)]
+#[serde(default)]
+struct OpcCifrar {
+    clave: String,         // contraseña para abrir
+    clave_dueno: String,   // contraseña para cambiar permisos (vacía = la misma que «clave»)
+    imprimir: bool,
+    imprimir_bien: bool,
+    modificar: bool,
+    copiar: bool,
+    anotar: bool,
+    formularios: bool,
+    montar: bool,
+}
+impl Default for OpcCifrar {
+    fn default() -> Self {
+        OpcCifrar {
+            clave: String::new(),
+            clave_dueno: String::new(),
+            imprimir: true,
+            imprimir_bien: true,
+            modificar: true,
+            copiar: true,
+            anotar: true,
+            formularios: true,
+            montar: true,
+        }
+    }
+}
+
+/// Pone contraseña (AES-256) a un PDF sin cifrar. El PDF tiene que llegar ya descifrado.
+#[tauri::command]
+async fn pdf_cifrar(request: Request<'_>) -> Result<Response, String> {
+    let datos = cuerpo(&request)?;
+    let o: OpcCifrar = serde_json::from_str(&cabecera(&request, "x-opciones")?).map_err(|_| "sinDatos".to_string())?;
+    if o.clave.is_empty() && o.clave_dueno.is_empty() {
+        return Err("sinDatos".into());
+    }
+    let dueno = if o.clave_dueno.is_empty() { o.clave.clone() } else { o.clave_dueno.clone() };
+    let doc = qpdf::QPdf::read_from_memory(datos).map_err(error_qpdf)?;
+    let cifrado = doc
+        .writer()
+        .preserve_encryption(false)
+        .encryption_params(qpdf::EncryptionParams::R6(qpdf::EncryptionParamsR6 {
+            user_password: o.clave,
+            owner_password: dueno,
+            allow_accessibility: true, // los lectores de pantalla siempre pueden leerlo
+            allow_extract: o.copiar,
+            allow_assemble: o.montar,
+            allow_annotate_and_form: o.anotar,
+            allow_form_filling: o.formularios,
+            allow_modify_other: o.modificar,
+            allow_print: if !o.imprimir {
+                qpdf::PrintPermission::None
+            } else if !o.imprimir_bien {
+                qpdf::PrintPermission::Low
+            } else {
+                qpdf::PrintPermission::Full
+            },
+            encrypt_metadata: true,
+        }))
+        .write_to_memory()
+        .map_err(error_qpdf)?;
+    Ok(Response::new(cifrado))
+}
+
 fn main() {
     let app = tauri::Builder::default()
         // tiene que ir el primero: si ya hay una ventana abierta, le pasa el archivo y se cierra esta
@@ -68,7 +223,7 @@ fn main() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .invoke_handler(tauri::generate_handler![archivo_inicial, abrir_enlace])
+        .invoke_handler(tauri::generate_handler![archivo_inicial, abrir_enlace, pdf_permisos, pdf_descifrar, pdf_cifrar])
         .build(tauri::generate_context!())
         .expect("error al arrancar Nata PDF");
 

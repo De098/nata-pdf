@@ -249,6 +249,9 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 .an-hit:hover { border-color: rgba(53,132,228,.45); }
 .an-hit.an-sel { touch-action: none; border: 2px dashed var(--acento); background: rgba(53,132,228,.10); }
 #lienzo.an-dib .pagina { touch-action: pan-x pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+/* con ratón el marcado es automático al soltar: sin botón «Aplicar» (en pantallas táctiles grandes sí sale) */
+@media (min-width: 900px) { .an-aplicar-fila { display: none; } }
+@media (min-width: 900px) and (pointer: coarse) { .an-aplicar-fila { display: flex; } }
 @media (min-width: 900px) {
   #an-barra .an-solo-movil, #an-barra.vacia-pc, .org-fila.an-solo-movil { display: none; }   /* PC: deshacer/rehacer/borrar van arriba; la barra solo sale para «Aplicar» */
   #grupos button.hist { display: flex; padding: 6px 10px; }

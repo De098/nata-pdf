@@ -327,7 +327,6 @@ const VisorPc = (() => {
   function sincronizar() {
     const b = $("bflot"); if (!b) return;
     const a = herrAnotar(), enFirmar = grupoAbierto === "firmar";
-    const ab = $("an-barra"); if (ab) ab.classList.toggle("vacia-pc", !(a && ["resaltar", "subrayar", "tachar"].includes(a)) || grupoAbierto === "anotar");   // misma regla que pintarBarra (anotar.js)
     if ((a || enFirmar) && modo !== "sel") ponerModo("sel");   // al volver a Anotar o Firmar se suelta la mano o el recorte
     const marca = (a || enFirmar) ? null : modo;   // con una herramienta de Anotar o Firmar no se marca nada aquí (ya la marca su pestaña)
     b.querySelectorAll("button").forEach(x => {

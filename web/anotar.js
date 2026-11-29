@@ -86,7 +86,7 @@ function elegirHerr(id) {
   actualizarModo();
   refrescar();
   if (herr) {
-    aviso(t(HERR[herr].marca ? "anAvisoMarca" : HERR[herr].toca ? "anAvisoToca" : "anAvisoArrastra"));
+    aviso(t(HERR[herr].marca ? ((matchMedia("(min-width: 900px)").matches && !matchMedia("(pointer: coarse)").matches) ? "anAvisoMarcaPc" : "anAvisoMarca") : HERR[herr].toca ? "anAvisoToca" : "anAvisoArrastra"));
     if (window.innerWidth < 900) cerrarGrupo();   // en el móvil la bandeja tapa la página: se cierra, la barra flotante sigue
   }
 }
@@ -107,7 +107,7 @@ function refrescar() {
         [0, 1, 2].map(k => `<button data-g="${k}" class="${k === grosor ? "este" : ""}" aria-label="${eh(t("anG_" + k))}" title="${eh(t("anG_" + k))}">` +
           (h.tam ? `<span style="font-size:${[.9, 1.25, 1.7][k]}rem;font-weight:800">A</span>` : `<i style="height:${[2, 5, 9][k]}px"></i>`) + `</button>`).join("") + `</div>`;
     }
-    if (h && h.marca) o += `<div class="org-fila"><button id="an-aplicar" class="primario">${eh(t("anAplicar"))}</button></div>`;
+    if (h && h.marca) o += `<div class="org-fila an-aplicar-fila"><button id="an-aplicar" class="primario">${eh(t("anAplicar"))}</button></div>`;
     cont.innerHTML = o;
     cont.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { color = b.dataset.c; refrescar(); });
     cont.querySelectorAll("[data-g]").forEach(b => b.onclick = () => { grosor = +b.dataset.g; refrescar(); });
@@ -130,6 +130,7 @@ function activar() {
   lz.addEventListener("touchstart", alTocarDedo, { capture: true, passive: true });   // pasiva: solo vigila si llega un segundo dedo
   lz.addEventListener("touchmove", alMoverDedo, { capture: true, passive: false });   // única que cancela: solo con UN dedo dibujando
   document.addEventListener("keydown", alTecla);
+  document.addEventListener("pointerup", alSoltarRaton);
   barra = document.createElement("div");
   barra.id = "an-barra";
   barra.addEventListener("mousedown", e => e.preventDefault());   // que pulsar un botón no deseleccione el texto
@@ -151,8 +152,23 @@ function salirAnotar() {
   lz.removeEventListener("touchmove", alMoverDedo, true);
   lz.classList.remove("an-dib");
   document.removeEventListener("keydown", alTecla);
+  document.removeEventListener("pointerup", alSoltarRaton);
   lz.querySelectorAll(".an-capa").forEach(e => e.remove());
   if (barra) { barra.remove(); barra = null; }
+}
+
+/** Con ratón (PC) resaltar/subrayar/tachar es automático: al soltar tras seleccionar texto de las páginas se marca solo.
+ *  En el móvil la selección se ajusta con los tiradores y no hay un «soltar» final: allí sigue el botón «Aplicar». */
+function alSoltarRaton(e) {
+  if (e.pointerType !== "mouse" || e.button !== 0 || !matchMedia("(min-width: 900px)").matches || matchMedia("(pointer: coarse)").matches) return;
+  const h = herr && HERR[herr]; if (!h || !h.marca) return;
+  setTimeout(() => {   // la selección termina de fijarse después del pointerup
+    const s = window.getSelection();
+    if (!s || s.isCollapsed || !s.rangeCount || !s.toString().trim()) return;   // un clic suelto no hace nada ni avisa
+    const nodo = s.getRangeAt(0).commonAncestorContainer, el = nodo.nodeType === 1 ? nodo : nodo.parentElement;
+    if (!el || !el.closest("#lienzo")) return;   // solo texto de las páginas (no el de los paneles)
+    aplicarMarca();
+  }, 0);
 }
 
 function alTecla(e) {
@@ -202,7 +218,7 @@ function pintarBarra() {
   if (!barra) return;
   const h = herr && HERR[herr];
   if (typeof refrescarBotonesHist === "function") refrescarBotonesHist();   // el borrar de la fila de arriba (PC) sigue a la selección
-  barra.classList.toggle("vacia-pc", !(h && h.marca) || grupoAbierto === "anotar");   // en el PC la barra solo sale para «Aplicar a la selección» y con el panel cerrado (el panel ya lo tiene)
+  barra.classList.add("vacia-pc");   // en el PC esta barra no sale: deshacer/rehacer/borrar van arriba y el marcado es automático al soltar
   barra.innerHTML =
     `<span class="an-etq">${herr ? ic(h.ic) + `<b>${eh(t("anH_" + herr))}</b>` : `<b>${eh(t("anotar"))}</b>`}</span>` +
     (h && h.marca ? `<button id="anb-aplicar" class="primario">${eh(t("anAplicar"))}</button>` : "") +

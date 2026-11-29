@@ -1,5 +1,5 @@
 // Nata PDF: herramientas que actúan sobre varias páginas a la vez o sobre todo el documento:
-//  · números de página, marca de agua, encabezado y pie, sellos (se colocan con el mecanismo de firmar.js),
+//  · números de página, numeración Bates, marca de agua, encabezado y pie, sellos (se colocan con el mecanismo de firmar.js),
 //  · quitar todas las anotaciones y quitar páginas en blanco.
 // Todo se escribe DENTRO del PDF con pdf-lib y siempre por editarDoc() (deshacer/rehacer, «sin guardar» y pestañas).
 // Se carga después de convertir.js (usa campoCv, opcionesHtml, leerRef, pintarPagina…) y antes de app.js.
@@ -31,7 +31,7 @@ function abrirVista(grupo, vista) { vistaGrupo[grupo] = vista; abrirGrupo(grupo)
 function rellenarVistaGrupo(grupo, c) {
   const v = vistaGrupo[grupo];
   if (!v) return false;
-  const f = { marca: formularioMarca, numeros: formularioNumeros, encabezado: formularioEncabezado, sellos: formularioSellos, proteger: formularioProteger, crearform: formularioCrearCampos }[v];
+  const f = { marca: formularioMarca, numeros: formularioNumeros, bates: formularioBates, encabezado: formularioEncabezado, sellos: formularioSellos, proteger: formularioProteger, crearform: formularioCrearCampos }[v];
   if (!f) { vistaGrupo[grupo] = null; return false; }
   botonVolverVista(c, grupo);
   f(c);
@@ -87,6 +87,7 @@ async function aplicarEnPaginas(pre, uso, tarea) {
   contarUso(uso);
   const ok = await editarDoc((d, L) => tarea(d, L, idx));
   if (ok) aviso(t("hdAplicadoN", idx.length));
+  return ok ? idx : null;
 }
 
 // ---------------------------------------------------------------- números de página
@@ -120,6 +121,87 @@ function ponerNumeros() {
       textoVisto(p, L, font, txt, tam, u, v, hor === "izq" ? 0 : hor === "der" ? 1 : 0.5, 0, color);
     }
   });
+}
+
+// ---------------------------------------------------------------- numeración Bates
+// Sello de expediente «ABC000001» en cada página: prefijo + número con ceros delante + sufijo, seguido en las páginas elegidas.
+// Lo elegido se recuerda (nata.bates) y, con el siguiente número, el próximo PDF del expediente sigue la cuenta.
+const BATES_CLAVE = "nata.bates";
+const BATES_DEF = { pre: "", suf: "", ini: 1, cifras: 6, vert: "abajo", hor: "der", tam: 10, color: "negro", fondo: true, nombre: true };
+const COLORES_BATES = ["negro", "rojo", "azul"];
+function leerBates() { try { return { ...BATES_DEF, ...JSON.parse(localStorage.getItem(BATES_CLAVE) || "{}") }; } catch (e) { return { ...BATES_DEF }; } }
+function guardarBates(b) { try { localStorage.setItem(BATES_CLAVE, JSON.stringify(b)); } catch (e) { /* sin almacenamiento */ } }
+const textoBates = (b, n) => b.pre + String(n).padStart(b.cifras, "0") + b.suf;
+/** Lo que pone ahora el formulario (sin validar). */
+function formBates() {
+  return { pre: limpiaLinea($("bt-pre").value), suf: limpiaLinea($("bt-suf").value),
+    ini: Math.max(0, Math.min(99999999, parseInt($("bt-ini").value, 10) || 0)), cifras: +$("bt-cif").value,
+    vert: $("bt-vert").value, hor: $("bt-hor").value, tam: +$("bt-tam").value, color: $("bt-col").value,
+    fondo: $("bt-fondo").checked, nombre: $("bt-nombre").checked };
+}
+/** Nombre «ABC000001-ABC000045» de la última Bates de este documento, si sigue puesta (no se ha deshecho). */
+function nombreBates() {
+  const b = doc && doc.bates;
+  if (!b || !bytesDoc) return null;
+  return b.bytes === bytesDoc || hist.atras.some(f => f.bytes === b.bytes) ? b.nombre : null;
+}
+function formularioBates(c) {
+  const b = leerBates();
+  c.insertAdjacentHTML("beforeend",
+    hdSub("b", "btTitulo") + `<p class="nota">${eh(t("btAyuda"))}</p>` +
+    campoTexto("bt-pre", "btPrefijo", b.pre) + campoTexto("bt-suf", "btSufijo", b.suf) +
+    campoTexto("bt-ini", "btInicial", String(b.ini), "number") +
+    campoCv("bt-cif", "btCifras", [3, 4, 5, 6, 7, 8].map(n => [String(n), String(n)]), String(b.cifras)) +
+    `<p class="nota bt-muestra" id="bt-muestra"></p>` +
+    campoCv("bt-vert", "hdPosVert", [["abajo", t("hdAbajo")], ["arriba", t("hdArriba")]], b.vert) +
+    campoCv("bt-hor", "hdPosHor", [["izq", t("hdIzq")], ["centro", t("hdCentro")], ["der", t("hdDer")]], b.hor) +
+    campoCv("bt-tam", "hdTamLetra", [["8", "8"], ["10", "10"], ["12", "12"], ["14", "14"]], String(b.tam)) +
+    campoCv("bt-col", "hdColor", COLORES_BATES.map(k => [k, t(NOMBRE_COLOR[k])]), b.color) +
+    interruptor("bt-fondo", "btFondo", b.fondo) + interruptor("bt-nombre", "btNombre", b.nombre) +
+    campoPaginas("bt") +
+    `<div class="org-fila"><button id="bt-ir" class="primario">${eh(t("hdAplicar"))}</button></div>`);
+  $("bt-ini").min = "0";
+  $("bt-pre").maxLength = $("bt-suf").maxLength = 20;
+  enlazarPaginas("bt");
+  const muestra = () => {   // «Quedará: ABC000001 … ABC000045», con las páginas que toquen ahora
+    const f = formBates(), modo = $("bt-pags").value;
+    let n = modo === "todas" ? Visor.total() : modo === "marcadas" ? marcadas().filter(i => i < Visor.total()).length : null;
+    if (modo === "rango") { const p = leerRangos($("bt-rango").value, Visor.total()); n = p ? new Set(p.flat()).size : null; }
+    $("bt-muestra").textContent = n ? t("btMuestra", textoBates(f, f.ini), textoBates(f, f.ini + n - 1)) : t("btMuestra1", textoBates(f, f.ini));
+  };
+  ["bt-pre", "bt-suf", "bt-ini", "bt-cif", "bt-pags", "bt-rango"].forEach(id => $(id).addEventListener("input", muestra));
+  $("bt-pags").addEventListener("change", muestra);
+  muestra();
+  $("bt-ir").onclick = ponerBates;
+}
+
+async function ponerBates() {
+  const b = formBates(), col = COLORES_MARCA[b.color] || COLORES_MARCA.negro;
+  if (String(b.ini + Visor.total()).length > 9) { aviso(t("btGrande")); return; }
+  const hecho = await aplicarEnPaginas("bt", "bates", async (d, L, idx) => {
+    const font = await d.embedFont(L.StandardFonts.Helvetica), color = L.rgb(col[0], col[1], col[2]), blanco = L.rgb(1, 1, 1);
+    const pad = b.tam * 0.35, alto = b.tam * 1.25;
+    for (let k = 0; k < idx.length; k++) {
+      const txt = textoBates(b, b.ini + k);
+      if (!admite(font, txt)) { aviso(t("firCaracteres")); return false; }
+      const p = d.getPage(idx[k]), { aPdf, vw, vh, giro } = conversorPagina(p), w = font.widthOfTextAtSize(txt, b.tam);
+      const alin = b.hor === "izq" ? 0 : b.hor === "der" ? 1 : 0.5;
+      const u = b.hor === "izq" ? MARGEN_PAG : b.hor === "der" ? vw - MARGEN_PAG : vw / 2;
+      const v = b.vert === "arriba" ? MARGEN_PAG * 0.8 + b.tam * 0.5 : vh - MARGEN_PAG * 0.8 - b.tam * 0.5;
+      if (b.fondo) {   // recuadro blanco detrás, tal como se ve la página (drawSvgPath: origen arriba a la izquierda, girado con la página)
+        const u0 = u - w * alin - pad, v0 = v - alto / 2, [x, y] = aPdf(u0, v0);
+        p.drawSvgPath(`M0,0 L${w + 2 * pad},0 L${w + 2 * pad},${alto} L0,${alto} Z`, { x, y, rotate: L.degrees(giro), color: blanco });
+      }
+      textoVisto(p, L, font, txt, b.tam, u, v, alin, 0, color);
+    }
+  });
+  if (!hecho) return;
+  const primero = textoBates(b, b.ini), ultimo = textoBates(b, b.ini + hecho.length - 1), siguiente = b.ini + hecho.length;
+  guardarBates({ ...b, ini: siguiente });   // el próximo PDF del expediente empieza donde acaba este
+  doc.bates = b.nombre ? { nombre: hecho.length > 1 ? primero + "-" + ultimo : primero, bytes: bytesDoc } : null;
+  aviso(t("btHecho", primero, ultimo, textoBates(b, siguiente)));
+  $("bt-ini").value = String(siguiente);   // por si se numera otro PDF sin cerrar la bandeja
+  $("bt-ini").dispatchEvent(new Event("input"));
 }
 
 // ---------------------------------------------------------------- marca de agua

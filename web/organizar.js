@@ -718,7 +718,8 @@ async function guardarCambios() {
   // (también un TIFF/HEIC convertido, doc.nuevo: el original no se toca)
   if (Plataforma.esCopia(doc.ref) || doc.nuevo) {
     try {
-      const ref = await Plataforma.guardarComo(doc.nombre, await bytesParaGuardar(bytesDoc), Imagenes.tipoGuardado());   // bytesParaGuardar: vuelve a poner la contraseña
+      const bates = esPdf && window.nombreBates ? nombreBates() : null;
+      const ref = await Plataforma.guardarComo(bates ? bates + ".pdf" : doc.nombre, await bytesParaGuardar(bytesDoc), Imagenes.tipoGuardado());   // bytesParaGuardar: vuelve a poner la contraseña
       if (!ref) return false;
       await pasarDocA(ref);
       sucio = false; hist.guardado = bytesDoc; refrescarSucio(); aviso(t("guardado")); return true;
@@ -737,7 +738,8 @@ async function guardarCopiaCambios() {
   try {
     const deFuera = Plataforma.esCopia(doc.ref) || doc.nuevo;   // de otra app o convertido: el guardado pasa a ser el documento
     const tipo = Imagenes.tipoGuardado();
-    const ref = await Plataforma.guardarComo(deFuera ? doc.nombre : nombreBase() + "_copia." + tipo, await bytesParaGuardar(bytesDoc), tipo);
+    const bates = esPdf && window.nombreBates ? nombreBates() : null;   // paginas.js: «ABC000001-ABC000045» si se ha puesto una Bates
+    const ref = await Plataforma.guardarComo(bates ? bates + ".pdf" : deFuera ? doc.nombre : nombreBase() + "_copia." + tipo, await bytesParaGuardar(bytesDoc), tipo);
     if (ref && deFuera) { await pasarDocA(ref); sucio = false; hist.guardado = bytesDoc; refrescarSucio(); }
     if (ref || Plataforma.nombre === "web") aviso(t("guardado"));
   } catch (e) { aviso(t("errGuardar")); }

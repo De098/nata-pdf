@@ -66,6 +66,7 @@ const ICO = (() => {
     // herramientas «en todas las páginas» (columna de iconos del visor de PC)
     marcaagua: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><path d="M15,34 L33,14" stroke="${C}" stroke-width="7" stroke-linecap="round"/><path d="M15,34 L33,14" stroke="${AC}" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="4 5"/>`),
     numeros: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(16, 14, 32) + l(16, 21, 28) + `<rect x="20" y="30" width="8" height="7" rx="2" fill="${AC}"/>`),
+    bates: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(16, 13, 32) + l(16, 20, 28) + `<rect x="16" y="29" width="20" height="9" rx="2" fill="#FFFFFF" stroke="${AC}" stroke-width="2.6"/>` + l(19.5, 33.5, 32.5, AC, 2.4)),
     encabezado: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(15, 12, 33, AC, 3.4) + l(16, 24, 32) + l(16, 29, 28) + l(15, 37, 33, AC, 3.4)),
     sello: svg48(`<rect x="6" y="12" width="36" height="24" rx="7" fill="#FFFFFF" stroke="${AC}" stroke-width="3.6"/><rect x="11" y="17" width="26" height="14" rx="4" fill="none" stroke="${C}" stroke-width="2.4"/>` + l(16, 24, 32, G, 3.2)),
     candado: svg48(`<path d="M15,21 V15 A9,9 0 0 1 33,15 V21" fill="none" stroke="${G}" stroke-width="4" stroke-linecap="round"/><rect x="9" y="21" width="30" height="21" rx="5" fill="#FFFFFF" stroke="${AC}" stroke-width="3.6"/><circle cx="24" cy="30.5" r="3" fill="${C}"/><path d="M24,33 V37" stroke="${C}" stroke-width="3" stroke-linecap="round"/>`),
@@ -613,6 +614,7 @@ const HERRAMIENTAS = {
   censurar: { grupo: "anotar", ic: "censurar", nom: "anH_censurar", h: "censurar" },
   marcaagua: { grupo: "anotar", ic: "marcaagua", nom: "hdMarcaAgua", vista: "marca" },
   numeros: { grupo: "anotar", ic: "numeros", nom: "hdNumeros", vista: "numeros" },
+  bates: { grupo: "anotar", ic: "bates", nom: "btTitulo", vista: "bates" },
   encabezado: { grupo: "anotar", ic: "encabezado", nom: "hdEncab", vista: "encabezado" },
   quitaranot: { grupo: "anotar", ic: "quitaranot", nom: "hdQuitarAnot", el: "an-limpiar" },
   formulario: { grupo: "firmar", ic: "editar", nom: "h_formulario", el: "fir-form" },

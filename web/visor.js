@@ -313,6 +313,42 @@ const Visor = (() => {
       b.onclick = e => { e.stopPropagation(); dialogo({ titulo: t("anNotaTitulo"), texto: texto || "—", botones: [{ texto: t("cerrar"), valor: null, clase: "primario" }] }); };
       p.el.appendChild(b);
     });
+    // enlaces (/Link): una capa transparente encima que lleva a la web/correo (preguntando antes) o a la página de destino
+    lista.filter(a => a.annotationType === 2 && !(a.annotationFlags & 2)).forEach(a => {
+      const url = a.url || a.unsafeUrl || "";
+      if (!url && a.dest == null && !a.action) return;
+      const [x0, y0, x1, y1] = vp.convertToViewportRectangle(a.rect);
+      const el = document.createElement("div");
+      el.className = "enlace-pdf";
+      el.title = url ? url.replace(/^mailto:/i, "") : t("enlIr");
+      Object.assign(el.style, { left: Math.min(x0, x1) + "px", top: Math.min(y0, y1) + "px", width: Math.abs(x1 - x0) + "px", height: Math.abs(y1 - y0) + "px" });
+      el.onclick = e => { e.stopPropagation(); seguirEnlace(url, a.dest, a.action); };
+      p.el.appendChild(el);
+    });
+  }
+
+  /** Pulsar un enlace: fuera de la app (solo web y correo, preguntando antes) o a otra página del documento. */
+  async function seguirEnlace(url, dest, accion) {
+    if (url) {
+      if (!/^(https?:\/\/|mailto:)/i.test(url)) { aviso(t("enlNoAbre")); return; }
+      const r = await dialogo({ titulo: t("enlAbrirTitulo"), texto: url.replace(/^mailto:/i, ""),
+        botones: [{ texto: t("cancelar"), valor: null }, { texto: t("enlAbrir"), valor: "ok", clase: "primario" }] });
+      if (r.boton === "ok") Plataforma.abrirEnlace(url);
+      return;
+    }
+    if (!doc) return;
+    let i = -1;
+    try {
+      if (accion) {
+        const act = actual;
+        i = { FirstPage: 0, LastPage: P.length - 1, NextPage: act + 1, PrevPage: act - 1 }[accion];
+        if (i === undefined) i = -1;
+      } else {
+        const d = typeof dest === "string" ? await doc.getDestination(dest) : dest;
+        if (Array.isArray(d) && d.length) i = typeof d[0] === "number" ? d[0] : await doc.getPageIndex(d[0]);
+      }
+    } catch (e) { i = -1; }
+    if (i >= 0 && i < P.length) irA(i); else aviso(t("enlNoAbre"));
   }
 
   /** Espera a que el desplazamiento lleve un rato quieto. */
@@ -330,7 +366,7 @@ const Visor = (() => {
   /** La escala cambió: se queda solo la imagen vieja (se estira con el marco) hasta que se pinte la nueva. */
   function caducar(i) {
     const p = P[i]; parar(p);
-    p.el.querySelectorAll(".textLayer, .nota-pdf").forEach(e => e.remove());
+    p.el.querySelectorAll(".textLayer, .nota-pdf, .enlace-pdf").forEach(e => e.remove());
     p.viejo = !!p.el.querySelector("canvas, img");
   }
   function liberar(i) {

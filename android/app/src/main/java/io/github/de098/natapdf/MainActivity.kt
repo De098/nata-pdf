@@ -233,7 +233,10 @@ class MainActivity : Activity() {
         /** Enlaces (código fuente): al navegador. */
         @JavascriptInterface
         fun abrirEnlace(url: String) = runOnUiThread {
-            if (url.startsWith("https://")) try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) {}
+            // solo webs y correos (los enlaces de los PDF)
+            val m = url.lowercase()
+            if (m.startsWith("https://") || m.startsWith("http://") || m.startsWith("mailto:"))
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) {}
         }
     }
 

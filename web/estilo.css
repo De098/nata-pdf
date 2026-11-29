@@ -554,6 +554,23 @@ del.cmp-menos { background: rgba(192,28,40,.2); text-decoration: line-through; b
 #an-barra .cen-opc button { min-height: 36px; padding: 0 10px; font-size: .9rem; }
 .cen-lista { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
 
+/* Enlaces: capa pulsable del visor, recuadros de la herramienta Enlace y su ventana (enlaces.js, visor.js) */
+.enlace-pdf { position: absolute; z-index: 2; cursor: pointer; border-radius: 2px; }
+.enlace-pdf:hover { background: rgba(26,92,217,.10); }
+#lienzo.an-herr .enlace-pdf { pointer-events: none; }
+.enl-capa { position: absolute; z-index: 5; pointer-events: none; }
+.enl-caja { position: absolute; box-sizing: border-box; background: rgba(26,92,217,.15); border: 2px dashed #1a5cd9; border-radius: 3px;
+  cursor: move; pointer-events: auto; touch-action: none; }
+.enl-caja:hover { background: rgba(26,92,217,.28); }
+.enl-opc { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.enl-opc .cen-est, .enl-tipos { display: flex; flex-wrap: wrap; gap: 4px; }
+.enl-opc button.este, .enl-tipos button.este { border-color: var(--acento); background: var(--acento); color: var(--hoy-texto); }
+#an-barra .enl-opc button { min-height: 36px; padding: 0 10px; font-size: .9rem; }
+.enl-tipos { margin-bottom: 10px; }
+.enl-tipos button { flex: 1; }
+#enl-valor { width: 100%; box-sizing: border-box; margin-bottom: 10px; }
+#caja-dialogo p.nota { white-space: pre-line; }
+
 /* ---------- ESCANEAR ---------- */
 .dos .esc-ancha { grid-column: 1 / -1; min-height: 80px; }
 #escanear .cuerpo { width: 100%; max-width: 560px; margin: 0 auto; padding: 0 16px calc(24px + env(safe-area-inset-bottom)); display: grid; gap: 10px; align-content: start; overflow-y: auto; }

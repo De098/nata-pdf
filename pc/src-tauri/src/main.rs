@@ -42,8 +42,10 @@ fn archivo_inicial() -> Option<String> {
 /// Abre un enlace en el navegador del sistema (solo https, para no ejecutar nada raro).
 #[tauri::command]
 fn abrir_enlace(url: String) -> Result<(), String> {
-    if !url.starts_with("https://") {
-        return Err("solo https".into());
+    // solo webs y correos (los enlaces de los PDF): nada de file:, javascript: ni programas
+    let minus = url.to_ascii_lowercase();
+    if !(minus.starts_with("https://") || minus.starts_with("http://") || minus.starts_with("mailto:")) || url.chars().any(|c| c.is_control()) {
+        return Err("solo https, http o mailto".into());
     }
     #[cfg(target_os = "linux")]
     let r = std::process::Command::new("xdg-open").arg(&url).spawn();

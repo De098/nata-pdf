@@ -481,4 +481,7 @@ window.olvidarCensura = () => {
   l.length = 0; refrescar(); aviso(t("cenOlvidados"));
 };
 
+// enlaces.js: buscar direcciones escritas en el texto con el mismo recorrido de líneas y casillas de letra
+window.TextoPaginas = { recorrerTexto, cajaDeRango };
+
 })();

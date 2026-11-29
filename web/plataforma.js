@@ -176,6 +176,28 @@ const Plataforma = (() => {
       if (tauri && window.__TAURI__.event) window.__TAURI__.event.listen("abrir-archivo", e => { if (e && e.payload) f({ ref: e.payload, nombre: nombreDeRuta(e.payload) }); });
     },
 
+    /** Cerrar la ventana de la app. fn() es async y devuelve true si se puede cerrar (guardado, descartado o sin cambios);
+     *  hayCambios() es síncrona (solo la usa el navegador, que no admite diálogos propios al salir y enseña el aviso nativo).
+     *  PC (Tauri): se cancela el cierre, se pregunta con fn y, si procede, se destruye la ventana. Android: no hace nada. */
+    alPedirCerrar(fn, hayCambios) {
+      if (android) return;
+      if (tauri) {
+        const w = window.__TAURI__.window && window.__TAURI__.window.getCurrentWindow && window.__TAURI__.window.getCurrentWindow();
+        if (!w) return;
+        let preguntando = false;
+        w.onCloseRequested(async ev => {
+          ev.preventDefault();
+          if (preguntando) return;   // ya hay un diálogo abierto
+          preguntando = true;
+          try { if (await fn()) await w.destroy(); }
+          catch (e) { /* si algo falla, la ventana se queda abierta con sus cambios */ }
+          finally { preguntando = false; }
+        });
+        return;
+      }
+      window.addEventListener("beforeunload", ev => { if (hayCambios && hayCambios()) { ev.preventDefault(); ev.returnValue = ""; } });
+    },
+
     /** Compartir el archivo. Devuelve true si se pudo. */
     async compartir(ref, nombreArch, bytes) {
       if (android) { window.NataAndroid.compartir(ref, nombreArch); return true; }

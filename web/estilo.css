@@ -134,6 +134,8 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 #lienzo { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px; width: max-content; min-width: 100%; }
 .pagina { position: relative; flex: none; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.25); overflow: hidden; contain: layout paint style; }
 .pagina canvas, .pagina img { display: block; width: 100%; height: 100%; }
+/* página enorme (zoom alto): el canvas es solo un trozo y se coloca con porcentajes (left/top/width/height en línea) */
+.pagina canvas.banda { position: absolute; }
 .pagina img { object-fit: contain; -webkit-user-drag: none; }
 /* capa de texto de pdf.js: transparente pero seleccionable */
 .textLayer { position: absolute; top: 0; right: 0; bottom: 0; left: 0; overflow: clip; line-height: 1; transform-origin: 0 0; text-align: initial; opacity: 1; -webkit-text-size-adjust: none; text-size-adjust: none; }
@@ -166,14 +168,18 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 
 /* ---------- bandeja «Organizar»: cuadrícula de páginas y botones ---------- */
 #org-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; max-height: 36vh; overflow-y: auto;
-  padding: 6px; background: var(--tarjeta); border-radius: 14px; -webkit-overflow-scrolling: touch; }
-.org-pag { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; min-height: 0;
+  padding: 6px; background: var(--tarjeta); border-radius: 14px; -webkit-overflow-scrolling: touch; position: relative; }
+.org-pag { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px; height: max-content;
   background: none; border: 2px solid transparent; border-radius: 10px; color: var(--suave); font-size: .8rem; }
-.org-pag .hoja { width: 100%; height: 104px; display: flex; align-items: center; justify-content: center; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.3); overflow: hidden; }
+.org-pag .hoja { flex: none; width: 100%; height: 104px; display: flex; align-items: center; justify-content: center; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.3); overflow: hidden; }
 .org-pag .hoja canvas { max-width: 100%; max-height: 100%; display: block; }
 .org-pag.marcada { border-color: var(--acento); background: var(--sel); color: var(--texto); font-weight: 700; }
 .org-pag.marcada::after { content: "✓"; position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; line-height: 22px; text-align: center;
   border-radius: 11px; background: var(--acento); color: var(--hoy-texto); font-size: .85rem; font-weight: 800; }
+.org-pag { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.org-pag.aparta { transition: transform .16s ease; }
+.org-pag.arrastrando { z-index: 5; pointer-events: none; opacity: .92; box-shadow: 0 6px 18px rgba(0,0,0,.35); background: var(--tarjeta); }
+.org-hueco { position: absolute; box-sizing: border-box; border: 2px dashed var(--acento); border-radius: 10px; background: var(--sel); opacity: .6; pointer-events: none; }
 .org-fila { display: flex; gap: 8px; }
 .org-fila > button { flex: 1; min-width: 0; min-height: 46px; border: 2px solid var(--borde); padding: 0 6px; line-height: 1.15; }
 .org-fila > button.primario { border-color: var(--acento); }
@@ -230,10 +236,10 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 #an-barra button.peligro { color: var(--rojo); }
 .an-capa { position: absolute; z-index: 4; pointer-events: none; }
 .an-svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.an-hit { position: absolute; pointer-events: auto; touch-action: none; cursor: move; border: 2px solid transparent; border-radius: 3px; box-sizing: border-box; }
+.an-hit { position: absolute; pointer-events: auto; touch-action: pan-x pan-y; cursor: move; border: 2px solid transparent; border-radius: 3px; box-sizing: border-box; }
 .an-hit:hover { border-color: rgba(53,132,228,.45); }
-.an-hit.an-sel { border: 2px dashed var(--acento); background: rgba(53,132,228,.10); }
-#lienzo.an-dib .pagina { touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+.an-hit.an-sel { touch-action: none; border: 2px dashed var(--acento); background: rgba(53,132,228,.10); }
+#lienzo.an-dib .pagina { touch-action: pan-x pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; }
 @media (min-width: 900px) { #an-barra .an-solo-movil { display: none; } }
 
 /* ---------- AJUSTES ---------- */

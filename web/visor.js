@@ -13,6 +13,7 @@ const Visor = (() => {
   const ZOOM_MIN = 0.1, ZOOM_MAX = 5;
   const MAX_PIXELES = 16e6;                  // tope de píxeles de un canvas (el móvil se quedaría sin memoria)
   const MINI_ANCHO = 120;                    // ancho de las miniaturas (PC)
+  const BANDA_PX = 5e6;                      // por encima de estos píxeles de pantalla una página se pinta solo por TROZOS (lo visible y algo más)
 
   let pdfjs = null;
   let cb = {};                               // llamadas hacia fuera: pagina(i, n), zoom(pct)
@@ -26,7 +27,8 @@ const Visor = (() => {
   let busq = { token: 0, res: [], k: -1, texto: "" };
   let miniObs = null, miniCola = Promise.resolve();
   let ultimoScroll = 0;
-  let anim = null;                           // animación de zoom de los botones: {raf, f, z}
+  let anim = null;                           // animación de zoom de los botones: {raf, z}
+  let gesto = null;                          // zoom en curso (pellizco, Ctrl+rueda o botones): ver abrirGesto()
   const PINTAR = 1, GUARDAR = 2.5;           // pantallas por arriba/abajo: se pintan / se conservan
 
   async function cargarPdfjs() {
@@ -41,7 +43,7 @@ const Visor = (() => {
   /** Enlaza el visor con la página: contenedor con scroll, lienzo (donde van las páginas) y columna de miniaturas. */
   function iniciar(o) {
     cont = o.contenedor; lienzo = o.lienzo; minis = o.miniaturas || null; cb = o.alCambiar || {};
-    cont.addEventListener("scroll", () => { ultimoScroll = performance.now(); if (!pendiente) { pendiente = true; requestAnimationFrame(() => { pendiente = false; actualizar(); }); } }, { passive: true });
+    cont.addEventListener("scroll", () => { ultimoScroll = performance.now(); if (!pendiente && !gesto) { pendiente = true; requestAnimationFrame(() => { pendiente = false; actualizar(); }); } }, { passive: true });
     gestos();
     let anchoPrev = 0, t = null;
     new ResizeObserver(() => {
@@ -98,6 +100,7 @@ const Visor = (() => {
   /** Libera todo: se llama al volver al inicio. */
   function cerrar() {
     if (anim) { cancelAnimationFrame(anim.raf); anim = null; }
+    if (gesto) { clearTimeout(gesto.t); cancelAnimationFrame(gesto.raf); gesto = null; }
     if (lienzo) quitarPrevia();
     busq.token++; busq = { token: busq.token, res: [], k: -1, texto: "" };
     P.forEach((p, i) => { if (p.vivo) liberar(i); });
@@ -133,7 +136,7 @@ const Visor = (() => {
     P.forEach((p, i) => {
       const el = document.createElement("div");
       el.className = "pagina"; el.dataset.n = i + 1;
-      p.el = el; p.vivo = false; p.viejo = false; p.token = 0; p.tarea = null; p.capa = null;
+      p.el = el; p.vivo = false; p.viejo = false; p.token = 0; p.gen = 0; p.tarea = null; p.capa = null; p.banda = false; p.region = null; p.refrescar = false;
       lienzo.appendChild(el);
     });
   }
@@ -189,44 +192,85 @@ const Visor = (() => {
     const n = paginaEn(y0 + H * 0.33);
     if (n !== actual || cb.primera !== true) { actual = n; cb.primera = true; cb.pagina && cb.pagina(actual, P.length); soltarMarca(); }
     cb.mover && cb.mover();
-    P.forEach((p, i) => { if ((p.vivo || p.viejo) && (i < gDesde || i > gHasta)) liberar(i); });
-    for (let i = desde; i <= hasta; i++) if (!P[i].vivo && !cola.includes(i)) cola.push(i);
+    P.forEach((p, i) => {
+      if ((p.vivo || p.viejo) && (i < gDesde || i > gHasta)) liberar(i);
+      else if (p.tarea && (i < desde || i > hasta)) liberar(i);   // se estaba pintando y ya salió de la zona: no gastar tiempo en ella
+    });
+    for (let i = desde; i <= hasta; i++) {
+      const p = P[i];
+      if (!p.vivo) { if (!cola.includes(i)) cola.push(i); }
+      // página pintada por trozos y lo que se ve (o está a punto de verse) ya no cabe en el trozo: se repinta el trozo
+      else if (p.banda && !p.viejo && !p.tarea && !p.refrescar && !cubierta(p, i)) { p.refrescar = true; if (!cola.includes(i)) cola.push(i); }
+    }
     cola.sort((x, y) => Math.abs(x - actual) - Math.abs(y - actual));
     bombear();
   }
 
   function bombear() {
-    while (activos < 2 && cola.length) {
-      const i = cola.shift();
-      if (i < desde || i > hasta || P[i].vivo) continue;
+    while (!gesto && activos < 2 && cola.length) {
+      const i = cola.shift(), p = P[i];
+      if (i < desde || i > hasta || (p.vivo && !p.refrescar)) continue;
       activos++;
-      dibujar(i).catch(() => {}).finally(() => { activos--; bombear(); });
+      dibujar(i, p.vivo && p.refrescar).catch(() => {}).finally(() => { activos--; bombear(); });
     }
   }
 
-  async function dibujar(i) {
-    const p = P[i]; p.vivo = true; const mi = ++p.token; const e = esc(); p.escDibujada = e; p.anchoDibujado = p.pw;
+  /** Parte de la página i (en px de CSS, coordenadas de la página) que cae dentro de la ventana ensanchada kv veces
+   *  su alto por arriba y por abajo y kh veces su ancho por los lados. Puede salir vacía (w o h <= 0). */
+  function trozoVisible(i, kv, kh) {
+    const p = P[i], H = cont.clientHeight, W = cont.clientWidth;
+    const izq = p.el.offsetLeft, arr = tops[i];
+    const x0 = Math.max(0, Math.floor(cont.scrollLeft - kh * W - izq)), x1 = Math.min(p.pw, Math.ceil(cont.scrollLeft + W + kh * W - izq));
+    const y0 = Math.max(0, Math.floor(cont.scrollTop - kv * H - arr)), y1 = Math.min(p.ph, Math.ceil(cont.scrollTop + H + kv * H - arr));
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  /** ¿El trozo pintado de la página i cubre lo que se ve ahora (con un pequeño margen)? */
+  function cubierta(p, i) {
+    if (!p.region) return true;
+    const n = trozoVisible(i, 0.25, 0.15), r = p.region;
+    if (n.w <= 0 || n.h <= 0) return true;
+    return n.x >= r.x && n.y >= r.y && n.x + n.w <= r.x + r.w && n.y + n.h <= r.y + r.h;
+  }
+
+  async function dibujar(i, refrescar) {
+    const p = P[i]; if (!refrescar) p.vivo = true;
+    p.refrescar = false;
+    const mi = refrescar ? p.token : ++p.token, mg = ++p.gen, e = esc(); p.escDibujada = e; p.anchoDibujado = p.pw;
     if (modo === "imagen") {
       const im = new Image(); im.src = urlImagen; im.draggable = false; im.alt = "";
       p.el.replaceChildren(im); return;
     }
     const page = await doc.getPage(i + 1);
-    if (!p.vivo || p.token !== mi) return;
+    if (!p.vivo || p.token !== mi || p.gen !== mg) return;
     const vp = page.getViewport({ scale: e });
     let f = Math.min(window.devicePixelRatio || 1, 3);
-    while (f > 1 && p.pw * f * p.ph * f > MAX_PIXELES) f -= 0.25;
+    // páginas enormes (zoom alto): solo se pinta el trozo que se ve y un margen, no los millones de píxeles de toda la página
+    const banda = p.pw * f * p.ph * f > BANDA_PX;
+    let r = { x: 0, y: 0, w: p.pw, h: p.ph };
+    if (banda) {
+      r = trozoVisible(i, 0.8, 0.4);
+      if (r.w <= 0 || r.h <= 0) r = { x: 0, y: 0, w: Math.min(p.pw, cont.clientWidth), h: Math.min(p.ph, cont.clientHeight) };
+      r.w = Math.max(1, r.w); r.h = Math.max(1, r.h);
+    }
+    while (f > 1 && r.w * f * r.h * f > MAX_PIXELES) f -= 0.25;
     // se pinta en un canvas fuera de la página y se pone entero al acabar (sin ver media página ni un hueco en blanco).
     // El canvas mide justo el marco × píxeles de pantalla: así no se reescala al mostrarlo y el texto sale nítido.
     const cv = document.createElement("canvas");
-    cv.width = Math.max(1, Math.round(p.pw * f)); cv.height = Math.max(1, Math.round(p.ph * f));
-    const sx = cv.width / vp.width, sy = cv.height / vp.height;
-    p.tarea = page.render({ canvasContext: cv.getContext("2d", { alpha: false }), viewport: vp, transform: [sx, 0, 0, sy, 0, 0], background: "#fff" });
+    cv.width = Math.max(1, Math.round(r.w * f)); cv.height = Math.max(1, Math.round(r.h * f));
+    const sx = banda ? p.pw * f / vp.width : cv.width / vp.width, sy = banda ? p.ph * f / vp.height : cv.height / vp.height;
+    p.tarea = page.render({ canvasContext: cv.getContext("2d", { alpha: false }), viewport: vp, transform: [sx, 0, 0, sy, -r.x * f, -r.y * f], background: "#fff" });
     try { await p.tarea.promise; } catch (er) { cv.width = 0; cv.height = 0; return; }   // cancelada al liberar
-    if (!p.vivo || p.token !== mi) { cv.width = 0; cv.height = 0; return; }
+    if (!p.vivo || p.token !== mi || p.gen !== mg) { cv.width = 0; cv.height = 0; return; }
     p.tarea = null;
-    vaciarCanvas(p); p.el.replaceChildren(cv); p.viejo = false;
+    if (banda) {
+      // en porcentajes: si la página cambia de tamaño (zoom) el trozo viejo se estira con ella hasta que llegue el nuevo
+      cv.className = "banda";
+      Object.assign(cv.style, { left: 100 * r.x / p.pw + "%", top: 100 * r.y / p.ph + "%", width: 100 * r.w / p.pw + "%", height: 100 * r.h / p.ph + "%" });
+    }
+    p.el.querySelectorAll(":scope > canvas, :scope > img").forEach(c => { if (c.tagName === "CANVAS") { c.width = 0; c.height = 0; } c.remove(); });
+    p.el.prepend(cv); p.viejo = false; p.banda = banda; p.region = banda ? r : null;
     // la capa de texto son cientos de elementos: se monta cuando se para el desplazamiento (sin ocupar el hueco de pintado)
-    capaTexto(i, page, vp, e, mi);
+    if (!refrescar) capaTexto(i, page, vp, e, mi);
   }
 
   async function capaTexto(i, page, vp, e, mi) {
@@ -272,7 +316,7 @@ const Visor = (() => {
   function vaciarCanvas(p) { p.el.querySelectorAll("canvas").forEach(c => { c.width = 0; c.height = 0; }); }
   /** Para lo que se esté pintando y quita la capa de texto y las notas (para volver a pintar o para liberar). */
   function parar(p) {
-    p.vivo = false; p.token++;
+    p.vivo = false; p.token++; p.refrescar = false; p.banda = false; p.region = null;
     try { if (p.tarea) p.tarea.cancel(); } catch (e) { /* ya terminada */ }
     p.tarea = null;
     if (p.capa) { try { p.capa.cancel(); } catch (e) { /* ya terminada */ } p.capa = null; }
@@ -294,33 +338,73 @@ const Visor = (() => {
   /** Cambia el zoom relativo (1 = base) manteniendo fijo el punto (cx, cy) de la ventana. */
   // El punto se fija por página (qué página y en qué fracción de ella), no por píxeles de todo el documento: los huecos
   // entre páginas no crecen con el zoom y las páginas estrechas van centradas, así que escalar la posición entera
-  // daba un salto (decenas de px a mitad de un PDF largo).
-  function ponerZoom(z, cx, cy) {
+  // daba un salto (decenas de px a mitad de un PDF largo). «anc» ({i, fx, fy}) es ese punto si ya se midió al empezar un gesto.
+  function ponerZoom(z, cx, cy, anc) {
     z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
     if (!P.length) { zoom = z; return; }
     if (cx == null) { cx = cont.clientWidth / 2; cy = cont.clientHeight / 2; }
-    const i = paginaEn(cont.scrollTop + cy), p = P[i];
-    const fy = (cont.scrollTop + cy - tops[i]) / p.ph, fx = (cont.scrollLeft + cx - p.el.offsetLeft) / p.pw;
+    if (!anc) anc = puntoDePagina(cx, cy);
+    const p = P[anc.i];
     zoom = z; recolocar(false, true);
-    cont.scrollLeft = p.el.offsetLeft + fx * p.pw - cx;
-    cont.scrollTop = tops[i] + fy * p.ph - cy;
+    // todo en el mismo fotograma: tamaños nuevos (los canvas viejos se estiran) y posición nueva, sin saltos
+    cont.scrollLeft = p.el.offsetLeft + anc.fx * p.pw - cx;
+    cont.scrollTop = tops[anc.i] + anc.fy * p.ph - cy;
     actualizar();
   }
   const limitar = z => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
+  /** Qué página hay bajo el punto (cx, cy) de la ventana y en qué fracción de ella. */
+  function puntoDePagina(cx, cy) {
+    const i = paginaEn(cont.scrollTop + cy), p = P[i];
+    return { i, fy: (cont.scrollTop + cy - tops[i]) / p.ph, fx: (cont.scrollLeft + cx - p.el.offsetLeft) / p.pw };
+  }
+
+  // Un «gesto» de zoom (pellizco, Ctrl+rueda, botones) NO toca las páginas mientras dura: solo mueve una transformación
+  // CSS del lienzo entero (translate + scale, en la GPU) en cada fotograma. El punto del documento que estaba bajo los
+  // dedos (ax, ay) se mantiene bajo (cx, cy), que sigue a los dedos; el desplazamiento propio del navegador se compensa
+  // leyendo el scroll real en cada fotograma. Al terminar se cambia el tamaño real de las páginas y el scroll de una vez.
+  function abrirGesto(cx, cy) {
+    const g = { f: 1, cx, cy, ax: cont.scrollLeft + cx, ay: cont.scrollTop + cy, z0: zoom, raf: 0, t: 0, anim: false, ...puntoDePagina(cx, cy) };
+    gesto = g;
+    lienzo.style.willChange = "transform"; lienzo.style.transformOrigin = "0 0";
+    return g;
+  }
+  function aplicarGesto(g) {
+    let ax = g.ax, cx = g.cx;
+    // si a ese tamaño las páginas siguen cabiendo a lo ancho, al confirmar quedarán centradas: se escala desde el centro
+    const anchoMax = Math.max(...P.map(p => p.pw || 0));
+    if (anchoMax * g.f + 2 * MARGEN <= cont.clientWidth) { ax = lienzo.offsetWidth / 2; cx = cont.clientWidth / 2; }
+    const tx = cx + cont.scrollLeft - g.f * ax, ty = g.cy + cont.scrollTop - g.f * g.ay;
+    lienzo.style.transform = "translate3d(" + tx + "px," + ty + "px,0) scale(" + g.f + ")";
+    cb.zoom && cb.zoom(Math.round(g.z0 * g.f * 100));
+  }
+  function pedirGesto(g) {
+    if (g.raf) return;
+    g.raf = requestAnimationFrame(() => { g.raf = 0; if (gesto === g) aplicarGesto(g); });
+  }
+  function cerrarGesto() {
+    const g = gesto; if (!g) return;
+    gesto = null; clearTimeout(g.t); cancelAnimationFrame(g.raf);
+    quitarPrevia();
+    if (Math.abs(g.f - 1) > 0.005) ponerZoom(g.z0 * g.f, g.cx, g.cy, g); else actualizar();
+  }
+  function quitarPrevia() { lienzo.style.transform = ""; lienzo.style.transformOrigin = ""; lienzo.style.willChange = ""; }
+
   /** Botones y teclado: el cambio se anima (escala CSS durante 160 ms) y al final se pinta nítido. */
   function animarZoom(z) {
     if (!P.length) return;
+    if (gesto && !gesto.anim) return;                  // hay un pellizco o una rueda en curso
     z = limitar(z);
-    const cx = cont.clientWidth / 2, cy = cont.clientHeight / 2;
-    const f0 = anim ? anim.f : 1, f1 = z / zoom, t0 = performance.now(), D = 160;
+    const g = gesto || abrirGesto(cont.clientWidth / 2, cont.clientHeight / 2); g.anim = true;
+    const f0 = g.f, f1 = z / g.z0, t0 = performance.now(), D = 160;
     if (anim) cancelAnimationFrame(anim.raf);
-    anim = { f: f0, z, raf: 0 };
+    anim = { z, raf: 0 };
     const paso = ahora => {
+      if (gesto !== g) return;
       const k = Math.min(1, (ahora - t0) / D), s = 1 - Math.pow(1 - k, 3);
-      anim.f = f0 + (f1 - f0) * s;
-      previsualizar(anim.f, cx, cy);
+      g.f = f0 + (f1 - f0) * s;
+      aplicarGesto(g);
       if (k < 1) { anim.raf = requestAnimationFrame(paso); return; }
-      anim = null; quitarPrevia(); ponerZoom(z, cx, cy);
+      anim = null; cerrarGesto();
     };
     anim.raf = requestAnimationFrame(paso);
   }
@@ -329,57 +413,45 @@ const Visor = (() => {
   const zoomMenos = () => animarZoom(zoomDestino() / 1.25);
   const zoomA100 = () => animarZoom(1);
 
-  /** Vista previa del zoom con una transformación CSS (barata); se confirma al soltar. */
-  function previsualizar(f, cx, cy) { previsualizarEn(f, cont.scrollLeft + cx, cont.scrollTop + cy); }
-  function previsualizarEn(f, px, py) {
-    // si a ese tamaño las páginas siguen cabiendo a lo ancho, al confirmar quedarán centradas: se escala desde el centro
-    const anchoMax = Math.max(...P.map(p => p.pw || 0));
-    if (anchoMax * f + 2 * MARGEN <= cont.clientWidth) px = lienzo.offsetWidth / 2;
-    lienzo.style.transformOrigin = px + "px " + py + "px";
-    lienzo.style.transform = "scale(" + f + ")";
-  }
-  function quitarPrevia() { lienzo.style.transform = ""; lienzo.style.transformOrigin = ""; }
-
   function gestos() {
-    let pinch = null;
     const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-    // Todas PASIVAS: con una escucha que puede cancelar, el móvil espera al JS en cada movimiento del dedo antes de
-    // desplazar, y si está pintando una página el desplazamiento va a trompicones. Sin cancelar, los dos dedos
-    // también arrastran la vista; el punto del documento bajo los dedos (px, py) se sigue y se coloca al soltar.
+    let d0 = 0;
+    const centro = e => { const [a, b] = e.touches, r = cont.getBoundingClientRect(); return [(a.clientX + b.clientX) / 2 - r.left, (a.clientY + b.clientY) / 2 - r.top]; };
     cont.addEventListener("touchstart", e => {
       if (e.touches.length === 2 && P.length) {
-        const [a, b] = e.touches, r = cont.getBoundingClientRect();
-        const cx = (a.clientX + b.clientX) / 2 - r.left, cy = (a.clientY + b.clientY) / 2 - r.top;
-        pinch = { d: dist(a, b), px: cont.scrollLeft + cx, py: cont.scrollTop + cy, f: 1, z0: zoom, raf: 0 };
+        if (gesto) { if (!gesto.anim) return; if (anim) { cancelAnimationFrame(anim.raf); anim = null; } cerrarGesto(); }
+        d0 = dist(e.touches[0], e.touches[1]);
+        if (d0 < 1) return;
+        const [cx, cy] = centro(e); abrirGesto(cx, cy);
       }
     }, { passive: true });
+    // PASIVA a propósito: una escucha que puede cancelar hace que el navegador espere al JS antes de empezar cada
+    // desplazamiento con un dedo, y si está pintando una página va a trompicones. El zoom propio del navegador ya lo
+    // quita touch-action: pan-x pan-y, y si los dos dedos desplazan algo, la transformación lo compensa en cada fotograma.
     cont.addEventListener("touchmove", e => {
-      if (!pinch || e.touches.length !== 2) return;
-      let f = dist(e.touches[0], e.touches[1]) / pinch.d;
-      pinch.f = Math.min(ZOOM_MAX / pinch.z0, Math.max(ZOOM_MIN / pinch.z0, f));
-      if (!pinch.raf) pinch.raf = requestAnimationFrame(() => { if (!pinch) return; pinch.raf = 0; previsualizarEn(pinch.f, pinch.px, pinch.py); });
+      if (e.touches.length < 2) return;
+      const g = gesto; if (!g || g.anim || !(d0 >= 1)) return;
+      g.f = Math.min(ZOOM_MAX / g.z0, Math.max(ZOOM_MIN / g.z0, dist(e.touches[0], e.touches[1]) / d0));
+      [g.cx, g.cy] = centro(e);
+      pedirGesto(g);
     }, { passive: true });
-    const fin = e => {
-      if (pinch && e.touches.length < 2) {
-        const p = pinch; pinch = null; cancelAnimationFrame(p.raf); quitarPrevia();
-        if (Math.abs(p.f - 1) > 0.02) ponerZoom(p.z0 * p.f, p.px - cont.scrollLeft, p.py - cont.scrollTop);
-      }
-    };
+    const fin = e => { if (gesto && !gesto.anim && !gesto.rueda && e.touches.length < 2) cerrarGesto(); };
     cont.addEventListener("touchend", fin, { passive: true });
     cont.addEventListener("touchcancel", fin, { passive: true });
 
-    // Ctrl + rueda (PC): vista previa y confirmación 150 ms después de la última vuelta
-    let rueda = null;
+    // Ctrl + rueda (PC) y pellizco del touchpad (llega como rueda con Ctrl): transformación continua y se confirma
+    // 150 ms después de la última vuelta; como el punto ya está fijado no hay salto al confirmar.
     cont.addEventListener("wheel", e => {
       if (!e.ctrlKey || !P.length) return;
       e.preventDefault();
-      if (anim) { cancelAnimationFrame(anim.raf); const z = anim.z; anim = null; quitarPrevia(); ponerZoom(z); }
-      const r = cont.getBoundingClientRect();
-      if (!rueda) rueda = { f: 1, cx: e.clientX - r.left, cy: e.clientY - r.top, z0: zoom, t: null };
-      rueda.f = Math.min(ZOOM_MAX / rueda.z0, Math.max(ZOOM_MIN / rueda.z0, rueda.f * Math.exp(-e.deltaY * 0.0015)));
-      previsualizar(rueda.f, rueda.cx, rueda.cy);
-      clearTimeout(rueda.t);
-      rueda.t = setTimeout(() => { const w = rueda; rueda = null; quitarPrevia(); ponerZoom(w.z0 * w.f, w.cx, w.cy); }, 150);
+      if (gesto && !gesto.rueda) { if (!gesto.anim) return; if (anim) { cancelAnimationFrame(anim.raf); anim = null; } cerrarGesto(); }
+      if (!gesto) { const r = cont.getBoundingClientRect(); abrirGesto(e.clientX - r.left, e.clientY - r.top).rueda = true; }
+      const g = gesto;
+      // la rueda del ratón da saltos grandes (±100); el pellizco del touchpad, valores pequeños y con decimales
+      const k = Math.abs(e.deltaY) < 20 ? 0.01 : 0.0015;
+      g.f = Math.min(ZOOM_MAX / g.z0, Math.max(ZOOM_MIN / g.z0, g.f * Math.exp(-e.deltaY * k)));
+      pedirGesto(g);
+      clearTimeout(g.t); g.t = setTimeout(() => { if (gesto === g) cerrarGesto(); }, 150);
     }, { passive: false });
   }
 

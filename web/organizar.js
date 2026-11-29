@@ -67,6 +67,7 @@ function herramientasOrganizar(c) {
     grid.appendChild(p); obsOrg.observe(p);
   }
   contarMarcadas();
+  enlazarArrastreOrg(grid);
 
   $("org-todas").onclick = () => { for (let i = 0; i < n; i++) selOrg.add(i); marcarTodoEnCuadricula(); };
   $("org-ninguna").onclick = () => { selOrg.clear(); marcarTodoEnCuadricula(); };
@@ -84,6 +85,108 @@ function contarMarcadas() { const e = $("org-cuenta"); if (e) e.textContent = t(
 function marcarTodoEnCuadricula() {
   $("org-grid").querySelectorAll(".org-pag").forEach(p => p.classList.toggle("marcada", selOrg.has(+p.dataset.i)));
   contarMarcadas();
+}
+
+// ---------------------------------------------------------------- reordenar arrastrando (Pointer Events: ratón y dedo)
+// Ratón: se levanta al mover más de 6 px. Dedo: hay que mantener pulsado ~250 ms sin moverse (si no, es desplazamiento normal).
+// Las demás miniaturas se apartan con un transform para dejar el hueco; al soltar se aplica el orden con UNA sola editarDoc.
+function enlazarArrastreOrg(grid) {
+  let e = null, bloqueaClic = false;
+  grid.addEventListener("click", ev => { if (bloqueaClic) { ev.stopPropagation(); ev.preventDefault(); } }, true);
+  grid.addEventListener("contextmenu", ev => { if (e && e.tactil) ev.preventDefault(); });
+  // tras levantar con el dedo, el desplazamiento táctil se bloquea SOLO mientras dura el arrastre
+  grid.addEventListener("touchmove", ev => { if (e && e.activo && ev.cancelable) ev.preventDefault(); }, { passive: false });
+
+  function levantar() {
+    clearTimeout(e.timer);
+    const todas = Array.from(grid.querySelectorAll(".org-pag")), i0 = +e.pag.dataset.i;
+    e.todas = todas;
+    e.grupo = selOrg.has(i0) && selOrg.size > 1 ? marcadas().filter(i => i < todas.length) : [i0];
+    e.rects = todas.map(p => ({ x: p.offsetLeft, y: p.offsetTop, w: p.offsetWidth, h: p.offsetHeight }));
+    e.resto = todas.map((_, k) => k).filter(k => !e.grupo.includes(k));
+    e.st0 = grid.scrollTop; e.ins = -1;
+    e.hueco = document.createElement("div"); e.hueco.className = "org-hueco"; grid.appendChild(e.hueco);
+    todas.forEach((p, k) => p.classList.add(e.grupo.includes(k) ? "arrastrando" : "aparta"));
+    try { e.pag.setPointerCapture(e.id); } catch (x) { /* sin captura */ }
+    e.activo = true; bloqueaClic = true;
+    if (navigator.vibrate && e.tactil) try { navigator.vibrate(15); } catch (x) { /* sin vibración */ }
+    e.raf = requestAnimationFrame(autodesplazar);
+    actualizar();
+  }
+
+  /** Coloca lo levantado bajo el puntero y calcula en qué hueco caería. */
+  function actualizar() {
+    const gr = grid.getBoundingClientRect(), m = e.grupo.length;
+    const dx = e.x - e.x0, dy = e.y - e.y0 + (grid.scrollTop - e.st0);
+    e.grupo.forEach(k => { e.todas[k].style.transform = `translate(${dx}px,${dy}px)`; });
+    const px = e.x - gr.left + grid.scrollLeft, py = e.y - gr.top + grid.scrollTop;
+    // el hueco de la cuadrícula cuyo centro queda más cerca del puntero (soltar sobre una página = ocupar su puesto)
+    let ins = 0, mejor = Infinity;
+    e.rects.forEach((q, r) => { const d = Math.hypot(px - (q.x + q.w / 2), py - (q.y + q.h / 2)); if (d < mejor) { mejor = d; ins = r; } });
+    ins = Math.min(ins, e.resto.length);
+    if (ins === e.ins) return;
+    e.ins = ins;
+    e.resto.forEach((k, r) => {
+      const a = e.rects[k], b = e.rects[r < ins ? r : r + m];
+      e.todas[k].style.transform = `translate(${b.x - a.x}px,${b.y - a.y}px)`;
+    });
+    const h = e.rects[ins], st = e.hueco.style;
+    st.left = h.x + "px"; st.top = h.y + "px"; st.width = h.w + "px"; st.height = h.h + "px";
+  }
+
+  function autodesplazar() {
+    if (!e || !e.activo) return;
+    const gr = grid.getBoundingClientRect(), borde = 36;
+    let v = 0;
+    if (e.y < gr.top + borde) v = -Math.ceil((gr.top + borde - e.y) / 4);
+    else if (e.y > gr.bottom - borde) v = Math.ceil((e.y - (gr.bottom - borde)) / 4);
+    if (v) { grid.scrollTop += Math.max(-18, Math.min(18, v)); actualizar(); }
+    e.raf = requestAnimationFrame(autodesplazar);
+  }
+
+  function fin(aplicar) {
+    const s = e; e = null;
+    clearTimeout(s.timer); cancelAnimationFrame(s.raf);
+    document.removeEventListener("pointermove", mover); document.removeEventListener("pointerup", soltar); document.removeEventListener("pointercancel", cancelar);
+    if (!s.activo) return;
+    try { s.pag.releasePointerCapture(s.id); } catch (x) { /* ya soltado */ }
+    setTimeout(() => { bloqueaClic = false; }, 60);
+    const orden = s.resto.slice(); orden.splice(s.ins, 0, ...s.grupo);
+    const cambia = aplicar && orden.some((k, j) => k !== j);
+    if (!cambia) {   // vuelve a su sitio
+      s.todas.forEach(p => { p.classList.remove("arrastrando", "aparta"); p.style.transform = ""; }); s.hueco.remove(); return;
+    }
+    contarUso("reordenar");
+    const sel = new Set(selOrg);
+    editarDoc(d => {
+      const pgs = orden.map(i => d.getPage(i));
+      for (let k = pgs.length - 1; k >= 0; k--) d.removePage(k);
+      pgs.forEach(p => d.addPage(p));
+      // la selección sigue a sus páginas; si se arrastró una sin marcar, se mantiene lo que había
+      return orden.map((i, j) => (sel.has(i) ? j : -1)).filter(j => j >= 0);
+    }).then(ok => { if (!ok) { s.todas.forEach(p => { p.classList.remove("arrastrando", "aparta"); p.style.transform = ""; }); s.hueco.remove(); } });
+  }
+  const soltar = () => { if (e) fin(true); };
+  const cancelar = () => { if (e) fin(false); };
+  function mover(ev) {
+    if (!e || ev.pointerId !== e.id) return;
+    e.x = ev.clientX; e.y = ev.clientY;
+    if (!e.activo) {
+      const d = Math.hypot(e.x - e.x0, e.y - e.y0);
+      if (!e.tactil && d > 6) levantar();
+      else if (e.tactil && d > 8) fin(false);   // se movió antes de tiempo: es desplazamiento
+      return;
+    }
+    ev.preventDefault();
+    actualizar();
+  }
+  grid.addEventListener("pointerdown", ev => {
+    if (e || ocupadoOrg || (ev.pointerType === "mouse" && ev.button !== 0)) return;
+    const pag = ev.target.closest(".org-pag"); if (!pag) return;
+    e = { pag, id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, x: ev.clientX, y: ev.clientY, tactil: ev.pointerType !== "mouse", activo: false, timer: null };
+    if (e.tactil) e.timer = setTimeout(() => { if (e && !e.activo) levantar(); }, 250);
+    document.addEventListener("pointermove", mover); document.addEventListener("pointerup", soltar); document.addEventListener("pointercancel", cancelar);
+  });
 }
 
 // ---------------------------------------------------------------- cambios en el documento

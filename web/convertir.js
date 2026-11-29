@@ -90,7 +90,6 @@ function crearZip(archivos) {
 
 // ---------------------------------------------------------------- bandeja «Convertir»
 let cvVista = null;   // null = lista de herramientas; "imagenes" o "comprimir" = su formulario
-const NIVELES = { poco: [150, 0.8], medio: [110, 0.6], mucho: [80, 0.45] };
 
 function herramientasConvertir(c) {
   if (!Visor.abierto()) { c.insertAdjacentHTML("beforeend", `<p class="nota">${eh(t("orgSoloPdf"))}</p>`); return; }
@@ -138,9 +137,8 @@ function formularioComprimir(c) {
     `<h3 class="cv-sub">${eh(t("cvComprimir"))}</h3><p class="nota">${eh(t("cvComprimirAyuda"))}</p>` +
     campoCv("cvc-nivel", "cvNivel", [["poco", t("cvPoco")], ["medio", t("cvMedio")], ["mucho", t("cvMucho")]], "medio") +
     `<div class="org-fila"><button id="cvc-ir" class="primario">${eh(t("cvComprimir"))}</button></div>`);
-  $("cvc-ir").onclick = () => contarUso("comprimir") || rehacerComoImagenes({ ...parametrosNivel($("cvc-nivel").value), gris: false, comprimir: true });
+  $("cvc-ir").onclick = () => contarUso("comprimir") || comprimirPdf($("cvc-nivel").value);
 }
-const parametrosNivel = n => ({ ppp: NIVELES[n][0], calidad: NIVELES[n][1] });
 
 /** Páginas elegidas en el formulario → array de índices (o null si no es válido). */
 function paginasElegidas() {
@@ -179,6 +177,107 @@ async function pdfAImagenes() {
   finally { ocupadoCv = false; ocupado(false); if (d) d.destroy(); }
 }
 
+// ---------------------------------------------------------------- ordenar el texto de una página (columnas, párrafos)
+const medianaCv = a => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 10; };
+/** Items de pdf.js → trozos de línea {x0,x1,y,h,s} en coordenadas de pantalla (y hacia abajo, con el giro de la página). */
+function trozosDePagina(items, vt) {
+  const pt = (x, y) => [vt[0] * x + vt[2] * y + vt[4], vt[1] * x + vt[3] * y + vt[5]];
+  const its = [];
+  for (const it of items) {
+    if (typeof it.str !== "string" || !it.str.trim() || !it.transform) continue;
+    const tr = it.transform, m = Math.hypot(tr[0], tr[1]) || 1;
+    const [xa, ya] = pt(tr[4], tr[5]);
+    const [xb, yb] = pt(tr[4] + tr[0] / m * (it.width || 0), tr[5] + tr[1] / m * (it.width || 0));
+    const h = Math.abs(it.height) || Math.hypot(tr[2], tr[3]) || 10;
+    its.push({ x0: Math.min(xa, xb), x1: Math.max(xa, xb), y: ya, h, s: it.str });
+  }
+  // 1) agrupar en filas por y (tolerancia según el alto de la letra)
+  its.sort((a, b) => a.y - b.y || a.x0 - b.x0);
+  const filas = [];
+  for (const it of its) {
+    const f = filas[filas.length - 1];
+    if (f && Math.abs(it.y - f.y) <= 0.4 * Math.min(it.h, f.h)) { f.its.push(it); f.y = (f.y * (f.its.length - 1) + it.y) / f.its.length; f.h = Math.max(f.h, it.h); }
+    else filas.push({ y: it.y, h: it.h, its: [it] });
+  }
+  // 2) cada fila se corta en trozos donde hay un hueco grande (posible calle entre columnas)
+  const trozos = [];
+  for (const f of filas) {
+    f.its.sort((a, b) => a.x0 - b.x0);
+    let cur = null;
+    for (const it of f.its) {
+      const hueco = cur ? it.x0 - cur.x1 : 0;
+      if (cur && hueco <= 1.2 * f.h) {
+        const sp = hueco > 0.12 * f.h && !/\s$/.test(cur.s) && !/^\s/.test(it.s) ? " " : "";
+        cur.s += sp + it.s; cur.x1 = Math.max(cur.x1, it.x1);
+      } else { if (cur) trozos.push(cur); cur = { x0: it.x0, x1: it.x1, y: f.y, h: f.h, s: it.s }; }
+    }
+    if (cur) trozos.push(cur);
+  }
+  trozos.forEach(z => { z.s = z.s.replace(/\s+/g, " ").trim(); });
+  return trozos.filter(z => z.s);
+}
+/** Busca una calle vertical vacía que separe columnas; null si no hay. */
+function buscarCalle(segs) {
+  if (segs.length < 6) return null;
+  const xmin = Math.min(...segs.map(s => s.x0)), xmax = Math.max(...segs.map(s => s.x1)), W = xmax - xmin;
+  const estrechos = segs.filter(s => s.x1 - s.x0 < 0.6 * W).sort((a, b) => a.x0 - b.x0);
+  if (estrechos.length < 6) return null;
+  const hMed = medianaCv(segs.map(s => s.h)), minAncho = Math.max(8, 1.5 * hMed);
+  const huecos = [];
+  let fin = estrechos[0].x1;
+  for (const s of estrechos) { if (s.x0 - fin >= minAncho) huecos.push([fin, s.x0]); fin = Math.max(fin, s.x1); }
+  let mejor = null;
+  for (const [g0, g1] of huecos.sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))) {
+    const cruzan = segs.filter(s => s.x0 < g1 && s.x1 > g0);
+    const izq = segs.filter(s => s.x1 <= g0 + 0.5), der = segs.filter(s => s.x0 >= g1 - 0.5);
+    if (izq.length >= 3 && der.length >= 3 && cruzan.length <= 0.4 * segs.length) { mejor = { g0, g1, mid: (g0 + g1) / 2 }; break; }
+  }
+  return mejor;
+}
+/** Sin calles: junta los trozos de la misma fila y los deja de arriba abajo. */
+function unirFilas(segs) {
+  const o = segs.slice().sort((a, b) => a.y - b.y || a.x0 - b.x0), filas = [];
+  for (const s of o) {
+    const f = filas[filas.length - 1];
+    if (f && Math.abs(s.y - f.y) <= 0.4 * Math.min(s.h, f.h)) { f.p.push(s); f.h = Math.max(f.h, s.h); }
+    else filas.push({ y: s.y, h: s.h, p: [s] });
+  }
+  return filas.map(f => ({ t: f.p.sort((a, b) => a.x0 - b.x0).map(s => s.s).join("  "), y: f.y, h: f.h, brk: false }));
+}
+/** Orden de lectura: columna a columna (recursivo), con los trozos que cruzan la calle (títulos) como separadores. */
+function flujoLectura(segs) {
+  const g = buscarCalle(segs);
+  if (!g) return unirFilas(segs);
+  const o = segs.slice().sort((a, b) => a.y - b.y), out = [];
+  let tanda = [];
+  const vaciar = () => {
+    if (!tanda.length) return;
+    for (const lado of [tanda.filter(s => (s.x0 + s.x1) / 2 < g.mid), tanda.filter(s => (s.x0 + s.x1) / 2 >= g.mid)]) {
+      if (!lado.length) continue;
+      const sub = flujoLectura(lado); sub[0].brk = true; out.push(...sub);
+    }
+    tanda = [];
+  };
+  for (const s of o) {
+    if (s.x0 < g.g1 && s.x1 > g.g0) { vaciar(); out.push({ t: s.s, y: s.y, h: s.h, brk: true }); }
+    else tanda.push(s);
+  }
+  vaciar();
+  return out;
+}
+/** Líneas ordenadas → texto con párrafos; une guiones de fin de línea solo si lo que sigue empieza en minúscula. */
+function lineasATexto(ls) {
+  let s = "";
+  ls.forEach((l, i) => {
+    if (!i) { s = l.t; return; }
+    const a = ls[i - 1], dy = l.y - a.y;
+    const parrafo = l.brk || dy <= 0 || dy > 1.55 * Math.max(a.h, l.h);
+    if (!parrafo && /[a-zñáéíóúü]-$/.test(s) && /^[a-zñáéíóúü]/.test(l.t)) s = s.slice(0, -1) + l.t;
+    else s += (parrafo ? "\n\n" : "\n") + l.t;
+  });
+  return s;
+}
+
 async function sacarTexto() {
   if (ocupadoCv) return;
   ocupadoCv = true; ocupado(true);
@@ -190,15 +289,7 @@ async function sacarTexto() {
     for (let i = 1; i <= n; i++) {
       progreso(t("cvPagX", i, n));
       const p = await d.getPage(i), tc = await p.getTextContent();
-      let s = "", yAnt = null, altoAnt = 0;
-      for (const it of tc.items) {
-        if (typeof it.str !== "string") continue;
-        const y = it.transform ? it.transform[5] : null;
-        if (s && yAnt != null && y != null && Math.abs(y - yAnt) > Math.max(2, altoAnt * 0.5) && !s.endsWith("\n")) s += "\n";
-        s += it.str;
-        if (it.hasEOL) s += "\n";
-        if (it.str.trim()) { yAnt = y; altoAnt = it.height || 0; }
-      }
+      const s = lineasATexto(flujoLectura(trozosDePagina(tc.items, p.getViewport({ scale: 1 }).transform)));
       letras += s.replace(/\s/g, "").length;
       paginas.push(s.trim());
       p.cleanup();
@@ -212,40 +303,347 @@ async function sacarTexto() {
   finally { ocupadoCv = false; ocupado(false); if (d) d.destroy(); }
 }
 
-function pasarAGris() { rehacerComoImagenes({ ppp: 150, calidad: 0.85, gris: true, comprimir: false }); }
+// ---------------------------------------------------------------- comprimir y blanco y negro SIN rasterizar (se trabaja dentro del PDF)
+const NIVELES = { poco: { lado: 3000, q: 0.82 }, medio: { lado: 2000, q: 0.65 }, mucho: { lado: 1400, q: 0.5 } };
+const aStrBin = u => { let s = ""; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return s; };
+const aBytesBin = s => { const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i) & 255; return u; };
+async function pasarPorFlujo(bytes, flujo) {
+  const r = new Response(new Blob([bytes]).stream().pipeThrough(flujo));
+  return new Uint8Array(await r.arrayBuffer());
+}
+const inflarCv = b => pasarPorFlujo(b, new DecompressionStream("deflate"));
+const deflarCv = b => pasarPorFlujo(b, new CompressionStream("deflate"));
+const lumaCv = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
 
-/** Pinta cada página, rehace el PDF con imágenes y lo deja como documento abierto con cambios sin guardar. */
-async function rehacerComoImagenes(o) {
+/** Deshace los predictores PNG (10-15) de un Flate de 8 bits; null si no se sabe. */
+function quitarPrediccion(raw, w, h, n) {
+  const fila = w * n, sal = new Uint8Array(fila * h);
+  if (raw.length < (fila + 1) * h) return null;
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (fila + 1)], e = y * (fila + 1) + 1, o = y * fila;
+    for (let x = 0; x < fila; x++) {
+      const a = x >= n ? sal[o + x - n] : 0, b = y ? sal[o - fila + x] : 0, c = x >= n && y ? sal[o - fila + x - n] : 0;
+      let v = raw[e + x];
+      if (f === 1) v += a; else if (f === 2) v += b; else if (f === 3) v += (a + b) >> 1;
+      else if (f === 4) { const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c); v += (pa <= pb && pa <= pc) ? a : (pb <= pc ? b : c); }
+      else if (f !== 0) return null;
+      sal[o + x] = v & 255;
+    }
+  }
+  return sal;
+}
+
+/** Helpers de pdf-lib para leer diccionarios sin romperse con tipos raros. */
+function utilesLib(L) {
+  const N = s => L.PDFName.of(s);
+  const num = (d, k) => { const v = d.lookup(N(k)); return v instanceof L.PDFNumber ? v.asNumber() : null; };
+  const nombre = (d, k) => { const v = d.lookup(N(k)); return v instanceof L.PDFName ? v.decodeText() : null; };
+  const lista = (d, k) => { const v = d.lookup(N(k)); if (!v) return []; if (v instanceof L.PDFArray) return v.asArray().map(x => { const r = d.context.lookup(x); return r instanceof L.PDFName ? r.decodeText() : null; }); return v instanceof L.PDFName ? [v.decodeText()] : [null]; };
+  return { N, num, nombre, lista };
+}
+
+/** Recomprime una imagen del PDF. o = {gris, lado, q}. Devuelve "ok", "igual" (no hacía falta/no mejora) o "no" (no se sabe tratarla). */
+async function recomprimirImagen(L, U, ref, st, o, comoMascara) {
+  const { N, num, nombre, lista } = U, d = st.dict, ctx = d.context;
+  const W = num(d, "Width"), H = num(d, "Height");
+  const bool = k => { const v = d.lookup(N(k)); return v instanceof L.PDFBool && v.asBoolean(); };
+  if (!W || !H || W * H > 80e6) return "no";
+  if (bool("ImageMask") || comoMascara.has(ref)) return "igual";
+  if (d.has(N("Decode")) || d.has(N("Mask")) && !(d.get(N("Mask")) instanceof L.PDFRef)) return "no";
+  if (d.has(N("Mask"))) return "igual";
+  if ((num(d, "SMaskInData") || 0) !== 0 || num(d, "BitsPerComponent") !== 8) return "no";
+  const sm = d.lookup(N("SMask"));
+  if (sm && sm.dict && sm.dict.has(N("Matte"))) return "no";
+  // espacio de color: solo gris o RGB (también ICCBased de 1 o 3 componentes)
+  let n = 0, cs = d.lookup(N("ColorSpace"));
+  if (cs instanceof L.PDFName) n = { DeviceGray: 1, DeviceRGB: 3 }[cs.decodeText()] || 0;
+  else if (cs instanceof L.PDFArray && cs.size() === 2 && cs.lookup(0) instanceof L.PDFName && cs.lookup(0).decodeText() === "ICCBased") {
+    const p = cs.lookup(1), nn = p && p.dict ? num(p.dict, "N") : null; n = nn === 1 || nn === 3 ? nn : 0;
+  }
+  if (!n) return "no";
+  if (o.gris && n === 1) return "igual";   // ya es gris
+  const filtros = lista(d, "Filter"), original = st.contents.length;
+  let fuente = null;
+  if (filtros.length === 1 && filtros[0] === "DCTDecode") {
+    fuente = await createImageBitmap(new Blob([st.contents], { type: "image/jpeg" }), { imageOrientation: "none" });
+  } else if (filtros.length === 1 && filtros[0] === "FlateDecode") {
+    let dp = d.lookup(N("DecodeParms")); if (dp instanceof L.PDFArray) dp = dp.lookup(0);
+    const pred = dp && dp.lookup ? (num(dp, "Predictor") || 1) : 1;
+    let raw = await inflarCv(st.contents);
+    if (pred >= 10) {
+      if ((num(dp, "Colors") || 1) !== n || (num(dp, "Columns") || 1) !== W || (num(dp, "BitsPerComponent") || 8) !== 8) return "no";
+      raw = quitarPrediccion(raw, W, H, n);
+    } else if (pred !== 1) return "no";
+    if (!raw || raw.length < W * H * n) return "no";
+    const im = new ImageData(W, H), a = im.data;
+    for (let i = 0, k = 0; i < W * H; i++, k += n) { const r = raw[k], g = n === 3 ? raw[k + 1] : r, b = n === 3 ? raw[k + 2] : r; a[i * 4] = r; a[i * 4 + 1] = g; a[i * 4 + 2] = b; a[i * 4 + 3] = 255; }
+    fuente = document.createElement("canvas"); fuente.width = W; fuente.height = H;
+    fuente.getContext("2d").putImageData(im, 0, 0);
+  } else return "no";
+  const w0 = fuente.width, h0 = fuente.height;
+  const esc = Math.min(1, o.lado / Math.max(w0, h0)), nw = Math.max(1, Math.round(w0 * esc)), nh = Math.max(1, Math.round(h0 * esc));
+  const cv = document.createElement("canvas"); cv.width = nw; cv.height = nh;
+  const cx = cv.getContext("2d", { alpha: false, willReadFrequently: !!o.gris });
+  cx.fillStyle = "#fff"; cx.fillRect(0, 0, nw, nh);
+  cx.imageSmoothingQuality = "high"; cx.drawImage(fuente, 0, 0, nw, nh);
+  if (fuente.close) fuente.close(); else { fuente.width = 0; fuente.height = 0; }
+  let cand = null;   // {bytes, filtro, n}
+  let gris = null;
+  if (o.gris) {
+    const im = cx.getImageData(0, 0, nw, nh), a = im.data; gris = new Uint8Array(nw * nh);
+    for (let i = 0; i < gris.length; i++) { const y = Math.round(lumaCv(a[i * 4], a[i * 4 + 1], a[i * 4 + 2])); gris[i] = y; a[i * 4] = a[i * 4 + 1] = a[i * 4 + 2] = y; }
+    cx.putImageData(im, 0, 0);
+  }
+  const blob = await aBlob(cv, "image/jpeg", o.q); soltar(cv);
+  if (blob) cand = { bytes: await aBytesBlob(blob), filtro: "DCTDecode", n: 3 };
+  if (gris) {
+    const fl = await deflarCv(gris);
+    if (!cand || fl.length < cand.bytes.length) cand = { bytes: fl, filtro: "FlateDecode", n: 1 };
+  }
+  if (!cand) return "no";
+  if (!o.gris && cand.bytes.length >= original * 0.92) return "igual";
+  d.set(N("Width"), L.PDFNumber.of(nw)); d.set(N("Height"), L.PDFNumber.of(nh));
+  d.set(N("BitsPerComponent"), L.PDFNumber.of(8));
+  d.set(N("Filter"), N(cand.filtro)); d.delete(N("DecodeParms")); d.delete(N("Decode"));
+  if (cand.n !== n || cs instanceof L.PDFName) d.set(N("ColorSpace"), N(cand.n === 1 ? "DeviceGray" : "DeviceRGB"));
+  d.set(N("Length"), L.PDFNumber.of(cand.bytes.length));
+  ctx.assign(ref, L.PDFRawStream.of(d, cand.bytes));
+  return "ok";
+}
+
+/** Recorre todas las imágenes del documento. Devuelve {cambiadas, sinTratar}. */
+async function recomprimirImagenes(L, pdf, o, texto) {
+  const U = utilesLib(L), ctx = pdf.context, N = U.N;
+  const todas = ctx.enumerateIndirectObjects().filter(([, ob]) => ob instanceof L.PDFRawStream && U.nombre(ob.dict, "Subtype") === "Image");
+  const comoMascara = new Set();
+  for (const [, ob] of todas) for (const k of ["SMask", "Mask"]) { const r = ob.dict.get(N(k)); if (r instanceof L.PDFRef) comoMascara.add(r); }
+  let cambiadas = 0, sinTratar = 0;
+  for (let i = 0; i < todas.length; i++) {
+    progreso(texto + " " + (i + 1) + "/" + todas.length);
+    try {
+      const r = await recomprimirImagen(L, U, todas[i][0], todas[i][1], o, comoMascara);
+      if (r === "ok") cambiadas++; else if (r === "no") sinTratar++;
+    } catch (e) { sinTratar++; }
+  }
+  return { cambiadas, sinTratar };
+}
+
+// ---- colores de los flujos de contenido
+const aGrisCv = v => { const s = Math.max(0, Math.min(1, v)).toFixed(3).replace(/\.?0+$/, ""); return s || "0"; };
+const cmykARgb = (c, m, y, k) => [(1 - c) * (1 - k), (1 - m) * (1 - k), (1 - y) * (1 - k)];
+/** Tokeniza (cadenas, hex, comentarios, imágenes en línea) y reescribe los operadores de color a gris.
+ *  tipoDe(nombre) → "gray"|"rgb"|"cmyk"|"otro". inicial: tipo de color de partida ("gray" en páginas, "heredado" en formularios). */
+function contenidoAGris(txt, tipoDe, inicial) {
+  const sal = [], marca = { pend: false };
+  let pos = 0, ult = 0, ops = [];
+  let relleno = inicial, trazo = inicial; const pila = [];
+  const ws = c => c === " " || c === "\n" || c === "\r" || c === "\t" || c === "\f" || c === "\0";
+  const delim = c => "()<>[]{}/%".includes(c);
+  const cambiar = (a, b, nuevo) => { sal.push(txt.slice(ult, a), nuevo); ult = b; };
+  const num = t => t.k === "n";
+  while (pos < txt.length) {
+    const c = txt[pos];
+    if (ws(c)) { pos++; continue; }
+    if (c === "%") { while (pos < txt.length && txt[pos] !== "\n" && txt[pos] !== "\r") pos++; continue; }
+    const ini = pos;
+    if (c === "(") { let p = 1; pos++; while (pos < txt.length && p) { const d = txt[pos]; if (d === "\\") pos++; else if (d === "(") p++; else if (d === ")") p--; pos++; } ops.push({ k: "s", a: ini, b: pos }); continue; }
+    if (c === "<" && txt[pos + 1] === "<") { pos += 2; ops.push({ k: "p", a: ini, b: pos }); continue; }
+    if (c === ">" && txt[pos + 1] === ">") { pos += 2; ops.push({ k: "p", a: ini, b: pos }); continue; }
+    if (c === "<") { while (pos < txt.length && txt[pos] !== ">") pos++; pos++; ops.push({ k: "s", a: ini, b: pos }); continue; }
+    if (c === "[" || c === "]" || c === "{" || c === "}" || c === ">" || c === ")") { pos++; ops.push({ k: "p", a: ini, b: pos }); continue; }
+    if (c === "/") { pos++; while (pos < txt.length && !ws(txt[pos]) && !delim(txt[pos])) pos++; ops.push({ k: "/", a: ini, b: pos, v: txt.slice(ini + 1, pos).replace(/#([0-9a-fA-F]{2})/g, (m, h) => String.fromCharCode(parseInt(h, 16))) }); continue; }
+    while (pos < txt.length && !ws(txt[pos]) && !delim(txt[pos])) pos++;
+    const w = txt.slice(ini, pos);
+    if (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(w)) { ops.push({ k: "n", a: ini, b: pos, v: parseFloat(w) }); continue; }
+    if (w === "true" || w === "false" || w === "null") { ops.push({ k: "p", a: ini, b: pos }); continue; }
+    // operador
+    const O = ops, ult3 = O.slice(-3), ult4 = O.slice(-4);
+    if (w === "BI") {   // imagen en línea: no se tocan sus datos
+      const m = /[\s]ID[\s]/g; m.lastIndex = pos; const r = m.exec(txt);
+      const cab = r ? txt.slice(pos, r.index) : "";
+      if (/\/(CS|ColorSpace)\b/.test(cab) && !/\/(CS|ColorSpace)\s*\/(G|DeviceGray)\b/.test(cab)) marca.pend = true;
+      let fin = txt.length;
+      if (r) { const e = /[\s]EI(?=[\s]|$)/g; e.lastIndex = r.index + r[0].length; const re = e.exec(txt); if (re) fin = re.index + re[0].length; }
+      pos = fin; ops = []; continue;
+    }
+    if (w === "q") pila.push([relleno, trazo]);
+    else if (w === "Q") { const s = pila.pop(); if (s) { relleno = s[0]; trazo = s[1]; } }
+    else if (w === "rg" || w === "RG") {
+      if (ult3.length === 3 && ult3.every(num)) { cambiar(ult3[0].a, pos, aGrisCv(lumaCv(ult3[0].v, ult3[1].v, ult3[2].v)) + (w === "rg" ? " g" : " G")); }
+      if (w === "rg") relleno = "gray"; else trazo = "gray";
+    } else if (w === "k" || w === "K") {
+      if (ult4.length === 4 && ult4.every(num)) { const [r, g, b] = cmykARgb(ult4[0].v, ult4[1].v, ult4[2].v, ult4[3].v); cambiar(ult4[0].a, pos, aGrisCv(lumaCv(r, g, b)) + (w === "k" ? " g" : " G")); }
+      if (w === "k") relleno = "gray"; else trazo = "gray";
+    } else if (w === "g") relleno = "gray";
+    else if (w === "G") trazo = "gray";
+    else if (w === "cs" || w === "CS") {
+      const nm = O[O.length - 1];
+      if (nm && nm.k === "/") {
+        const tp = tipoDe(nm.v);
+        if (tp === "rgb" || tp === "cmyk") { cambiar(nm.a, nm.b, "/DeviceGray"); }
+        else if (tp === "otro") marca.pend = true;
+        const nuevo = tp === "rgb" || tp === "cmyk" ? "gray" : tp;
+        if (w === "cs") relleno = nuevo; else trazo = nuevo;
+      }
+    } else if (w === "sc" || w === "scn" || w === "SC" || w === "SCN") {
+      const cur = w === w.toLowerCase() ? relleno : trazo;
+      const nums = []; for (let i = O.length - 1; i >= 0 && num(O[i]); i--) nums.unshift(O[i]);
+      const hayNombre = O.length && O[O.length - 1].k === "/";
+      if (hayNombre || cur === "otro") marca.pend = true;
+      else if (nums.length === 3 || nums.length === 4) {
+        let r, g, b;
+        if (nums.length === 3) [r, g, b] = [nums[0].v, nums[1].v, nums[2].v]; else [r, g, b] = cmykARgb(nums[0].v, nums[1].v, nums[2].v, nums[3].v);
+        cambiar(nums[0].a, pos, aGrisCv(lumaCv(r, g, b)) + " " + w);
+      } else if (nums.length === 2 || nums.length > 4) marca.pend = true;
+    } else if (w === "sh") marca.pend = true;
+    ops = [];
+  }
+  sal.push(txt.slice(ult));
+  return { txt: sal.join(""), pend: marca.pend };
+}
+
+/** Quita el color de un flujo (página o formulario). Devuelve {bytes} nuevo o null si no se sabe decodificar. */
+async function flujoAGris(L, st, res, inicial, U) {
+  let datos;
+  try { datos = L.decodePDFRawStream(st).decode(); } catch (e) { return null; }
+  const N = U.N;
+  const csDict = res && res.lookupMaybe(N("ColorSpace"), L.PDFDict);
+  const tipoDe = nm => {
+    const dir = { DeviceGray: "gray", G: "gray", CalGray: "gray", DeviceRGB: "rgb", RGB: "rgb", CalRGB: "rgb", DeviceCMYK: "cmyk", CMYK: "cmyk" }[nm];
+    if (dir) return dir;
+    let o = csDict && csDict.lookup(N(nm));
+    if (o instanceof L.PDFName) return { DeviceGray: "gray", DeviceRGB: "rgb", DeviceCMYK: "cmyk" }[o.decodeText()] || "otro";
+    if (o instanceof L.PDFArray) {
+      const p = o.lookup(0), nom = p instanceof L.PDFName ? p.decodeText() : "";
+      if (nom === "CalRGB") return "rgb"; if (nom === "CalGray") return "gray";
+      if (nom === "ICCBased") { const s = o.lookup(1), nn = s && s.dict ? U.num(s.dict, "N") : 0; return nn === 1 ? "gray" : nn === 3 ? "rgb" : nn === 4 ? "cmyk" : "otro"; }
+    }
+    return "otro";
+  };
+  const r = contenidoAGris(aStrBin(datos), tipoDe, inicial);
+  return { bytes: aBytesBin(r.txt), pend: r.pend };
+}
+/** Guarda unos bytes como contenido Flate de un flujo ya existente (mismo ref). */
+async function reemplazarFlujo(L, ref, stViejo, bytes) {
+  const d = stViejo.dict, c = await deflarCv(bytes), N = L.PDFName.of;
+  d.set(N("Filter"), N("FlateDecode")); d.delete(N("DecodeParms")); d.set(N("Length"), L.PDFNumber.of(c.length));
+  d.context.assign(ref, L.PDFRawStream.of(d, c));
+}
+
+/** Colores de las páginas, sus formularios y las anotaciones. Devuelve true si algo se quedó en color. */
+async function coloresAGris(L, pdf, texto) {
+  const U = utilesLib(L), ctx = pdf.context, N = U.N, hechos = new Set();
+  let pend = false;
+  const formulario = async (ref, padre) => {   // un Form XObject (recursivo, sin repetir)
+    if (!(ref instanceof L.PDFRef) || hechos.has(ref)) return;
+    hechos.add(ref);
+    const st = ctx.lookup(ref);
+    if (!(st instanceof L.PDFRawStream) || U.nombre(st.dict, "Subtype") !== "Form") return;
+    const res = st.dict.lookupMaybe(N("Resources"), L.PDFDict) || padre;
+    try {
+      const r = await flujoAGris(L, st, res, "heredado", U);
+      if (!r) pend = true; else { if (r.pend) pend = true; await reemplazarFlujo(L, ref, st, r.bytes); }
+    } catch (e) { pend = true; }
+    await recursosForm(res);
+  };
+  const recursosForm = async res => {
+    const xo = res && res.lookupMaybe(N("XObject"), L.PDFDict);
+    if (xo) for (const [, v] of xo.entries()) await formulario(v, res);
+    const pt = res && res.lookupMaybe(N("Pattern"), L.PDFDict);
+    if (pt && pt.entries().length) pend = true;
+    const sd = res && res.lookupMaybe(N("Shading"), L.PDFDict);
+    if (sd && sd.entries().length) pend = true;
+  };
+  const paginas = pdf.getPages();
+  for (let i = 0; i < paginas.length; i++) {
+    progreso(texto + " " + (i + 1) + "/" + paginas.length);
+    const nodo = paginas[i].node;
+    try {
+      const res = nodo.Resources();
+      // contenido de la página (uno o varios flujos, tratados como uno solo)
+      const c = nodo.get(N("Contents"));
+      let refs = [];
+      if (c instanceof L.PDFRef) { const o = ctx.lookup(c); refs = o instanceof L.PDFArray ? o.asArray() : [c]; }
+      else if (c instanceof L.PDFArray) refs = c.asArray();
+      refs = refs.filter(r => r instanceof L.PDFRef);
+      if (refs.length && !refs.some(r => hechos.has(r))) {
+        refs.forEach(r => hechos.add(r));
+        const sts = refs.map(r => ctx.lookup(r));
+        if (sts.every(s => s instanceof L.PDFRawStream)) {
+          const partes = []; let ok = true;
+          for (const s of sts) { try { partes.push(L.decodePDFRawStream(s).decode()); } catch (e) { ok = false; } }
+          if (ok) {
+            const todo = []; partes.forEach(p => { todo.push(p, new Uint8Array([10])); });
+            const total = new Uint8Array(todo.reduce((a, b) => a + b.length, 0)); let o = 0; todo.forEach(p => { total.set(p, o); o += p.length; });
+            const falso = L.PDFRawStream.of(ctx.obj({}), total);
+            const r = await flujoAGris(L, falso, res, "gray", U);
+            if (r) {
+              if (r.pend) pend = true;
+              await reemplazarFlujo(L, refs[0], sts[0], r.bytes);
+              for (let k = 1; k < refs.length; k++) await reemplazarFlujo(L, refs[k], sts[k], new Uint8Array(0));
+            } else pend = true;
+          } else pend = true;
+        } else pend = true;
+      } else if (refs.length) pend = true;
+      await recursosForm(res);
+      // anotaciones: color propio y apariencia
+      const an = nodo.Annots();
+      if (an) for (let k = 0; k < an.size(); k++) {
+        const a = an.lookup(k, L.PDFDict); if (!a) continue;
+        const col = a.lookup(N("C"));
+        if (col instanceof L.PDFArray && (col.size() === 3 || col.size() === 4)) {
+          const v = col.asArray().map(x => { const q = ctx.lookup(x); return q instanceof L.PDFNumber ? q.asNumber() : 0; });
+          const [r, g, b] = v.length === 3 ? v : cmykARgb(...v);
+          a.set(N("C"), ctx.obj([lumaCv(r, g, b)]));
+        }
+        const ap = a.lookupMaybe(N("AP"), L.PDFDict), nn = ap && ap.get(N("N"));
+        if (nn instanceof L.PDFRef) { const o = ctx.lookup(nn); if (o instanceof L.PDFDict && !(o instanceof L.PDFRawStream)) { for (const [, v] of o.entries()) await formulario(v, res); } else await formulario(nn, res); }
+        else if (nn instanceof L.PDFDict) for (const [, v] of nn.entries()) await formulario(v, res);
+      }
+    } catch (e) { pend = true; }
+  }
+  return pend;
+}
+
+/** Aplica el resultado como documento abierto con cambios sin guardar (igual que el resto de herramientas del visor). */
+async function aplicarSalida(salida, mensaje) {
+  const pag = Visor.pagina();
+  apuntarCambio();
+  bytesDoc = salida; sucio = true; refrescarSucio();
+  await Visor.abrir(salida.slice(), { tamAbrir: AJ.tamAbrir });
+  Visor.limpiarBusqueda(); cerrarBusqueda();
+  Visor.irA(Math.min(pag, Visor.total() - 1));
+  textoCabecera();
+  aviso(mensaje);
+}
+
+async function comprimirPdf(nivel) {
   if (ocupadoCv || ocupadoOrg) return;
-  const r = await dialogo({ titulo: t("cvRasterTitulo"), texto: t("cvRasterTexto"),
-    botones: [{ texto: t("cancelar"), valor: null }, { texto: t("cvContinuar"), valor: "ok", clase: "primario" }] });
-  if (r.boton !== "ok") return;
   ocupadoCv = true; ocupado(true);
-  let d = null;
+  try {
+    const L = await cargarPdfLib(), nv = NIVELES[nivel] || NIVELES.medio;
+    const pdf = await L.PDFDocument.load(bytesDoc.slice(), { updateMetadata: false });
+    await recomprimirImagenes(L, pdf, { gris: false, lado: nv.lado, q: nv.q }, t("cvComprimir"));
+    const salida = await pdf.save({ useObjectStreams: true });
+    if (salida.length >= bytesDoc.length) { aviso(t("cvNoMenor", formatoTam(bytesDoc.length), formatoTam(salida.length))); return; }
+    const antes = bytesDoc.length;
+    await aplicarSalida(salida, t("cvReducido", formatoTam(antes), formatoTam(salida.length)));
+  } catch (e) { aviso(t("cvError")); }
+  finally { ocupadoCv = false; ocupado(false); }
+}
+
+async function pasarAGris() {
+  if (ocupadoCv || ocupadoOrg) return;
+  ocupadoCv = true; ocupado(true);
   try {
     const L = await cargarPdfLib();
-    d = await abrirParaConvertir();
-    const nuevo = await L.PDFDocument.create(), n = d.numPages;
-    for (let i = 0; i < n; i++) {
-      progreso(t("cvPagX", i + 1, n));
-      const { cv, w, h } = await pintarPagina(d, i, o.ppp, o.gris);
-      const blob = await aBlob(cv, "image/jpeg", o.calidad); soltar(cv);
-      if (!blob) throw new Error("blob");
-      const img = await nuevo.embedJpg(await aBytesBlob(blob));
-      nuevo.addPage([w, h]).drawImage(img, { x: 0, y: 0, width: w, height: h });
-    }
-    const salida = await nuevo.save();
-    if (o.comprimir && salida.length >= bytesDoc.length) { aviso(t("cvNoMenor", formatoTam(bytesDoc.length), formatoTam(salida.length))); return; }
-    const antes = bytesDoc.length, pag = Visor.pagina();
-    apuntarCambio();
-    bytesDoc = salida; sucio = true; refrescarSucio();
-    await Visor.abrir(salida.slice(), { tamAbrir: AJ.tamAbrir });
-    Visor.limpiarBusqueda(); cerrarBusqueda();
-    Visor.irA(Math.min(pag, Visor.total() - 1));
-    textoCabecera();
-    aviso(o.comprimir ? t("cvReducido", formatoTam(antes), formatoTam(salida.length)) : t("cvGrisHecho"));
+    const pdf = await L.PDFDocument.load(bytesDoc.slice(), { updateMetadata: false });
+    const im = await recomprimirImagenes(L, pdf, { gris: true, lado: 4000, q: 0.85 }, t("cvGris"));
+    const pend = await coloresAGris(L, pdf, t("cvGris"));
+    const salida = await pdf.save({ useObjectStreams: true });
+    await aplicarSalida(salida, t("cvGrisHecho") + (pend || im.sinTratar ? " " + t("cvGrisParcial") : ""));
   } catch (e) { aviso(t("cvError")); }
-  finally { ocupadoCv = false; ocupado(false); if (d) d.destroy(); }
+  finally { ocupadoCv = false; ocupado(false); }
 }
 
 // ---------------------------------------------------------------- imágenes a PDF (compartido por la bandeja y «PDF desde imágenes»)

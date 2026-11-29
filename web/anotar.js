@@ -38,6 +38,10 @@ let sel = null;                          // id de la anotación seleccionada
 let tinta = null, temporizadorTinta = 0; // dibujo a mano pendiente de confirmar: {pag, trazos:[[ [fx,fy]… ]]}
 let gesto = null;                        // arrastre en curso
 let rafVigia = 0, barra = null, ocupadoAn = false;
+let externas = [];                       // anotaciones que YA traía el PDF (o de sesiones anteriores): misma forma que items pero con tipo «ext» y su ref
+let escBytes = null;                     // bytes (bytesDoc) con los que se hizo el último escaneo de externas
+const TIPOS_EXT = ["Highlight", "Underline", "StrikeOut", "Squiggly", "Ink", "FreeText", "Text", "Square", "Circle", "Line", "Polygon", "PolyLine", "Stamp"];
+const MAX_EXT = 400;                     // tope de cajas tocables, para que un PDF con miles de marcas no ahogue la pantalla
 let fuenteMedir = null;                  // promesa con la fuente Helvetica de un documento de medida
 
 // ---------------------------------------------------------------- pantalla del grupo
@@ -109,7 +113,8 @@ function activar() {
   activo = true;
   const lz = $("lienzo");
   lz.addEventListener("pointerdown", alPulsar, true);
-  lz.addEventListener("touchstart", alTocarDedo, { capture: true, passive: true });   // pasiva: no frena el desplazamiento
+  lz.addEventListener("touchstart", alTocarDedo, { capture: true, passive: true });   // pasiva: solo vigila si llega un segundo dedo
+  lz.addEventListener("touchmove", alMoverDedo, { capture: true, passive: false });   // única que cancela: solo con UN dedo dibujando
   document.addEventListener("keydown", alTecla);
   barra = document.createElement("div");
   barra.id = "an-barra";
@@ -122,11 +127,14 @@ function activar() {
 function salirAnotar() {
   if (!activo) return;
   if (tinta) confirmarTinta(false);
-  activo = false; herr = null; items = []; sel = null; gesto = null;
+  activo = false; herr = null; items = []; externas = []; escBytes = null; sel = null;
+  if (gesto && gesto.cancelar) gesto.cancelar();
+  gesto = null;
   cancelAnimationFrame(rafVigia);
   const lz = $("lienzo");
   lz.removeEventListener("pointerdown", alPulsar, true);
   lz.removeEventListener("touchstart", alTocarDedo, true);
+  lz.removeEventListener("touchmove", alMoverDedo, true);
   lz.classList.remove("an-dib");
   document.removeEventListener("keydown", alTecla);
   lz.querySelectorAll(".an-capa").forEach(e => e.remove());
@@ -138,15 +146,20 @@ function alTecla(e) {
   else if ((e.key === "Delete" || e.key === "Backspace") && sel && !/INPUT|TEXTAREA/.test((e.target || {}).tagName || "")) borrarSeleccion();
 }
 
-/** Con una herramienta de dibujo el desplazamiento táctil de las páginas se bloquea (touch-action); al salir vuelve. */
+/** Con una herramienta de dibujo las páginas llevan la clase an-dib (cursor de cruz y sin selección de texto); el desplazamiento táctil sigue permitido (pan-x pan-y). */
 function actualizarModo() {
   const h = herr && HERR[herr];
   $("lienzo").classList.toggle("an-dib", !!(h && (h.tinta || h.arrastra || h.toca)));
 }
-/** Los dos dedos (pellizco del visor) no deben llegar al visor mientras se dibuja. */
+const dibuja = () => { const h = herr && HERR[herr]; return !!(h && (h.tinta || h.arrastra || h.toca)); };
+/** Llega un segundo dedo: se cancela el trazo en curso y el gesto de dos dedos (desplazar/zoom) queda para el visor. No se frena nada. */
 function alTocarDedo(e) {
-  const h = herr && HERR[herr];
-  if (h && (h.tinta || h.arrastra || h.toca) && e.target.closest && e.target.closest(".pagina")) e.stopPropagation();
+  if (e.touches && e.touches.length > 1 && gesto && gesto.cancelar) gesto.cancelar();
+}
+/** Con UN dedo sobre una página y una herramienta de dibujo se cancela el desplazamiento (así el dedo dibuja); con dos o fuera de las páginas no se toca nada. */
+function alMoverDedo(e) {
+  if (!dibuja() || e.touches.length !== 1 || !e.cancelable || !gesto) return;
+  e.preventDefault();
 }
 
 /** Mientras está activo: sigue a las páginas si cambia el zoom y se va si se cierra el documento. */
@@ -208,7 +221,8 @@ function pintarCapas() {
   const lz = $("lienzo");
   lz.querySelectorAll(".an-hit").forEach(e => e.remove());
   if (herr) return;   // con una herramienta puesta no se tocan anotaciones
-  items.forEach(it => {
+  if (bytesDoc !== escBytes) escanear().then(() => { if (activo) pintarCapas(); });
+  items.concat(externas).forEach(it => {
     const cp = capaDe(it.pag); if (!cp) return;
     const b = cajaDe(it), el = document.createElement("div");
     el.className = "an-hit" + (it.id === sel ? " an-sel" : "");
@@ -240,6 +254,10 @@ function cajaDe(it) {
 function empezarMover(e, it, el) {
   if (herr || ocupadoAn) return;
   if (e.pointerType === "mouse" && e.button !== 0) return;
+  if (e.pointerType === "touch" && sel !== it.id) {   // con el dedo, el primer toque solo selecciona (así se puede desplazar sin arrastrar marcas)
+    sel = it.id; document.querySelectorAll(".an-hit").forEach(h => h.classList.toggle("an-sel", h === el)); pintarBarra(); if ($("an-del")) $("an-del").disabled = false;
+    return;
+  }
   e.preventDefault(); e.stopPropagation();
   el.setPointerCapture(e.pointerId);
   const g = Visor.geomPagina(it.pag); if (!g) return;
@@ -278,7 +296,7 @@ window.fotoAnotar = () => (activo ? items.map(x => ({ ...x })) : null);
 window.ponerFotoAnotar = f => { if (!activo) return; items = f ? f.map(x => ({ ...x })) : []; sel = null; refrescar(); };
 async function borrarSeleccion() {
   await vaciarTinta();
-  const it = items.find(x => x.id === sel);
+  const it = items.concat(externas).find(x => x.id === sel);
   if (!it) { aviso(t("anNadaSel")); return; }
   sel = null;
   await cambiar([it], []);
@@ -292,15 +310,20 @@ async function cambiar(antes, despues) {
   const area = $("area"), st = area.scrollTop, sl = area.scrollLeft, pct = Visor.zoomPct();
   try {
     const hecho = await editarDoc(async (d, L) => {
-      for (const a of antes) quitarAnot(d, L, a);
-      for (const b of despues) await escribirAnot(d, L, b);
+      for (const a of antes) {
+        if (a.tipo !== "ext") { quitarAnot(d, L, a); continue; }
+        const b = despues.find(x => x.id === a.id);
+        if (b) moverExt(d, L, a, b); else borrarExt(d, L, a);
+      }
+      for (const b of despues) if (b.tipo !== "ext") await escribirAnot(d, L, b);
     });
     if (!hecho) return false;
     if (Visor.zoomPct() !== pct && Visor.ponerZoomPct) Visor.ponerZoomPct(pct);
     area.scrollTop = st; area.scrollLeft = sl;   // editarDoc salta al principio de la página: se vuelve a donde estaba
     if (activo) {
       const quitar = new Set(antes.map(x => x.id));
-      items = items.filter(x => !quitar.has(x.id)).concat(despues);
+      items = items.filter(x => !quitar.has(x.id)).concat(despues.filter(x => x.tipo !== "ext"));
+      externas = externas.filter(x => !quitar.has(x.id)); escBytes = null;   // se vuelven a leer del PDF nuevo
       refrescar();
     }
     return true;
@@ -374,10 +397,11 @@ function alPulsar(e) {
   if (!h) { if (!(e.target.closest && e.target.closest(".an-hit")) && sel) { sel = null; refrescar(); } return; }
   if (h.marca) return;                            // seleccionar texto: lo hace el navegador
   if (e.pointerType === "mouse" && e.button !== 0) return;
-  if (gesto) return;                              // un segundo dedo no hace nada
+  if (gesto) { if (e.pointerType === "touch" && gesto.cancelar) gesto.cancelar(); return; }   // un segundo dedo cancela el trazo y deja el gesto al visor
   const marco = e.target.closest ? e.target.closest(".pagina") : null; if (!marco) return;
   const pag = Visor.indiceDePagina(marco); if (pag < 0) return;
-  e.preventDefault(); e.stopPropagation();
+  if (e.pointerType !== "touch") e.preventDefault();
+  e.stopPropagation();
   if (tinta && tinta.pag !== pag) vaciarTinta();
   clearTimeout(temporizadorTinta);
   const g = Visor.geomPagina(pag), r = g.el.getBoundingClientRect(), lz = $("lienzo");
@@ -396,9 +420,15 @@ function alPulsar(e) {
     svg.appendChild(prev);
   }
   try { lz.setPointerCapture(e.pointerId); } catch (er) { /* sin captura */ }
+  gesto.cancelar = () => {   // un segundo dedo: se tira el trazo
+    lz.removeEventListener("pointermove", mover); lz.removeEventListener("pointerup", soltar); lz.removeEventListener("pointercancel", soltar);
+    const G = gesto; gesto = null;
+    if (G) { try { lz.releasePointerCapture(G.id); } catch (er) { /* ya suelto */ } }
+    if (prev) prev.remove();
+  };
   const mover = m => {
     if (!gesto || m.pointerId !== gesto.id) return;
-    m.preventDefault();
+    if (m.cancelable && m.pointerType !== "touch") m.preventDefault();
     const x = fx(m.clientX), y = fy(m.clientY);
     gesto.movido = Math.max(gesto.movido, Math.hypot(m.clientX - gesto.x0, m.clientY - gesto.y0));
     if (h.tinta) {
@@ -497,6 +527,90 @@ async function pedirTexto(pag, p0, g) {
   catch (e) { aviso(t("firCaracteres")); return; }
   const w = Math.min(m.w / g.w, 1), h = Math.min(m.h / g.h, 1);
   await cambiar([], [{ ...base, tipo: "texto", texto, tam, lineas: m.lineas, x: Math.min(p0[0], 1 - w), y: Math.min(p0[1], 1 - h), w, h }]);
+}
+
+// ================================================================ ANOTACIONES QUE YA TRAÍA EL PDF
+/** Lee con pdf-lib las anotaciones de los tipos que sabemos manejar y que no son de esta sesión (sin /NM de items). */
+async function escanear() {
+  const bytes = bytesDoc; escBytes = bytes;
+  if (!bytes || !esPdf) { externas = []; return; }
+  try {
+    const L = await cargarPdfLib(), d = await L.PDFDocument.load(bytes, { updateMetadata: false });
+    const mios = new Set(items.map(x => x.id)), out = [];
+    d.getPages().forEach((pagina, pag) => {
+      const arr = pagina.node.lookupMaybe(L.PDFName.of("Annots"), L.PDFArray);
+      if (!arr || out.length >= MAX_EXT) return;
+      const { aPdf, vw, vh } = conversorPagina(pagina);
+      const A = aPdf(0, 0), U = aPdf(1, 0), V = aPdf(0, 1), ux = U[0] - A[0], uy = U[1] - A[1], vx = V[0] - A[0], vy = V[1] - A[1];
+      const aVista = (x, y) => [((x - A[0]) * ux + (y - A[1]) * uy) / (ux * ux + uy * uy), ((x - A[0]) * vx + (y - A[1]) * vy) / (vx * vx + vy * vy)];   // inversa de aPdf (los ejes son ortogonales)
+      for (let k = 0; k < arr.size() && out.length < MAX_EXT; k++) {
+        try {
+          const ref = arr.get(k);
+          if (!(ref instanceof L.PDFRef)) continue;
+          const dic = arr.lookupMaybe(k, L.PDFDict); if (!dic) continue;
+          const st = dic.lookupMaybe(L.PDFName.of("Subtype"), L.PDFName), sub = st ? st.decodeText() : "";
+          if (!TIPOS_EXT.includes(sub)) continue;
+          const fl = dic.lookupMaybe(L.PDFName.of("F"), L.PDFNumber);
+          if (fl && (fl.asNumber() & 2)) continue;   // oculta
+          const nm = nombreNM(dic, L); if (nm && mios.has(nm)) continue;
+          const r = dic.lookupMaybe(L.PDFName.of("Rect"), L.PDFArray); if (!r || r.size() < 4) continue;
+          const n = [0, 1, 2, 3].map(i => r.lookup(i, L.PDFNumber).asNumber());
+          const p = [aVista(n[0], n[1]), aVista(n[2], n[3])];
+          const x0 = Math.max(0, Math.min(p[0][0], p[1][0]) / vw), x1 = Math.min(1, Math.max(p[0][0], p[1][0]) / vw);
+          const y0 = Math.max(0, Math.min(p[0][1], p[1][1]) / vh), y1 = Math.min(1, Math.max(p[0][1], p[1][1]) / vh);
+          if (!(x1 > x0 && y1 > y0)) continue;
+          out.push({ id: "ext:" + ref.objectNumber + " " + ref.generationNumber, tipo: "ext", sub, ref: ref.objectNumber + " " + ref.generationNumber, pag, vw, vh, x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+        } catch (er) { /* anotación rara: se ignora */ }
+      }
+    });
+    if (bytes !== bytesDoc) { escBytes = null; return; }   // mientras se leía cambió el documento: se repetirá
+    externas = out;
+    if (sel && String(sel).startsWith("ext:") && !out.some(x => x.id === sel)) sel = null;
+  } catch (er) { externas = []; }
+}
+
+/** Busca en /Annots de la página la anotación con esa ref ("N G"); devuelve {arr, k, dic, ref}. */
+function buscarExt(d, L, it) {
+  const arr = d.getPage(it.pag).node.lookupMaybe(L.PDFName.of("Annots"), L.PDFArray);
+  if (!arr) return null;
+  for (let k = 0; k < arr.size(); k++) {
+    const ref = arr.get(k);
+    if (ref instanceof L.PDFRef && ref.objectNumber + " " + ref.generationNumber === it.ref) {
+      const dic = arr.lookupMaybe(k, L.PDFDict); if (dic) return { arr, k, dic, ref };
+    }
+  }
+  return null;
+}
+
+/** Suma (dx, dy) a una lista plana de números x y x y… (QuadPoints, Vertices, L, CL, InkList). */
+function sumarPares(L, arr, dx, dy) {
+  for (let k = 0; k < arr.size(); k++) {
+    const v = arr.lookupMaybe(k, L.PDFNumber); if (!v) continue;
+    arr.set(k, L.PDFNumber.of(num(v.asNumber() + (k % 2 ? dy : dx))));
+  }
+}
+
+/** Mueve una anotación ya existente: /Rect y la geometría propia de su tipo; el /AP no se toca (su BBox se reajusta solo al /Rect). */
+function moverExt(d, L, a, b) {
+  const f = buscarExt(d, L, a); if (!f) return;
+  const { aPdf, vw, vh } = conversorPagina(d.getPage(a.pag)), O = aPdf(0, 0), P = aPdf((b.x - a.x) * vw, (b.y - a.y) * vh);
+  const dx = P[0] - O[0], dy = P[1] - O[1];
+  for (const nombre of ["Rect", "QuadPoints", "Vertices", "L", "CL"]) {
+    const arr = f.dic.lookupMaybe(L.PDFName.of(nombre), L.PDFArray); if (arr) sumarPares(L, arr, dx, dy);
+  }
+  const tinta = f.dic.lookupMaybe(L.PDFName.of("InkList"), L.PDFArray);
+  if (tinta) for (let k = 0; k < tinta.size(); k++) { const l = tinta.lookupMaybe(k, L.PDFArray); if (l) sumarPares(L, l, dx, dy); }
+}
+
+/** Borra una anotación ya existente (y su ventanita /Popup si la tiene). */
+function borrarExt(d, L, a) {
+  const f = buscarExt(d, L, a); if (!f) return;
+  const pop = f.dic.get(L.PDFName.of("Popup"));
+  f.arr.remove(f.k); d.context.delete(f.ref);
+  if (pop instanceof L.PDFRef) {
+    for (let k = f.arr.size() - 1; k >= 0; k--) if (f.arr.get(k) === pop || (f.arr.get(k) instanceof L.PDFRef && f.arr.get(k).toString() === pop.toString())) f.arr.remove(k);
+    d.context.delete(pop);
+  }
 }
 
 // ================================================================ ESCRIBIR EN EL PDF (pdf-lib, a mano)

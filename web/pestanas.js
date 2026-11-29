@@ -187,7 +187,40 @@ function refrescarSucio() {
   if (el) el.classList.toggle("sucia", !!sucio);
 }
 
+// ---------------------------------------------------------------- cerrar la ventana con cambios sin guardar
+/** Pestañas con cambios: la activa según los globales (sucio) y las demás según su copia. [{p (null si no hay pestaña), nombre}] */
+function documentosSucios() {
+  const l = [];
+  if (doc && sucio) l.push({ p: pestanaActual(), nombre: doc.nombre });
+  pests.forEach(p => { if (p.id !== pestActiva && p.sucio && p.bytes) l.push({ p, nombre: p.nombre }); });
+  return l;
+}
+const hayCambiosSinGuardar = () => documentosSucios().length > 0;
+
+/** true si se puede cerrar la ventana: sin cambios, o el usuario los guardó o eligió cerrar sin guardar. */
+async function confirmarCerrarVentana() {
+  if (window.vaciarAnotar) await window.vaciarAnotar();   // un trazo a medias cuenta como cambio
+  const sucios = documentosSucios();
+  if (!sucios.length) return true;
+  const uno = sucios.length === 1;
+  const botones = [{ texto: t("cancelar"), valor: null }, { texto: t("cerrarSinGuardar"), valor: "cerrar", clase: "peligro" },
+    { texto: uno ? t("guardar") : t("guardarTodo"), valor: "guardar", clase: "primario" }];
+  const r = await dialogo({ titulo: t("salirTitulo"), texto: uno ? t("salirTexto") : t("cerrarVariosTexto", sucios.length, sucios.map(x => x.nombre).join(", ")), botones });
+  if (r.boton === "cerrar") return true;
+  if (r.boton !== "guardar") return false;
+  for (const x of sucios) {
+    const esActiva = !x.p || x.p.id === pestActiva;
+    if (esActiva) { if (!(await guardarCambios())) return false; }
+    else {   // pestaña de fondo: se guardan sus bytes sin activarla
+      try { await Plataforma.guardarArchivo(x.p.ref == null ? { nombre: x.p.nombre } : x.p.ref, x.p.bytes); x.p.sucio = false; if (x.p.hist) x.p.hist.guardado = x.p.bytes; }
+      catch (e) { aviso(t("errGuardar")); return false; }
+    }
+  }
+  return true;
+}
+
 function enlazarPestanas() {
+  Plataforma.alPedirCerrar(confirmarCerrarVentana, hayCambiosSinGuardar);
   const nav = $("pestanas");
   nav.addEventListener("click", e => {
     const x = e.target.closest("[data-cerrar]");

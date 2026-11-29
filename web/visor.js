@@ -24,6 +24,10 @@ const Visor = (() => {
   let actual = 0, desde = 0, hasta = -1, pendiente = false;
   let cola = [], activos = 0;
   let tops = [], altoTotal = 0;
+  // Vista de libro: pliegos de dos páginas (desplazamiento vertical igual). filaTop[i] = arriba de la fila de la página i
+  // (en una sola columna es tops[i]); tops[i] es dónde empieza de verdad la página (centrada en su fila).
+  let libro = { on: false, portada: true, rtl: false }, filaTop = [], anchoCont = 0;
+  const enLibro = () => libro.on && modo === "pdf" && P.length > 1;
   let busq = { token: 0, res: [], k: -1, texto: "" };
   let miniObs = null, miniCola = Promise.resolve();
   let ultimoScroll = 0;
@@ -115,7 +119,7 @@ const Visor = (() => {
     if (minis) minis.replaceChildren();
     if (doc) { doc.destroy(); doc = null; }
     if (urlImagen) { URL.revokeObjectURL(urlImagen); urlImagen = null; }
-    P = []; modo = null; cola = []; tops = []; desde = 0; hasta = -1;
+    P = []; modo = null; cola = []; tops = []; filaTop = []; desde = 0; hasta = -1;
   }
 
   /** Los PDF pueden mezclar tamaños de página: se leen en segundo plano y se recoloca sin saltos. */
@@ -143,8 +147,30 @@ const Visor = (() => {
       const el = document.createElement("div");
       el.className = "pagina"; el.dataset.n = i + 1;
       p.el = el; p.vivo = false; p.viejo = false; p.token = 0; p.gen = 0; p.tarea = null; p.capa = null; p.banda = false; p.region = null; p.refrescar = false;
-      lienzo.appendChild(el);
     });
+    montarMarcos();
+  }
+  /** Filas de la vista de libro: [[0], [1, 2], [3, 4]…] con la portada sola, [[0, 1], [2, 3]…] sin ella. */
+  function filasLibro() {
+    const f = []; let i = 0;
+    if (libro.portada) { f.push([0]); i = 1; }
+    for (; i < P.length; i += 2) f.push(i + 1 < P.length ? [i, i + 1] : [i]);
+    return f;
+  }
+  /** Pone los marcos en el lienzo: seguidos (una columna) o en pliegos de dos. Lo que no son páginas (capas de
+   *  Anotar, Enlaces…) se queda detrás tal cual. Los canvas ya pintados se mueven con su marco. */
+  function montarMarcos() {
+    const otros = [...lienzo.children].filter(e => !e.classList.contains("pagina") && !e.classList.contains("pliego"));
+    const lib = enLibro(), nodos = [];
+    lienzo.classList.toggle("libro", lib); lienzo.classList.toggle("libro-rtl", lib && libro.rtl);
+    if (!lib) P.forEach(p => { p.el.classList.remove("izq", "der"); p.el.style.marginTop = ""; nodos.push(p.el); });
+    else filasLibro().forEach((fila, k) => {
+      const pl = document.createElement("div"); pl.className = "pliego";
+      // la portada va en la columna de la derecha (como al abrir un libro); la última suelta, en la de la izquierda
+      fila.forEach((i, j) => { const der = fila.length === 2 ? j === 1 : (libro.portada && k === 0); P[i].el.classList.toggle("der", der); P[i].el.classList.toggle("izq", !der); pl.appendChild(P[i].el); });
+      nodos.push(pl);
+    });
+    lienzo.replaceChildren(...nodos, ...otros);
   }
 
   /** Escala base: 1 = «ajustar al ancho» o «página entera» según el ajuste. */
@@ -152,7 +178,7 @@ const Visor = (() => {
     if (!P.length) return;
     const aw = Math.max(100, cont.clientWidth - 2 * MARGEN), ah = Math.max(100, cont.clientHeight - 2 * MARGEN);
     const anchoMax = Math.max(...P.map(p => p.w));
-    const porAncho = aw / anchoMax;
+    const porAncho = enLibro() ? (aw - HUECO - 2) / (2 * anchoMax) : aw / anchoMax;   // en libro, 2 px de holgura: al redondear las dos páginas no asoma la barra horizontal
     baseEsc = tamAbrir === "pagina" ? Math.min(porAncho, ah / P[0].h) : porAncho;
   }
 
@@ -164,15 +190,38 @@ const Visor = (() => {
     const e = esc(); let y = MARGEN;
     // las páginas se centran: si al ancho disponible le sobra un número impar de píxeles, la página queda a medio
     // píxel y se ve un poco borrosa. Se ajusta el ancho en 1 px para que el sobrante sea par.
-    const ref = Math.max(cont.clientWidth - 2 * MARGEN, ...P.map(p => Math.round(p.w * e)));
-    tops = P.map(p => {
-      let w = Math.max(1, Math.round(p.w * e)); const h = Math.max(1, Math.round(p.h * e));
-      if ((ref - w) % 2) w += 1;
-      p.pw = w; p.ph = h;
-      p.el.style.width = w + "px"; p.el.style.height = h + "px";
-      p.el.style.setProperty("--scale-factor", e); p.el.style.setProperty("--total-scale-factor", e);
-      const t = y; y += h + HUECO; return t;
-    });
+    if (enLibro()) {
+      // pliegos: dos columnas del ancho de la página más ancha, cada página pegada al lomo y centrada en su fila
+      // (con margen entero, no con align-items, para que tops[] cuadre al píxel con lo que se ve)
+      P.forEach(p => { p.pw = Math.max(1, Math.round(p.w * e)); p.ph = Math.max(1, Math.round(p.h * e)); });
+      const col = Math.max(...P.map(p => p.pw)), libre = cont.clientWidth - 2 * MARGEN;
+      let hueco = HUECO; if (libre > 2 * col + hueco + 1 && (libre - 2 * col - hueco) % 2) hueco += 1;   // sin medio píxel: nítido
+      anchoCont = 2 * col + hueco;
+      tops = new Array(P.length); filaTop = new Array(P.length);
+      const pls = lienzo.querySelectorAll(":scope > .pliego");
+      filasLibro().forEach((fila, k) => {
+        const alto = Math.max(...fila.map(i => P[i].ph));
+        if (pls[k]) { pls[k].style.gridTemplateColumns = col + "px " + col + "px"; pls[k].style.columnGap = hueco + "px"; }
+        fila.forEach(i => {
+          const p = P[i], m = (alto - p.ph) >> 1;
+          p.el.style.width = p.pw + "px"; p.el.style.height = p.ph + "px"; p.el.style.marginTop = m + "px";
+          p.el.style.setProperty("--scale-factor", e); p.el.style.setProperty("--total-scale-factor", e);
+          tops[i] = y + m; filaTop[i] = y;
+        });
+        y += alto + HUECO;
+      });
+    } else {
+      const ref = Math.max(cont.clientWidth - 2 * MARGEN, ...P.map(p => Math.round(p.w * e)));
+      tops = P.map(p => {
+        let w = Math.max(1, Math.round(p.w * e)); const h = Math.max(1, Math.round(p.h * e));
+        if ((ref - w) % 2) w += 1;
+        p.pw = w; p.ph = h;
+        p.el.style.width = w + "px"; p.el.style.height = h + "px";
+        p.el.style.setProperty("--scale-factor", e); p.el.style.setProperty("--total-scale-factor", e);
+        const t = y; y += h + HUECO; return t;
+      });
+      filaTop = tops; anchoCont = Math.max(...P.map(p => p.pw));
+    }
     altoTotal = y - HUECO + MARGEN;
     if (conservar) { const y = tops[ancla] + frac * P[ancla].ph; if (Math.abs(cont.scrollTop - y) >= 1) cont.scrollTop = y; }
     // si cambió la escala, lo dibujado ya no vale (pero la imagen vieja se queda estirada hasta que llegue la nueva)
@@ -181,19 +230,22 @@ const Visor = (() => {
     cb.zoom && cb.zoom(Math.round(zoom * 100));
   }
 
-  /** Índice de la página que contiene la posición y (en px de scroll). */
+  /** Índice de la página que contiene la posición y (en px de scroll); en la vista de libro, la primera de su fila. */
   function paginaEn(y) {
     let a = 0, b = P.length - 1;
-    while (a < b) { const m = (a + b + 1) >> 1; if (tops[m] <= y) a = m; else b = m - 1; }
+    while (a < b) { const m = (a + b + 1) >> 1; if (filaTop[m] <= y) a = m; else b = m - 1; }
+    while (a > 0 && filaTop[a - 1] === filaTop[a]) a--;
     return a;
   }
+  /** Última página de la fila de i (en una columna, la propia i). */
+  function finFila(i) { while (i + 1 < P.length && filaTop[i + 1] === filaTop[i]) i++; return i; }
 
   // ---------------------------------------------------------------- dibujo perezoso
   function actualizar() {
     if (!P.length || !cont.clientHeight) return;
     const H = cont.clientHeight, y0 = cont.scrollTop, y1 = y0 + H;
-    desde = paginaEn(Math.max(0, y0 - PINTAR * H)); hasta = paginaEn(y1 + PINTAR * H);
-    const gDesde = paginaEn(Math.max(0, y0 - GUARDAR * H)), gHasta = paginaEn(y1 + GUARDAR * H);
+    desde = paginaEn(Math.max(0, y0 - PINTAR * H)); hasta = finFila(paginaEn(y1 + PINTAR * H));
+    const gDesde = paginaEn(Math.max(0, y0 - GUARDAR * H)), gHasta = finFila(paginaEn(y1 + GUARDAR * H));
     // la «actual» es la que cruza el primer tercio de la pantalla
     const n = paginaEn(y0 + H * 0.33);
     if (n !== actual || cb.primera !== true) { actual = n; cb.primera = true; cb.pagina && cb.pagina(actual, P.length); soltarMarca(); }
@@ -396,7 +448,11 @@ const Visor = (() => {
   const limitar = z => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
   /** Qué página hay bajo el punto (cx, cy) de la ventana y en qué fracción de ella. */
   function puntoDePagina(cx, cy) {
-    const i = paginaEn(cont.scrollTop + cy), p = P[i];
+    let i = paginaEn(cont.scrollTop + cy);
+    // en un pliego, la página de su fila que cae más cerca del punto (por los lados)
+    const x = cont.scrollLeft + cx, dx = j => Math.max(0, P[j].el.offsetLeft - x, x - P[j].el.offsetLeft - P[j].pw);
+    for (let j = i + 1; j <= finFila(i); j++) if (dx(j) < dx(i)) i = j;
+    const p = P[i];
     return { i, fy: (cont.scrollTop + cy - tops[i]) / p.ph, fx: (cont.scrollLeft + cx - p.el.offsetLeft) / p.pw };
   }
 
@@ -413,8 +469,7 @@ const Visor = (() => {
   function aplicarGesto(g) {
     let ax = g.ax, cx = g.cx;
     // si a ese tamaño las páginas siguen cabiendo a lo ancho, al confirmar quedarán centradas: se escala desde el centro
-    const anchoMax = Math.max(...P.map(p => p.pw || 0));
-    if (anchoMax * g.f + 2 * MARGEN <= cont.clientWidth) { ax = lienzo.offsetWidth / 2; cx = cont.clientWidth / 2; }
+    if (anchoCont * g.f + 2 * MARGEN <= cont.clientWidth) { ax = lienzo.offsetWidth / 2; cx = cont.clientWidth / 2; }
     const tx = cx + cont.scrollLeft - g.f * ax, ty = g.cy + cont.scrollTop - g.f * g.ay;
     lienzo.style.transform = "translate3d(" + tx + "px," + ty + "px,0) scale(" + g.f + ")";
     cb.zoom && cb.zoom(Math.round(g.z0 * g.f * 100));
@@ -501,7 +556,19 @@ const Visor = (() => {
   function irA(i, suave) {
     if (!P.length) return;
     i = Math.min(P.length - 1, Math.max(0, i));
-    cont.scrollTo({ top: Math.max(0, tops[i] - MARGEN), behavior: suave ? "smooth" : "auto" });
+    cont.scrollTo({ top: Math.max(0, filaTop[i] - MARGEN), behavior: suave ? "smooth" : "auto" });
+  }
+  /** Vista de libro: {on, portada, rtl} (lo que no se pase se queda). Si cambia algo con un PDF abierto, se vuelve
+   *  a montar sin perder la página en la que se está (el zoom vuelve a la base, como al cambiar el ajuste). */
+  function ponerLibro(o) {
+    const nuevo = { ...libro, ...o };
+    if (nuevo.on === libro.on && nuevo.portada === libro.portada && nuevo.rtl === libro.rtl) return;
+    const antes = enLibro(); libro = nuevo;
+    if (!P.length || (!antes && !enLibro())) return;   // una imagen o una página sola: no cambia nada
+    const pag = actual;
+    if (gesto) { if (anim) { cancelAnimationFrame(anim.raf); anim = null; } clearTimeout(gesto.t); cancelAnimationFrame(gesto.raf); gesto = null; quitarPrevia(); }
+    montarMarcos(); zoom = 1; calcularBase(); recolocar(false, true);
+    cont.scrollLeft = 0; irA(pag); actualizar();
   }
   /** Cambia «ajustar al ancho / página entera» sin tocar el documento abierto. */
   function ajustar(modoAjuste) { tamAbrir = modoAjuste; zoom = 1; calcularBase(); recolocar(true); }
@@ -688,7 +755,7 @@ const Visor = (() => {
   async function bytesPdf() { return doc ? await doc.getData() : null; }
 
   return {
-    iniciar, abrir, cerrar, irA, marcarActual, ajustar, bytesPdf, miniatura, posicion, irAPosicion, tipoPorBytes,
+    iniciar, abrir, cerrar, irA, marcarActual, ajustar, ponerLibro, enLibro, bytesPdf, miniatura, posicion, irAPosicion, tipoPorBytes,
     zoomMas, zoomMenos, zoomA100, ponerZoomPct: pct => ponerZoom(pct / 100), relayout: () => { calcularBase(); recolocar(true); crearMiniaturasSiHaceFalta(); }, repintar,
     buscar, siguienteResultado, anteriorResultado, numResultados, indiceResultado, limpiarBusqueda,
     geomPagina: i => (P[i] ? { el: P[i].el, w: P[i].w, h: P[i].h } : null),   // marco en pantalla y tamaño en puntos (con giro) de la página i

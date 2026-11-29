@@ -53,6 +53,8 @@ const ICO = (() => {
     panel: svg48(`<rect x="5" y="8" width="38" height="32" rx="5" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><rect x="8" y="11" width="11" height="26" rx="2" fill="${C}"/>` +
       `<line x1="19" y1="9" x2="19" y2="39" stroke="${G}" stroke-width="3"/>` + l(24, 17, 37) + l(24, 24, 37) + l(24, 31, 32, AC, 3)),
     pagina: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(16, 14, 32) + l(16, 21, 32) + l(16, 28, 26, AC, 3)),
+    // vista de libro: dos hojas abiertas con el lomo en medio
+    libro: svg48(`<path d="M24,11 C19,8 12,7 5,8 V39 C12,38 19,39 24,42 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.2" stroke-linejoin="round"/><path d="M24,11 C29,8 36,7 43,8 V39 C36,38 29,39 24,42 Z" fill="${C}" stroke="${G}" stroke-width="3.2" stroke-linejoin="round"/>` + l(10, 18, 19) + l(10, 25, 19) + l(29, 18, 38, AC, 3) + l(29, 25, 38, AC, 3)),
     // visor de PC: columna de iconos y barrita flotante
     indice: svg48(`<circle cx="9" cy="12" r="3" fill="${AC}"/>` + l(17, 12, 41, G, 3.4) + `<circle cx="15" cy="24" r="3" fill="${C}"/>` + l(23, 24, 41, G, 3.4) + `<circle cx="15" cy="36" r="3" fill="${C}"/>` + l(23, 36, 41, G, 3.4)),
     comentarios: svg48(`<path d="M8,8 H40 a3,3 0 0 1 3,3 V29 a3,3 0 0 1 -3,3 H25 L15,41 V32 H8 a3,3 0 0 1 -3,-3 V11 a3,3 0 0 1 3,-3 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.2" stroke-linejoin="round"/>` + l(12, 16, 36) + l(12, 23, 28, AC, 3)),
@@ -73,7 +75,7 @@ const ICO = (() => {
 const ic = (nombre, clase = "") => `<span class="ico ${clase}">${ICO[nombre]}</span>`;
 
 // ---------------------------------------------------------------- ajustes (localStorage)
-const AJ_DEF = { idioma: "sistema", tema: "claro", letra: "normal", alAbrir: "inicio", nRecientes: "10", tamAbrir: "ancho", pantalla: false, barra: "recordar", barraOri: "horizontal", pestanas: true, hojaOscura: false };
+const AJ_DEF = { idioma: "sistema", tema: "claro", letra: "normal", alAbrir: "inicio", nRecientes: "10", tamAbrir: "ancho", pantalla: false, barra: "recordar", barraOri: "horizontal", pestanas: true, hojaOscura: false, libro: false, libroPortada: true, libroRtl: false };
 let AJ = { ...AJ_DEF };
 function cargarAjustes() { try { AJ = { ...AJ_DEF, ...JSON.parse(localStorage.getItem("nata.ajustes") || "{}") }; } catch (e) { AJ = { ...AJ_DEF }; } }
 function guardarAjustes() { try { localStorage.setItem("nata.ajustes", JSON.stringify(AJ)); } catch (e) { /* sin almacenamiento */ } }
@@ -103,6 +105,7 @@ function aplicarAjustes() {
   // «Tamaño al abrir» solo se reaplica si ha cambiado (si no, cambiar el idioma o el tema perdería el zoom)
   if (Visor.abierto()) { if (AJ.tamAbrir !== tamAplicado) Visor.ajustar(AJ.tamAbrir); textoCabecera(); }
   tamAplicado = AJ.tamAbrir;
+  Visor.ponerLibro({ on: !!AJ.libro, portada: !!AJ.libroPortada, rtl: !!AJ.libroRtl });   // solo se vuelve a montar si cambia
   if (!$("visor").hidden) Plataforma.pantallaEncendida(!!AJ.pantalla);
 }
 
@@ -436,6 +439,7 @@ function menuVisor() {
       { texto: t("adTitulo"), icono: "adjunto", desactivado: !esPdf, accion: abrirAdjuntosCaja }
     ]),
     { texto: t(AJ.hojaOscura ? "hojaClara" : "hojaOscura"), icono: "ver", accion: () => { AJ.hojaOscura = !AJ.hojaOscura; guardarAjustes(); aplicarAjustes(); } },
+    { texto: t(AJ.libro ? "vistaUna" : "vistaLibro"), icono: "libro", desactivado: !esPdf || Visor.total() < 2, accion: () => { AJ.libro = !AJ.libro; guardarAjustes(); aplicarAjustes(); } },
     { texto: t("compartir"), icono: "compartir", accion: compartirDoc },
     { texto: t("ajustes"), icono: "rueda", accion: () => irAjustes() },
     "sep",
@@ -558,6 +562,9 @@ function pintarAjustes() {
       campo("barraOri", "aj_barraOri", [["horizontal", t("o_horizontal")], ["vertical", t("o_vertical")]]).replace('class="campo"', 'class="campo solo-pc"') +
       `<div class="campo"><label class="calarma"><span>${eh(t("aj_pantalla"))}</span><input type="checkbox" role="switch" data-aj="pantalla"${AJ.pantalla ? " checked" : ""}></label></div>` +
       `<div class="campo"><label class="calarma"><span>${eh(t("hojaOscura"))}</span><input type="checkbox" role="switch" data-aj="hojaOscura"${AJ.hojaOscura ? " checked" : ""}></label></div>` +
+      `<div class="campo"><label class="calarma"><span>${eh(t("aj_libro"))}</span><input type="checkbox" role="switch" data-aj="libro"${AJ.libro ? " checked" : ""}></label></div>` +
+      `<div class="campo"><label class="calarma"><span>${eh(t("aj_libroPortada"))}</span><input type="checkbox" role="switch" data-aj="libroPortada"${AJ.libroPortada ? " checked" : ""}></label></div>` +
+      `<div class="campo"><label class="calarma"><span>${eh(t("aj_libroRtl"))}</span><input type="checkbox" role="switch" data-aj="libroRtl"${AJ.libroRtl ? " checked" : ""}></label></div>` +
       `<div class="campo solo-pc"><label class="calarma"><span>${eh(t("aj_pestanas"))}</span><input type="checkbox" role="switch" data-aj="pestanas"${AJ.pestanas ? " checked" : ""}></label></div>` +
     `</div><h2 class="seccion">${ic("props")}<span>${eh(t("aj_acerca"))}</span></h2><div class="grupo">` +
       `<div class="campo"><span>${eh(t("aj_version"))}</span><span class="valor" style="font-weight:400">${VERSION}</span></div>` +

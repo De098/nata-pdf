@@ -147,6 +147,12 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 /* página enorme (zoom alto): el canvas es solo un trozo y se coloca con porcentajes (left/top/width/height en línea) */
 .pagina canvas.banda { position: absolute; }
 .pagina img { object-fit: contain; -webkit-user-drag: none; }
+/* vista de libro (visor.js): pliegos de dos columnas, cada página pegada al lomo; de derecha a izquierda con direction */
+#lienzo.libro .pliego { display: grid; flex: none; align-items: start; }
+#lienzo.libro .pagina.izq { grid-column: 1; justify-self: end; }
+#lienzo.libro .pagina.der { grid-column: 2; justify-self: start; }
+#lienzo.libro-rtl .pliego { direction: rtl; }
+#lienzo.libro-rtl .pagina { direction: ltr; }
 /* capa de texto de pdf.js: transparente pero seleccionable */
 .textLayer { position: absolute; top: 0; right: 0; bottom: 0; left: 0; overflow: clip; line-height: 1; transform-origin: 0 0; text-align: initial; opacity: 1; -webkit-text-size-adjust: none; text-size-adjust: none; }
 .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0 0; }

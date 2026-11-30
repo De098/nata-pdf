@@ -74,6 +74,7 @@ const VisorPc = (() => {
       b.onclick = () => {
         if (!Visor.abierto()) return;
         if (!esPdf) { aviso(t("orgSoloPdf")); return; }
+        if (atajoAbierto(id)) { cerrarGrupo(); return; }   // otra vez el mismo: se cierra, como los de arriba
         aplicarHerramienta(id);   // abre su grupo con su subvista (o deja a la vista el botón); no cuenta como uso hasta que se aplique
       };
       c.appendChild(b);
@@ -82,6 +83,13 @@ const VisorPc = (() => {
   }
   function marcarColumna() {
     $("colicon").querySelectorAll("button[data-p]").forEach(b => { b.classList.toggle("este", b.dataset.p === panel); b.setAttribute("aria-pressed", b.dataset.p === panel ? "true" : "false"); });
+    $("colicon").querySelectorAll("button[data-a]").forEach(b => { const si = atajoAbierto(b.dataset.a); b.classList.toggle("este", si); b.setAttribute("aria-pressed", si ? "true" : "false"); });
+  }
+  /** ¿Está a la vista la subvista de este atajo (Marca de agua, Membrete…) en el panel de la derecha? */
+  function atajoAbierto(id) {
+    const h = HERRAMIENTAS[id];
+    if (!h || !h.vista || $("bandeja").hidden || grupoAbierto !== h.grupo) return false;
+    return (h.grupo === "convertir" ? cvVista : vistaGrupo[h.grupo]) === h.vista;
   }
 
   /** Abre el panel de un icono (otra vez el mismo lo cierra). «refresco»: solo vuelve a rellenar el que ya está abierto. */
@@ -325,6 +333,7 @@ const VisorPc = (() => {
 
   /** Marca en la barrita la herramienta en uso (la de Anotar/Firmar si hay una; si no, Seleccionar, Mano o Recortar). */
   function sincronizar() {
+    if ($("colicon")) marcarColumna();   // los atajos de abajo se marcan según la subvista abierta
     const b = $("bflot"); if (!b) return;
     const a = herrAnotar(), enFirmar = grupoAbierto === "firmar";
     if ((a || enFirmar) && modo !== "sel") ponerModo("sel");   // al volver a Anotar o Firmar se suelta la mano o el recorte

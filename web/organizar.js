@@ -66,6 +66,7 @@ function herramientasOrganizar(c) {
     `<div class="org-fila"><input class="texto" id="org-m-arriba" type="number" min="0" step="0.5" placeholder="${eh(t("orgMArriba"))}"><input class="texto" id="org-m-abajo" type="number" min="0" step="0.5" placeholder="${eh(t("orgMAbajo"))}"></div>` +
     `<div class="org-fila"><input class="texto" id="org-m-izq" type="number" min="0" step="0.5" placeholder="${eh(t("orgMIzq"))}"><input class="texto" id="org-m-der" type="number" min="0" step="0.5" placeholder="${eh(t("orgMDer"))}"></div>` +
     `<div class="org-fila">${b("org-m-igualar", t("orgMIguales"))}${b("org-recortar", t("orgRecortarBtn"), "primario")}</div>` +
+    `<div class="org-fila solo-movil">${b("org-recortar-mano", t("orgRecortarMano"))}</div>` +   // solo móvil: en el PC está «Recortar» de la barrita flotante
     `<p class="nota">${eh(t("orgAutoNota"))}</p>` +
     `<label class="cv-campo"><span>${eh(t("orgAutoMargen"))}</span><input id="org-auto-mm" type="number" min="0" step="0.5" inputmode="decimal" value="5"></label>` +
     `<div class="org-fila">${b("org-auto", t("orgAutoBtn"), "primario")}</div>` +
@@ -132,6 +133,7 @@ function herramientasOrganizar(c) {
     ids.forEach(i => { $(i).value = v; });
   };
   $("org-recortar").onclick = () => { contarUso("recortar"); recortarMargenes(); };
+  $("org-recortar-mano").onclick = () => { contarUso("recortar"); VisorPc.recortarManual(); };   // visorpc.js: recuadro con el dedo
   $("org-auto").onclick = () => { contarUso("recortarsolo"); recortarSolo(); };
   $("org-div-rango").onclick = () => { contarUso("dividir"); dividirPorRangos(); };
   $("org-div-cada").onclick = () => { contarUso("dividir"); dividirCadaN(); };
@@ -151,7 +153,9 @@ function herramientasRecortarImagen(c) {
     `<div class="org-fila"><input class="texto" id="org-m-arriba" type="number" min="0" max="90" step="1" placeholder="${eh(t("orgMArriba"))}"><input class="texto" id="org-m-abajo" type="number" min="0" max="90" step="1" placeholder="${eh(t("orgMAbajo"))}"></div>` +
     `<div class="org-fila"><input class="texto" id="org-m-izq" type="number" min="0" max="90" step="1" placeholder="${eh(t("orgMIzq"))}"><input class="texto" id="org-m-der" type="number" min="0" max="90" step="1" placeholder="${eh(t("orgMDer"))}"></div>` +
     `<div class="org-fila">${b("org-recortar", t("orgRecortarBtn"), "primario")}</div>` +
+    `<div class="org-fila solo-movil">${b("org-recortar-mano", t("orgRecortarMano"))}</div>` +
     `<p class="nota">${eh(t("anSoloImagen"))}</p>`);
+  $("org-recortar-mano").onclick = () => { contarUso("recortar"); VisorPc.recortarManual(); };
   $("org-recortar").onclick = () => {
     const v = id => Math.max(0, parseFloat($(id).value) || 0);
     const a = v("org-m-arriba"), ab = v("org-m-abajo"), i = v("org-m-izq"), d = v("org-m-der");

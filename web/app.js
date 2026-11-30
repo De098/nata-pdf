@@ -478,7 +478,7 @@ async function compartirDoc() {
 function menuVisor(boton) {
   const ancho = matchMedia("(min-width: 900px)").matches;   // en el PC Índice y Propiedades ya tienen su panel
   menu(boton || $("vmas"), [
-    { texto: t("irPagina"), icono: "pagina", accion: irAPagina },
+    ...(ancho ? [] : [{ texto: t("irPagina"), icono: "pagina", accion: irAPagina }]),   // PC: «Página N de M» de abajo ya sirve para ir a una página
     { texto: t("prMenu"), icono: "presentacion", desactivado: !esPdf, accion: () => Presentacion.abrir() },
     { texto: t("cpMenu"), icono: "completa", accion: () => pantallaCompletaVisor(true) },
     ...(ancho ? [] : [
@@ -492,9 +492,10 @@ function menuVisor(boton) {
     { texto: t("compartir"), icono: "compartir", accion: compartirDoc },
     { texto: t("ajustes"), icono: "rueda", accion: () => irAjustes() },
     "sep",
-    { texto: t("deshacer"), icono: "deshacer", desactivado: !hayDeshacer(), accion: deshacerDoc },
-    { texto: t("rehacer"), icono: "rehacer", desactivado: !hayRehacer(), accion: rehacerDoc },
-    "sep",
+    ...(ancho ? [] : [   // PC: deshacer y rehacer ya están en la fila de arriba
+      { texto: t("deshacer"), icono: "deshacer", desactivado: !hayDeshacer(), accion: deshacerDoc },
+      { texto: t("rehacer"), icono: "rehacer", desactivado: !hayRehacer(), accion: rehacerDoc },
+      "sep"]),
     { texto: t("guardar"), icono: "editar", desactivado: !sucio, accion: guardarCambios },
     { texto: t("guardarCopia"), icono: "doc", desactivado: !esPdf && !sucio, accion: guardarCopiaCambios }
   ]);

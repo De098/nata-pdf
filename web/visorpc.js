@@ -1,6 +1,6 @@
 // Nata PDF: extras del visor SOLO para el ordenador (ventana ≥ 900 px; en el móvil todo esto está escondido con .solo-pc):
-//  A. columna fija de iconos a la derecha (Índice, Comentarios, Propiedades) con su panel en el hueco de la bandeja,
-//  B. barrita flotante y arrastrable (Seleccionar, Mano y Recortar: solo cómo se usa el ratón; las herramientas están en las pestañas),
+//  A. columna fija de iconos a la derecha (Índice, Comentarios, Propiedades, Adjuntos, atajos, buscar y ⋮) con su panel en el hueco de la bandeja,
+//  B. barrita flotante y arrastrable (Seleccionar, Mano y Recortar, y las de Anotar de uso diario: Resaltar, Dibujar, Texto y Nota),
 //  C. tres pastillas flotando abajo (tamaño de la página, «Página N de M» y zoom).
 // Se carga después de convertir.js y antes de app.js. Usa de los demás archivos (en el momento de ejecutarse): $, eh, t, ic,
 // dialogo, aviso, AJ, doc, esPdf, grupoAbierto, abrirGrupo, cerrarGrupo, contarUso, editarDoc, conversorPagina,
@@ -15,9 +15,11 @@ const VisorPc = (() => {
   const ATAJOS = [["marcaagua", "marcaagua", "hdMarcaAgua"], ["numeros", "numeros", "hdNumeros"], ["bates", "bates", "btTitulo"], ["membrete", "membrete", "mbTitulo"], ["ponerimg", "ponerimg", "piTitulo"], ["encabezado", "encabezado", "hdEncab"],
     ["sellos", "sello", "hdSellos"], ["quitaranot", "quitaranot", "hdQuitarAnot"]];
   const BOTONES = [   // barrita flotante: id, icono, texto del title
-    ["sel", "cursor", "bfSel"], ["mano", "mano", "bfMano"], ["recortar", "recortar", "bfRecortar"]
+    ["sel", "cursor", "bfSel"], ["mano", "mano", "bfMano"], ["recortar", "recortar", "bfRecortar"],
+    ["resaltar", "resaltar", "anH_resaltar"], ["dibujar", "lapiz", "anH_dibujar"], ["texto", "textoan", "anH_texto"], ["nota", "notaan", "anH_nota"]   // herramientas de Anotar de uso diario
   ];
-  const SOLO_PDF = [];   // Recortar también sirve con una imagen (imagenes.js)
+  const ANOTAR = ["resaltar", "dibujar", "texto", "nota"];
+  const SOLO_PDF = ["resaltar", "texto", "nota"];   // con una imagen solo se puede recortar (imagenes.js) y dibujar a mano
   const ESTANDAR = [["A3", 297, 420], ["A4", 210, 297], ["A5", 148, 210], ["pcCarta", 216, 279], ["Legal", 216, 356]];   // mm
 
   let panel = null, tokenPanel = 0;     // panel abierto de la columna de iconos
@@ -310,7 +312,7 @@ const VisorPc = (() => {
     const b = $("bflot"), vert = AJ.barraOri === "vertical";
     b.classList.toggle("vert", vert);   // en vertical: botones en columna y el asa arriba
     b.innerHTML = `<span class="asa" title="${eh(t("bfAsa"))}" aria-label="${eh(t("bfAsa"))}">${vert ? "⋯" : "⋮⋮"}</span>` +
-      BOTONES.map(([id, icono, txt]) => `<button type="button" data-b="${id}" title="${eh(t(txt))}" aria-label="${eh(t(txt))}" aria-pressed="false">${ic(icono)}</button>`).join("");
+      BOTONES.map(([id, icono, txt]) => (id === "resaltar" ? `<span class="bf-sep"></span>` : "") + `<button type="button" data-b="${id}" title="${eh(t(txt))}" aria-label="${eh(t(txt))}" aria-pressed="false">${ic(icono)}</button>`).join("");
     b.querySelectorAll("button").forEach(x => { x.onclick = () => pulsarBoton(x.dataset.b); });
     b.addEventListener("mousedown", e => { if (!e.target.closest(".asa")) e.preventDefault(); });   // pulsar un botón no deselecciona el texto
     const asa = b.querySelector(".asa");
@@ -352,7 +354,7 @@ const VisorPc = (() => {
     const b = $("bflot"); if (!b) return;
     const a = herrAnotar(), enFirmar = grupoAbierto === "firmar";
     if ((a || enFirmar) && modo !== "sel") ponerModo("sel");   // al volver a Anotar o Firmar se suelta la mano o el recorte
-    const marca = (a || enFirmar) ? null : modo;   // con una herramienta de Anotar o Firmar no se marca nada aquí (ya la marca su pestaña)
+    const marca = enFirmar ? null : a ? (ANOTAR.includes(a) ? a : null) : modo;   // con Firmar no se marca nada aquí; con una herramienta de Anotar solo si está en la barra
     b.querySelectorAll("button").forEach(x => {
       x.classList.toggle("este", x.dataset.b === marca); x.setAttribute("aria-pressed", x.dataset.b === marca ? "true" : "false");
       x.disabled = SOLO_PDF.includes(x.dataset.b) && !esPdf;
@@ -378,16 +380,9 @@ const VisorPc = (() => {
     if (!Visor.abierto()) return;
     if (id === "sel") { soltarHerramientas(); ponerModo("sel"); return; }
     if (id === "mano" || id === "recortar") { soltarHerramientas(); ponerModo(modo === id ? "sel" : id); return; }
-    if (id === "firma") {
-      if (grupoAbierto === "firmar") { soltarHerramientas(); return; }
-      ponerModo("sel"); contarUso("firma"); abrirGrupo("firmar", "firma");   // «poner firma»: se deja a la vista el recuadro de firma
-      return;
-    }
-    // dibujar y resaltar: se reutiliza la pestaña Anotar con su herramienta elegida
-    if (herrAnotar() === id) { elegirHerr(id); if (grupoAbierto === "anotar") cerrarGrupo(); sincronizar(); return; }   // pulsar otra vez la apaga y cierra el panel
-    ponerModo("sel"); contarUso(id);
-    if (grupoAbierto !== "anotar") abrirGrupo("anotar");
-    if ((esPdf || id === "dibujar") && herrAnotar() !== id) elegirHerr(id);   // en una imagen solo se puede dibujar a mano
+    // resaltar, dibujar, texto y nota: la misma herramienta de Anotar que en la fila de arriba (pulsarla otra vez la apaga)
+    ponerModo("sel");
+    if (typeof usarDeFilaAnotar === "function") usarDeFilaAnotar(id);
     sincronizar();
   }
 

@@ -19,8 +19,8 @@ function formatoTam(n) {
 
 let promesaPdfjsCv = null;
 function cargarPdfjsCv() {
-  if (!promesaPdfjsCv) promesaPdfjsCv = import("./vendor/pdfjs/pdf.min.mjs").then(m => {
-    if (!m.GlobalWorkerOptions.workerSrc) m.GlobalWorkerOptions.workerSrc = new URL("vendor/pdfjs/pdf.worker.min.mjs", document.baseURI).href;
+  if (!promesaPdfjsCv) promesaPdfjsCv = import("./vendor/pdfjs/pdf.min.mjs").then(async m => {
+    if (!m.GlobalWorkerOptions.workerSrc) m.GlobalWorkerOptions.workerSrc = await urlWorkerPdfjs();   // visor.js: en el PC de Linux, el worker va por blob
     return m;
   }).catch(e => { promesaPdfjsCv = null; throw e; });
   return promesaPdfjsCv;

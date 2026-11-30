@@ -44,9 +44,26 @@ const Visor = (() => {
   async function cargarPdfjs() {
     if (pdfjs) return pdfjs;
     pdfjs = await import("./vendor/pdfjs/pdf.min.mjs");
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL("vendor/pdfjs/pdf.worker.min.mjs", document.baseURI).href;
+    pdfjs.GlobalWorkerOptions.workerSrc = await urlWorkerPdfjs();
     return pdfjs;
   }
+  /** Dirección del worker de pdf.js. En el PC de Linux/Mac (Tauri sirve la web con su propio protocolo «tauri://») WebKit no siempre
+   *  deja crear un worker desde ahí; pdf.js entonces se queda SIN worker y hace todo en el hilo de la ventana (imágenes lentísimas,
+   *  miniaturas que no salen). Un worker creado desde un blob: sí funciona, así que ahí se descarga el script y se le da como blob.
+   *  Si algo falla se usa la dirección de siempre (y pdf.js tiene su propio respaldo). */
+  async function urlWorkerPdfjs() {
+    const directa = new URL("vendor/pdfjs/pdf.worker.min.mjs", document.baseURI).href;
+    if (location.protocol !== "tauri:") return directa;
+    try {
+      const r = await fetch(directa);
+      if (!r.ok) return directa;
+      return URL.createObjectURL(new Blob([await r.text()], { type: "text/javascript" }));
+    } catch (e) { return directa; }
+  }
+  window.urlWorkerPdfjs = urlWorkerPdfjs;   // convertir.js abre pdf.js aparte con el mismo worker
+  // WebKitGTK (PC): sin aceleración fiable por GPU, los lienzos grandes son muy lentos; allí se pinta a menos resolución
+  const SOFT = location.protocol === "tauri:";
+  const DPR_MAX = SOFT ? 2 : 3;
   const esc = () => baseEsc * zoom;
   const opcionesDoc = (bytes, clave) => ({
     data: bytes, isEvalSupported: false, password: clave || undefined,
@@ -60,6 +77,7 @@ const Visor = (() => {
     cont = o.contenedor; lienzo = o.lienzo; minis = o.miniaturas || null; cb = o.alCambiar || {};
     cont.addEventListener("scroll", () => { ultimoScroll = performance.now(); if (!pendiente && !gesto) { pendiente = true; requestAnimationFrame(() => { pendiente = false; actualizar(); }); } }, { passive: true });
     gestos();
+    if (minis) { let rafM = 0; minis.addEventListener("scroll", () => { if (!rafM) rafM = requestAnimationFrame(() => { rafM = 0; minisVisibles(); }); }, { passive: true }); }
     let anchoPrev = 0, t = null, fx = null;
     new ResizeObserver(() => {
       const a = cont.clientWidth;
@@ -346,13 +364,13 @@ const Visor = (() => {
     p.refrescar = false;
     const mi = refrescar ? p.token : ++p.token, mg = ++p.gen, e = esc(); p.escDibujada = e; p.anchoDibujado = p.pw;
     if (modo === "imagen") {
-      const im = new Image(); im.src = urlImagen; im.draggable = false; im.alt = "";
+      const im = new Image(); im.decoding = "async"; im.src = urlImagen; im.draggable = false; im.alt = "";   // decodificar fuera del hilo principal
       p.el.replaceChildren(im); return;
     }
     const page = await doc.getPage(i + 1);
     if (!p.vivo || p.token !== mi || p.gen !== mg) return;
     const vp = page.getViewport({ scale: e });
-    let f = Math.min(window.devicePixelRatio || 1, 3);
+    let f = Math.min(window.devicePixelRatio || 1, DPR_MAX);
     // páginas enormes (zoom alto): solo se pinta el trozo que se ve y un margen, no los millones de píxeles de toda la página
     const banda = p.pw * f * p.ph * f > BANDA_PX;
     let r = { x: 0, y: 0, w: p.pw, h: p.ph };
@@ -689,11 +707,12 @@ const Visor = (() => {
       b.className = "mini"; b.dataset.i = i; b.type = "button"; b.setAttribute("aria-label", t("paginaDe", i + 1, P.length));
       const caja = document.createElement("div"); caja.className = "mini-hoja";
       const n = document.createElement("span"); n.textContent = i + 1;
-      b.append(caja, n); p.mini = caja; p.miniIntentos = 0; tamMini(i);
+      b.append(caja, n); p.mini = caja; p.miniIntentos = 0; p.miniEnCola = false; tamMini(i);
       b.onclick = () => { marcarMiniatura(i, false); irA(i); };
       minis.appendChild(b); miniObs.observe(b);
     });
     marca = -1;
+    setTimeout(minisVisibles, 400); setTimeout(minisVisibles, 2500);   // por si IntersectionObserver no avisó
   }
   function tamMini(i) {
     const p = P[i]; if (!p || !p.mini) return;
@@ -702,15 +721,17 @@ const Visor = (() => {
   }
   // Las miniaturas se pintan con su propio «intent» (print): así no comparten la lista de dibujo de pdf.js con las
   // páginas grandes, que se cancelan y se liberan sin parar al desplazarse (las miniaturas salían en blanco en el i7).
-  // Si una falla o se atasca (8 s), se vuelve a intentar al rato (hasta 3 veces); el resto de la cola no se para.
+  // Si una falla o se atasca (8 s; 20 en WebKitGTK), se vuelve a intentar al rato (hasta 5 veces); el resto de la cola no se para.
   function dibujarMini(i, forzar) {
     const p = P[i]; if (!p || !p.mini || (p.mini.firstChild && !forzar)) return;
     if (modo === "imagen") { const im = new Image(); im.src = urlImagen; im.alt = ""; p.mini.appendChild(im); return; }
+    if (p.miniEnCola) return;   // ya está esperando su turno (el respaldo de minisVisibles puede pedirla varias veces)
+    p.miniEnCola = true;
     const d = doc, caja = p.mini;
     miniCola = miniCola.then(async () => {
-      if (doc !== d || p.mini !== caja || (caja.firstChild && !forzar)) return;
       let tarea = null, reloj = 0;
       try {
+        if (doc !== d || p.mini !== caja || (caja.firstChild && !forzar)) return;
         const page = await d.getPage(i + 1), f = Math.min(window.devicePixelRatio || 1, 2);
         const vp = page.getViewport({ scale: MINI_ANCHO / page.getViewport({ scale: 1 }).width });
         const cv = document.createElement("canvas");
@@ -718,15 +739,25 @@ const Visor = (() => {
         cv.style.width = "100%"; cv.style.height = "100%";
         tarea = page.render({ canvasContext: cv.getContext("2d", { alpha: false }), viewport: vp, intent: "print",
           transform: [f, 0, 0, f, 0, 0], background: "#fff" });
-        await Promise.race([tarea.promise, new Promise((_, no) => { reloj = setTimeout(() => no(new Error("atascada")), 8000); })]);
+        await Promise.race([tarea.promise, new Promise((_, no) => { reloj = setTimeout(() => no(new Error("atascada")), SOFT ? 20000 : 8000); })]);   // en WebKitGTK sin worker tarda más
         clearTimeout(reloj);
         if (doc !== d || p.mini !== caja) { cv.width = 0; cv.height = 0; return; }
         caja.replaceChildren(cv);
       } catch (e) {
         clearTimeout(reloj);
         try { if (tarea) tarea.cancel(); } catch (er) { /* ya terminada */ }
-        if (doc === d && p.mini === caja && ++p.miniIntentos <= 3) setTimeout(() => dibujarMini(i, forzar), 800 * p.miniIntentos);
-      }
+        if (doc === d && p.mini === caja && ++p.miniIntentos <= 5) setTimeout(() => dibujarMini(i, forzar), 800 * p.miniIntentos);
+      } finally { p.miniEnCola = false; }
+    });
+  }
+  /** Respaldo de IntersectionObserver (que en WebKitGTK a veces no avisa con un «root» con scroll propio): se miran a mano las
+   *  miniaturas que caen dentro de la columna (y 300 px más) y se pintan las que falten. Se llama al crearlas y al desplazar la columna. */
+  function minisVisibles() {
+    if (!minis || !minis.offsetParent || !P.length) return;
+    const r = minis.getBoundingClientRect();
+    Array.prototype.forEach.call(minis.children, (b, i) => {
+      const q = b.getBoundingClientRect();
+      if (q.bottom >= r.top - 300 && q.top <= r.bottom + 300) dibujarMini(i);
     });
   }
   // La marca de la columna de miniaturas NO sigue al documento (quedaba feo que el panel fuese detrás del scroll):

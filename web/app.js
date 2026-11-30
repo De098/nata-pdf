@@ -870,8 +870,18 @@ function enlazar() {
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { if (AJ.tema === "sistema") aplicarAjustes(); });
 }
 
+/** «Nata PDF» junto al logo del inicio solo si cabe entero (letra grande de Android, pantallas estrechas); si no, solo el logo. */
+function vigilarNombreApp() {
+  const sp = $("nombreapp"); if (!sp) return;
+  const h = sp.parentElement;
+  const mirar = () => { sp.classList.remove("nocabe"); if (sp.getBoundingClientRect().right > h.getBoundingClientRect().right + 1) sp.classList.add("nocabe"); };
+  new ResizeObserver(mirar).observe(h);
+  if (document.fonts) document.fonts.ready.then(mirar);
+}
+
 async function iniciar() {
   cargarAjustes();
+  vigilarNombreApp();
   Visor.iniciar({
     contenedor: $("area"), lienzo: $("lienzo"), miniaturas: $("minis"),
     alCambiar: { pagina: () => textoCabecera(), zoom: () => textoCabecera(), mover: guardarPosicionLuego, abierto: () => VisorPc.alAbrir(),

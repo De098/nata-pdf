@@ -106,7 +106,10 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 #inicio { overflow-y: auto; }
 #inicio main { width: 100%; max-width: 560px; margin: 0 auto; padding: 12px 16px calc(24px + env(safe-area-inset-bottom)); }
 .vistas { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin: 0 0 10px; }
-.vistas .logo { width: 44px; height: 50px; margin-right: auto; }
+.vistas .marca { flex: 1; min-width: 0; margin: 0; font-size: 1.6rem; font-weight: 800; display: flex; align-items: center; overflow: hidden; }
+.vistas .logo { width: 36px; height: 36px; flex: none; margin-right: 10px; }   /* mismo tamaño que en las demás apps Nata */
+.vistas .marca span { white-space: nowrap; }
+.vistas .marca span.nocabe { visibility: hidden; }   /* «Nata PDF» solo si cabe entero (sin puntos suspensivos) */
 .vistas > button { border: 2px solid var(--borde); padding: 0 8px; min-height: 40px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
 .vistas .ico { display: block; }
 .vistas > button .ico { width: 1.6em; height: 1.6em; }

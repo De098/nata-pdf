@@ -20,7 +20,7 @@ const Visor = (() => {
   let cont = null, lienzo = null, minis = null;
   let doc = null, modo = null, urlImagen = null;
   let P = [];                                // por página: {w, h, el, vivo, token, tarea, capa, txt, items, offs, mini}
-  let zoom = 1, baseEsc = 1, tamAbrir = "ancho";
+  let zoom = 1, baseEsc = 1, escAncho = 1, tamAbrir = "ancho";
   // hueco con el que se calculó la base y tamaño de la ventana en ese momento: si solo cambia el hueco por dentro
   // (panel de la columna derecha, miniaturas…) la hoja NO cambia de tamaño; se recalcula si cambia la ventana
   // (se mide por fuera, con la barra de desplazamiento: así que salga o se vaya la barra sí reajusta)
@@ -198,6 +198,7 @@ const Visor = (() => {
     const anchoMax = Math.max(...P.map(p => p.w));
     const porAncho = enLibro() ? (aw - HUECO - 2) / (2 * anchoMax) : aw / anchoMax;   // en libro, 2 px de holgura: al redondear las dos páginas no asoma la barra horizontal
     baseEsc = tamAbrir === "pagina" ? Math.min(porAncho, ah / P[0].h) : porAncho;
+    escAncho = porAncho;   // para el doble toque: el zoom que deja las páginas a lo ancho
   }
 
   /** Pone el tamaño de cada marco y calcula las posiciones. Con «conservar» mantiene lo que se ve arriba. */
@@ -511,11 +512,11 @@ const Visor = (() => {
   function quitarPrevia() { lienzo.style.transform = ""; lienzo.style.transformOrigin = ""; lienzo.style.willChange = ""; }
 
   /** Botones y teclado: el cambio se anima (escala CSS durante 160 ms) y al final se pinta nítido. */
-  function animarZoom(z) {
+  function animarZoom(z, cy) {
     if (!P.length) return;
     if (gesto && !gesto.anim) return;                  // hay un pellizco o una rueda en curso
     z = limitar(z);
-    const g = gesto || abrirGesto(cont.clientWidth / 2, cont.clientHeight / 2); g.anim = true;
+    const g = gesto || abrirGesto(cont.clientWidth / 2, cy == null ? cont.clientHeight / 2 : cy); g.anim = true;
     const f0 = g.f, f1 = z / g.z0, t0 = performance.now(), D = 160;
     if (anim) cancelAnimationFrame(anim.raf);
     anim = { z, raf: 0 };
@@ -533,9 +534,33 @@ const Visor = (() => {
   const zoomMas = () => animarZoom(zoomDestino() * 1.25);
   const zoomMenos = () => animarZoom(zoomDestino() / 1.25);
   const zoomA100 = () => animarZoom(1);
+  /** Doble clic / doble toque: si se ve de lejos (más pequeño que a lo ancho), se pone a lo ancho, con la línea
+   *  tocada quieta a lo alto. Si ya está a lo ancho o más grande no hace nada (el doble clic sigue eligiendo palabras). */
+  function dobleToque(cy) {
+    if (!P.length || gesto) return false;
+    const z = escAncho / baseEsc;
+    if (zoom >= z * 0.98) return false;
+    animarZoom(z, cy); return true;
+  }
 
   function gestos() {
     const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    // doble clic (ratón) y doble toque (dedo) por pares de «click»: en el WebView el doble toque no siempre da dblclick.
+    // Solo sobre la hoja o el fondo, nunca con una herramienta de Anotar puesta (Medir cierra áreas con doble toque)
+    // ni sobre notas, enlaces o recuadros colocados encima.
+    let clic1 = null;
+    cont.addEventListener("click", e => {
+      const ahora = performance.now(), prev = clic1; clic1 = { t: ahora, x: e.clientX, y: e.clientY };
+      if (!prev || ahora - prev.t > 350 || Math.hypot(e.clientX - prev.x, e.clientY - prev.y) > 30) return;
+      clic1 = null;
+      if (window.herrAnotarActual && window.herrAnotarActual()) return;
+      const o = e.target;
+      const vale = o === cont || o === lienzo || o.classList.contains("pagina") || o.classList.contains("pliego")
+        || !!o.closest(".textLayer") || (o.tagName === "CANVAS" && !!o.closest(".pagina"));
+      if (!vale) return;
+      const r = cont.getBoundingClientRect();
+      if (dobleToque(e.clientY - r.top)) { const sel = window.getSelection(); if (sel) sel.removeAllRanges(); }
+    });
     let d0 = 0;
     const centro = e => { const [a, b] = e.touches, r = cont.getBoundingClientRect(); return [(a.clientX + b.clientX) / 2 - r.left, (a.clientY + b.clientY) / 2 - r.top]; };
     cont.addEventListener("touchstart", e => {

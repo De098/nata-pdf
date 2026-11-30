@@ -268,8 +268,10 @@ function enlazarArrastreOrg(grid) {
 const hist = { atras: [], adelante: [], guardado: null };
 const HIST_MAX = 30;
 function fotoDoc() { return { bytes: bytesDoc, prot: proteccion, sel: [...selOrg], anotar: window.fotoAnotar ? window.fotoAnotar() : null }; }
-function apuntarCambio() {
-  hist.atras.push(fotoDoc()); if (hist.atras.length > HIST_MAX) hist.atras.shift();
+// suave: el cambio solo tocó el contenido de unas páginas (editarDoc con opc.suave); deshacerlo o rehacerlo también se hace
+// así (Visor.recargar repinta solo esas páginas, sin «Trabajando…» ni volver a abrir el documento).
+function apuntarCambio(suave) {
+  hist.atras.push({ ...fotoDoc(), suave: suave || null }); if (hist.atras.length > HIST_MAX) hist.atras.shift();
   hist.adelante = [];
 }
 function reiniciarHistorial() { hist.atras = []; hist.adelante = []; hist.guardado = bytesDoc; }
@@ -279,14 +281,20 @@ async function moverHistorial(desde, hacia, nada) {
   if (window.vaciarAnotar) await window.vaciarAnotar();   // un trazo a medias cuenta como cambio antes de deshacer
   if (!doc || !bytesDoc || ocupadoOrg || ocupadoHist) return;
   if (!desde.length) { aviso(t(nada)); return; }
-  ocupadoHist = true; ocupado(true);
   const v = desde.pop();
-  hacia.push(fotoDoc());
+  hacia.push({ ...fotoDoc(), suave: v.suave || null });
+  ocupadoHist = true; if (!v.suave) ocupado(true);
   const area = $("area"), st = area.scrollTop, sl = area.scrollLeft, pct = Visor.zoomPct(), pag = Visor.pagina();
   try {
     proteccion = v.prot || null;   // proteger.js: deshacer también devuelve la contraseña de antes
     bytesDoc = v.bytes; sucio = bytesDoc !== hist.guardado; refrescarSucio(); selOrg = new Set(v.sel);
     if (window.olvidarCensura) window.olvidarCensura();
+    if (v.suave && await Visor.recargar(bytesDoc.slice(), { paginas: v.suave.paginas })) {
+      textoCabecera();
+      if (window.ponerFotoAnotar) window.ponerFotoAnotar(v.anotar);
+      return;
+    }
+    if (v.suave) ocupado(true);
     await Visor.abrir(bytesDoc.slice(), { tamAbrir: AJ.tamAbrir });
     Visor.limpiarBusqueda(); cerrarBusqueda();
     if (Visor.zoomPct() !== pct && Visor.ponerZoomPct) Visor.ponerZoomPct(pct);
@@ -316,7 +324,7 @@ async function editarDoc(fn, opc) {
     if (nueva === false) return false;   // no había nada que hacer
     const salida = await d.save();
     const pag = Visor.pagina(), cuadricula = $("org-grid"), scroll = cuadricula ? cuadricula.scrollTop : 0;
-    apuntarCambio();
+    apuntarCambio(suave ? { paginas: opc.paginas } : null);
     bytesDoc = salida; sucio = true; refrescarSucio();
     if (nueva) selOrg = new Set(nueva);
     if (window.olvidarCensura) window.olvidarCensura();

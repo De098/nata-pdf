@@ -232,6 +232,12 @@ async fn pdf_reparar(request: Request<'_>) -> Result<Response, String> {
 }
 
 fn main() {
+    // Linux (WebKitGTK): el pintado por DMABUF tarda en arrancar (más con NVIDIA) y deja la ventana en blanco un rato;
+    // sin él la app sale ya pintada. Si alguien lo ha puesto a mano, se respeta.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
     let app = tauri::Builder::default()
         // tiene que ir el primero: si ya hay una ventana abierta, le pasa el archivo y se cierra esta
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {

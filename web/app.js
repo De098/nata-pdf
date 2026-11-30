@@ -191,19 +191,24 @@ function mostrar(nombre) {
 }
 
 /** Lo llama el botón atrás de Android (y Escape). true = se ha usado; false = no queda nada y la app puede cerrarse. */
+let atrasSalir = 0;   // Android: hora del primer «atrás» en el inicio (hace falta otro seguido para salir)
 window.atras = function () {
+  if (!$("cargando").hidden) return true;   // abriendo un documento: atrás no hace nada hasta que termine (si no, se mezclaría con la apertura)
   if (Presentacion.abierta()) { Presentacion.cerrar(); return true; }
   if (cierraMenu) { cerrarMenu(); return true; }
   if (cierraDialogo) { cierraDialogo(); return true; }
   if (cierraPaleta) { cierraPaleta(); return true; }
+  if (Notas.abierta()) { Notas.cerrar(); return true; }   // la notita se guarda como al tocar fuera
   if (window.compararAbierto && compararAbierto()) { cerrarComparar(); return true; }   // comparar.js
   const p = pantallaActiva();
   if (p === "ajustes") { cerrarAjustes(); pilaAdelante.push({ tipo: "ajustes" }); return true; }
   if (p === "escanear") return escanearAtras();   // escanear.js
   if (p === "crear") { const m = cr && cr.modo; cerrarCrear(); if (m) pilaAdelante.push({ tipo: "crear", modo: m }); return true; }
   if (p === "visor") {
+    if (colocando || caja) { cancelarColocacion(); return true; }   // firmar.js: firma, texto, sello o imagen a medio poner
     if (!$("bandeja").hidden) { cerrarGrupo(); return true; }
-    if (window.herrAnotarActual && herrAnotarActual() && matchMedia("(min-width: 900px)").matches) { elegirHerrAnotar(herrAnotarActual()); return true; }   // PC: suelta la herramienta de Anotar (ya no hay panel que cerrar)
+    if (window.medirAtras && medirAtras()) return true;   // medir.js: área a medias o calibrando
+    if (window.herrAnotarActual && herrAnotarActual()) { elegirHerrAnotar(herrAnotarActual()); return true; }   // suelta la herramienta de Anotar (en el móvil, la que se usa con la bandeja cerrada)
     if (VisorPc.soltarModo()) return true;
     if (!$("pcol").hidden) { VisorPc.cerrarPanel(); return true; }
     if (!$("vbuscar").hidden) { cerrarBusqueda(); return true; }
@@ -217,6 +222,8 @@ window.atras = function () {
     return true;
   }
   if (!$("filtro").hidden) { cerrarFiltro(); return true; }
+  // Android: en el inicio, el primer «atrás» solo avisa; la app se cierra con otro antes de 2,5 s (así no se sale sin querer)
+  if (Plataforma.nombre === "android" && Date.now() - atrasSalir > 2500) { atrasSalir = Date.now(); aviso(t("salirOtraVez")); return true; }
   return false;
 };
 document.addEventListener("keydown", e => { if (e.key === "Escape") window.atras(); });

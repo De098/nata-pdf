@@ -345,6 +345,13 @@ window.medirBotonBarra = barra => {
   }
 };
 window.medirAlElegir = () => { leerInfo().then(() => { if (herrActual() === "medir") refrescar(); }); };
+/** Botón atrás de Android y Escape (app.js): primero se cancela la calibración o el área a medias; true si se ha usado. */
+window.medirAtras = () => {
+  if (herrActual() !== "medir") return false;
+  if (calibrando) { calibrando = false; aviso(t("meCalCancelada")); refrescar(); return true; }
+  if (enCurso) { enCurso = null; cursor = null; refrescar(); return true; }
+  return false;
+};
 window.medirOlvidar = () => { medidas = []; enCurso = null; calibrando = false; gesto = null; cursor = null; };
 
 // ---------------------------------------------------------------- ventanas: escala y calibrar

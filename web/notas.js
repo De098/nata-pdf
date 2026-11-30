@@ -246,5 +246,5 @@ async function exportar(notas) {
   if (ref || Plataforma.nombre === "web") aviso(t("cvGuardado"));
 }
 
-window.Notas = { COLORES: COLORES_NOTA, hex, abrirDeVisor, escribirNueva, abrirLista, exportar, cerrar: cerrarNotita };
+window.Notas = { COLORES: COLORES_NOTA, hex, abrirDeVisor, escribirNueva, abrirLista, exportar, cerrar: cerrarNotita, abierta: () => !!pop };
 })();

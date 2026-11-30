@@ -176,7 +176,7 @@ function pedirDestino(prev, sugerido) {
   return new Promise(res => {
     const caja = $("caja-dialogo");
     caja.innerHTML = `<h2>${eh(t(prev ? "enlEditar" : "enlNuevo"))}</h2>` +
-      `<div class="cen-est enl-tipos" role="group">` + ["web", "correo", "pagina"].map(k => `<button type="button" data-t="${k}">${eh(t("enlT_" + k))}</button>`).join("") + `</div>` +
+      `<div class="cen-est enl-tipos" role="group">` + ["web", "correo", "pagina"].map(k => `<button type="button" data-tipo="${k}">${eh(t("enlT_" + k))}</button>`).join("") + `</div>` +
       `<input class="texto" id="enl-valor"><p class="nota error" id="enl-error" hidden></p>` +
       (prev && prev.tipo === "otro" ? `<p class="nota">${eh(t("enlOtroAviso"))}</p>` : "") +
       `<div class="botones">${prev ? `<button data-b="borrar" class="peligro">${eh(t("enlBorrar"))}</button>` : ""}` +
@@ -185,7 +185,7 @@ function pedirDestino(prev, sugerido) {
     const ponerTipo = k => {
       if (tipo !== k) valores[tipo] = campo.value;
       tipo = k;
-      caja.querySelectorAll("[data-t]").forEach(b => b.classList.toggle("este", b.dataset.t === k));
+      caja.querySelectorAll("[data-tipo]").forEach(b => b.classList.toggle("este", b.dataset.tipo === k));
       campo.type = k === "pagina" ? "number" : k === "correo" ? "email" : "url";
       if (k === "pagina") { campo.min = 1; campo.max = n; } else { campo.removeAttribute("min"); campo.removeAttribute("max"); }
       campo.placeholder = t("enlPH_" + k, n);
@@ -205,7 +205,7 @@ function pedirDestino(prev, sugerido) {
       if (!r) { err.textContent = t("enlMal_" + tipo, n); err.hidden = false; campo.focus(); return; }
       cerrar(r);
     };
-    caja.querySelectorAll("[data-t]").forEach(b => b.onclick = () => ponerTipo(b.dataset.t));
+    caja.querySelectorAll("[data-tipo]").forEach(b => b.onclick = () => ponerTipo(b.dataset.tipo));
     caja.querySelectorAll("[data-b]").forEach(b => b.onclick = () => {
       if (b.dataset.b === "ok") aceptar(); else cerrar(b.dataset.b === "borrar" ? { borrar: true } : null);
     });

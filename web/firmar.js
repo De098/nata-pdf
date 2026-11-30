@@ -217,7 +217,7 @@ function cancelarColocacion() {
   $("area").removeEventListener("click", alTocarPagina, true);
   if (caja) { cancelAnimationFrame(rafCaja); caja.el.remove(); caja = null; }
 }
-document.addEventListener("keydown", e => { if (e.key === "Escape" && $("ajustes").hidden && (colocando || caja)) cancelarColocacion(); });
+// Escape y el botón atrás la cancelan desde window.atras (app.js): con un oyente propio, después atras() se iba además del documento
 
 function crearCaja(item, pag, cx, cy) {
   const g = Visor.geomPagina(pag); if (!g) return;

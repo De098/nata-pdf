@@ -119,7 +119,12 @@ class MainActivity : Activity() {
             try {
                 if (primero) {
                     salida?.close()
-                    salida = contentResolver.openOutputStream(Uri.parse(ref), "wt") ?: throw Exception("sin acceso")
+                    // «wt» vacía el archivo antes de escribir; algunos proveedores (nubes, gestores viejos) no lo admiten:
+                    // entonces «rwt» y, como último recurso, «w»
+                    val u = Uri.parse(ref)
+                    salida = listOf("wt", "rwt", "w").firstNotNullOfOrNull { modo ->
+                        try { contentResolver.openOutputStream(u, modo) } catch (_: Exception) { null }
+                    } ?: throw Exception("sin acceso")
                 }
                 salida?.write(Base64.decode(datos, Base64.DEFAULT))
                 if (ultimo) { salida?.close(); salida = null; responder(JSONObject().put("tipo", "guardado").put("id", id)) }

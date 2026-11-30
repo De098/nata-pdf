@@ -50,11 +50,36 @@ const Visor = (() => {
   // el hilo de la ventana (medido en WebKitGTK con 2 núcleos lentos: menos tirones al desplazarse y nada peor en equipos buenos)
   const A_LA_VEZ = 1;
 
-  async function cargarPdfjs() {
-    if (pdfjs) return pdfjs;
-    pdfjs = await import("./vendor/pdfjs/pdf.min.mjs");
-    pdfjs.GlobalWorkerOptions.workerSrc = await urlWorkerPdfjs();
-    return pdfjs;
+  // pdf.js y su hilo de trabajo se cargan UNA vez para toda la app (visor, Anotar, Convertir, Comparar, EPUB, pestañas…).
+  // Sin pasarle «worker», pdf.js arranca un hilo nuevo por cada documento (y vuelve a leer su programa de 1,4 MB): eso pasaba
+  // al abrir, en cada trazo de Anotar, en cada cambio (recargar) y en cada herramienta. Con el hilo propio pasado en «worker»,
+  // el destroy() de cada documento NO lo cierra (solo cierra los hilos que crea él mismo).
+  let promesaPdfjs = null, hilo = null;
+  function cargarPdfjs() {
+    if (!promesaPdfjs) promesaPdfjs = (async () => {
+      const m = await import("./vendor/pdfjs/pdf.min.mjs");
+      if (!m.GlobalWorkerOptions.workerSrc) m.GlobalWorkerOptions.workerSrc = await urlWorkerPdfjs();
+      pdfjs = m;
+      return m;
+    })().catch(e => { promesaPdfjs = null; throw e; });
+    return promesaPdfjs;
+  }
+  /** El hilo compartido (se rehace si alguien lo cerrase). */
+  function hiloPdfjs() {
+    if (!hilo || hilo.destroyed) hilo = new pdfjs.PDFWorker({ name: "nata" });
+    return hilo;
+  }
+  /** Opciones de getDocument de toda la app (con el hilo compartido). Llamar después de cargarPdfjs(). */
+  const opcionesPdfjs = (bytes, clave) => ({
+    data: bytes, isEvalSupported: false, password: clave || undefined, worker: hiloPdfjs(),
+    cMapUrl: new URL("vendor/pdfjs/cmaps/", document.baseURI).href, cMapPacked: true,
+    standardFontDataUrl: new URL("vendor/pdfjs/standard_fonts/", document.baseURI).href
+  });
+  window.cargarPdfjs = cargarPdfjs; window.opcionesPdfjs = opcionesPdfjs;
+  /** Al arrancar, con la app parada: deja pdf.js y su hilo listos, así el primer PDF abre antes. */
+  function precalentar() {
+    const ya = () => cargarPdfjs().then(() => hiloPdfjs()).catch(() => { /* se reintenta al abrir */ });
+    if (window.requestIdleCallback) requestIdleCallback(ya, { timeout: 3000 }); else setTimeout(ya, 800);
   }
   /** Dirección del worker de pdf.js. En el PC de Linux/Mac (Tauri sirve la web con su propio protocolo «tauri://») WebKit no siempre
    *  deja crear un worker desde ahí; pdf.js entonces se queda SIN worker y hace todo en el hilo de la ventana (imágenes lentísimas,
@@ -74,11 +99,7 @@ const Visor = (() => {
   const SOFT = location.protocol === "tauri:";
   const DPR_MAX = SOFT ? 2 : 3;
   const esc = () => baseEsc * zoom;
-  const opcionesDoc = (bytes, clave) => ({
-    data: bytes, isEvalSupported: false, password: clave || undefined,
-    cMapUrl: new URL("vendor/pdfjs/cmaps/", document.baseURI).href, cMapPacked: true,
-    standardFontDataUrl: new URL("vendor/pdfjs/standard_fonts/", document.baseURI).href
-  });
+  const opcionesDoc = opcionesPdfjs;
 
   // ---------------------------------------------------------------- inicio y apertura
   /** Enlaza el visor con la página: contenedor con scroll, lienzo (donde van las páginas) y columna de miniaturas. */
@@ -1001,7 +1022,7 @@ const Visor = (() => {
   async function bytesPdf() { return doc ? await doc.getData() : null; }
 
   return {
-    iniciar, abrir, recargar, cerrar, irA, marcarActual, ajustar, ponerLibro, ponerLigero, enLigero: () => ligero, enLibro, bytesPdf, miniatura, posicion, irAPosicion, tipoPorBytes,
+    iniciar, precalentar, abrir, recargar, cerrar, irA, marcarActual, ajustar, ponerLibro, ponerLigero, enLigero: () => ligero, enLibro, bytesPdf, miniatura, posicion, irAPosicion, tipoPorBytes,
     zoomMas, zoomMenos, zoomA100, ponerZoomPct: pct => ponerZoom(pct / 100), relayout: () => { calcularBase(); recolocar(true); crearMiniaturasSiHaceFalta(); setTimeout(minisVisibles, 60); }, repintar,
     buscar, siguienteResultado, anteriorResultado, numResultados, indiceResultado, limpiarBusqueda,
     geomPagina: i => (P[i] ? { el: P[i].el, w: P[i].w, h: P[i].h } : null),   // marco en pantalla y tamaño en puntos (con giro) de la página i

@@ -923,6 +923,7 @@ async function iniciar() {
   VisorPc.iniciar();
   aplicarAjustes();
   mostrar("inicio");
+  Visor.precalentar();   // pdf.js y su hilo listos con la app parada: el primer PDF abre antes
   // Android: si no se pudo copiar un archivo de otra app, el documento vuelve a su ref original
   window.addEventListener("nata-ref", e => { if (doc && doc.ref === e.detail.vieja) doc.ref = e.detail.nueva; });
   // archivo que llega con la app ya abierta (Android: «Abrir con»/compartir)

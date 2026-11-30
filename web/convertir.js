@@ -17,24 +17,14 @@ function formatoTam(n) {
   return n >= 1048576 ? f.format(n / 1048576) + " MB" : f.format(Math.max(1, Math.round(n / 1024))) + " KB";
 }
 
-let promesaPdfjsCv = null;
-function cargarPdfjsCv() {
-  if (!promesaPdfjsCv) promesaPdfjsCv = import("./vendor/pdfjs/pdf.min.mjs").then(async m => {
-    if (!m.GlobalWorkerOptions.workerSrc) m.GlobalWorkerOptions.workerSrc = await urlWorkerPdfjs();   // visor.js: en el PC de Linux, el worker va por blob
-    return m;
-  }).catch(e => { promesaPdfjsCv = null; throw e; });
-  return promesaPdfjsCv;
-}
+/** pdf.js con el hilo de trabajo compartido de toda la app (visor.js: cargarPdfjs / opcionesPdfjs). */
+function cargarPdfjsCv() { return cargarPdfjs(); }
 /** Abre el documento actual con pdf.js aparte del visor (con una copia de los bytes). Acuérdate de hacer destroy(). */
 async function abrirParaConvertir() { return abrirBytesPdfjs(bytesDoc.slice()); }
 /** Abre unos bytes cualesquiera con pdf.js (se quedan suyos: no pasar bytesDoc sin copiar). */
 async function abrirBytesPdfjs(datos) {
   const m = await cargarPdfjsCv();
-  return await m.getDocument({
-    data: datos, isEvalSupported: false,
-    cMapUrl: new URL("vendor/pdfjs/cmaps/", document.baseURI).href, cMapPacked: true,
-    standardFontDataUrl: new URL("vendor/pdfjs/standard_fonts/", document.baseURI).href
-  }).promise;
+  return await m.getDocument(opcionesPdfjs(datos)).promise;
 }
 /** Pinta la página i (desde 0) a «ppp» puntos por pulgada; con gris=true la pasa a escala de grises. Devuelve el canvas. */
 async function pintarPagina(d, i, ppp, gris) {

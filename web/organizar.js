@@ -37,6 +37,18 @@ function vigilarCambiosPdfLib(L) {
   });
   envolver(L.PDFDict, ["set", "delete"]);
   envolver(L.PDFArray, ["push", "insert", "remove", "set"]);
+  // Dibujar en una página (drawText, drawImage, drawLine…) añade órdenes a SU flujo de contenido, que pdf-lib reutiliza
+  // de un dibujo al siguiente. pdf-lib guarda ese flujo ya comprimido la primera vez que lo escribe y «push» no lo
+  // olvida: como el mismo PDFDocument sirve para el cambio siguiente (docListo), el segundo dibujo en la misma página
+  // (la fecha tras la firma, otro sello…) se perdía, también al guardar entero. Se marca como tocado y se rehace.
+  if (L.PDFContentStream) {
+    const pushC = L.PDFContentStream.prototype.push;
+    L.PDFContentStream.prototype.push = function (...a) {
+      TOC.tocados.add(this);
+      if (this.contentsCache && this.contentsCache.invalidate) this.contentsCache.invalidate();
+      return pushC.apply(this, a);
+    };
+  }
   const asignar = L.PDFContext.prototype.assign;
   L.PDFContext.prototype.assign = function (ref, obj) {
     const s = TOC.asignados.get(this); if (s) s.add(ref);

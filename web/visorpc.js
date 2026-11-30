@@ -415,7 +415,7 @@ const VisorPc = (() => {
 
   // ---------------------------------------------------------------- mano y recorte (sobre #area)
   function alPulsar(e) {
-    if (e.button !== 0 || $("visor").hidden || e.target.closest("button, a, input, select")) return;
+    if (arrastre || e.button !== 0 || $("visor").hidden || e.target.closest("button, a, input, select")) return;   // un segundo dedo no empieza otro recuadro
     const area = $("area");
     if (modo === "mano" && e.pointerType !== "touch") {
       e.preventDefault(); area.setPointerCapture(e.pointerId);

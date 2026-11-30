@@ -43,8 +43,36 @@ function vigilarCambiosPdfLib(L) {
     return asignar.call(this, ref, obj);
   };
 }
-/** Empieza a apuntar los cambios de d (lo de antes ya está en sus bytes). */
-function empezarCambios(d) { TOC.tocados = new WeakSet(); TOC.asignados.set(d.context, new Set()); }
+/** Empieza a apuntar los cambios de d (lo de antes ya está en sus bytes, «b»). Los objetos nuevos tienen que llevar números que
+ *  el archivo no use: pdf-lib no cuenta los «object streams» ni la tabla xref comprimida (no los mete en su contexto), así que su
+ *  siguiente número podía coincidir con uno de ellos y, al añadirlo por partes, el PDF quedaba roto. Se empieza tras el /Size del archivo. */
+function empezarCambios(d, b) {
+  TOC.tocados = new WeakSet(); TOC.asignados.set(d.context, new Set());
+  const n = b ? tamanoXref(b) : -1;
+  if (n > 0 && d.context.largestObjectNumber < n - 1) d.context.largestObjectNumber = n - 1;
+}
+const tamXref = new WeakMap();
+/** El /Size de la última xref de unos bytes (1 + el número de objeto más alto del archivo), o -1. */
+function tamanoXref(b) {
+  if (tamXref.has(b)) return tamXref.get(b);
+  let n = -1;
+  const x = ultimaXref(b);
+  if (x >= 0) {
+    const lat = (i, j) => new TextDecoder("latin1").decode(b.subarray(i, Math.min(b.length, j)));
+    let cab = lat(x, x + 4096);
+    if (/^\s*xref/.test(cab)) {
+      // tabla de las de siempre: el trailer va detrás (20 bytes por objeto), se busca a trozos
+      for (let i = x; i < b.length; i += 65536) {
+        const tr = lat(Math.max(x, i - 16), i + 65536), k = tr.indexOf("trailer");
+        if (k >= 0) { cab = lat(Math.max(x, i - 16) + k, Math.max(x, i - 16) + k + 4096); break; }
+        if (i + 65536 >= b.length) cab = "";
+      }
+    } else { const k = cab.indexOf("stream"); if (k > 0) cab = cab.slice(0, k); }   // xref comprimida: /Size en su diccionario
+    const m = /\/Size\s+(\d+)/.exec(cab); if (m) n = +m[1];
+  }
+  tamXref.set(b, n);
+  return n;
+}
 
 const finXref = new WeakMap();   // bytes hechos aquí → dónde empieza su última xref (para no buscarla)
 /** Posición de la última xref de unos bytes (lo que dice el último «startxref»), o -1. */
@@ -496,7 +524,7 @@ async function editarDoc(fn, opc) {
     // el documento ya leído del cambio anterior se aprovecha si nada ha tocado bytesDoc desde entonces (ahorra leer el PDF entero)
     d = await docDe(bytesDoc);
     docListo = null;   // se va a cambiar: ya no corresponde a bytesDoc (se vuelve a poner al acabar)
-    empezarCambios(d);
+    empezarCambios(d, bytesDoc);
     const nueva = await fn(d, L);
     if (nueva === false) { tirar(); return false; }   // no había nada que hacer (d puede estar a medias: no se guarda para la próxima)
     // cambio suave: se añade al final solo lo que cambió (ver guardarIncremental); si no se puede, entero como siempre

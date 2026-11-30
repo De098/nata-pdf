@@ -309,7 +309,10 @@ const Visor = (() => {
     if (!P.length) return;
     const w = cont.offsetWidth, h = cont.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
     if (cont.clientWidth > 0 && (forzar || !ref.w || vw !== ref.vw || vh !== ref.vh)) ref = { w, h, vw, vh };
-    const barraV = w - cont.clientWidth, barraH = h - cont.clientHeight;   // barras de desplazamiento (y bordes) de ahora
+    // a lo ancho cuenta la barra vertical de ahora (y los bordes); a lo alto, SOLO los bordes: la barra horizontal va y
+    // viene (sale un momento al abrir) y, si se restaba, el 100 % cambiaba al quitarse y la hoja acababa 26 px más ancha
+    // que el hueco (descentrada y con barra horizontal)
+    const barraV = w - cont.clientWidth, barraH = 2 * cont.clientTop;
     const aw = Math.max(100, (ref.w || w) - barraV - 2 * MARGEN), ah = Math.max(100, (ref.h || h) - barraH - 2 * MARGEN);
     const anchoMax = Math.max(...P.map(p => p.w));
     const porAncho = enLibro() ? (aw - HUECO - 2) / (2 * anchoMax) : aw / anchoMax;   // en libro, 2 px de holgura: al redondear las dos páginas no asoma la barra horizontal

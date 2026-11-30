@@ -21,6 +21,10 @@ const Visor = (() => {
   let doc = null, modo = null, urlImagen = null;
   let P = [];                                // por página: {w, h, el, vivo, token, tarea, capa, txt, items, offs, mini}
   let zoom = 1, baseEsc = 1, tamAbrir = "ancho";
+  // hueco con el que se calculó la base y tamaño de la ventana en ese momento: si solo cambia el hueco por dentro
+  // (panel de la columna derecha, miniaturas…) la hoja NO cambia de tamaño; se recalcula si cambia la ventana
+  // (se mide por fuera, con la barra de desplazamiento: así que salga o se vaya la barra sí reajusta)
+  let ref = { w: 0, h: 0, vw: 0, vh: 0 };
   let actual = 0, desde = 0, hasta = -1, pendiente = false;
   let cola = [], activos = 0;
   let tops = [], altoTotal = 0;
@@ -49,12 +53,18 @@ const Visor = (() => {
     cont = o.contenedor; lienzo = o.lienzo; minis = o.miniaturas || null; cb = o.alCambiar || {};
     cont.addEventListener("scroll", () => { ultimoScroll = performance.now(); if (!pendiente && !gesto) { pendiente = true; requestAnimationFrame(() => { pendiente = false; actualizar(); }); } }, { passive: true });
     gestos();
-    let anchoPrev = 0, t = null;
+    let anchoPrev = 0, t = null, fx = null;
     new ResizeObserver(() => {
       const a = cont.clientWidth;
       if (!doc && modo !== "imagen") return;
       if (a === 0 || a === anchoPrev) { if (a) actualizar(); return; }
-      anchoPrev = a; clearTimeout(t); t = setTimeout(() => { calcularBase(); recolocar(true); }, 120);
+      // qué parte del documento estaba en el centro a lo ancho (0,5 si cabía entero): se mantiene en el centro
+      if (fx == null && anchoPrev && P.length) fx = anchoCont + 2 * MARGEN <= anchoPrev ? 0.5 : (cont.scrollLeft + anchoPrev / 2) / Math.max(1, anchoCont + 2 * MARGEN);
+      anchoPrev = a; clearTimeout(t); t = setTimeout(() => {
+        calcularBase(); recolocar(true);
+        if (fx != null) { const sobra = cont.scrollWidth - cont.clientWidth; if (sobra > 0) cont.scrollLeft = Math.max(0, Math.min(sobra, fx * cont.scrollWidth - cont.clientWidth / 2)); }
+        fx = null;
+      }, 120);
     }).observe(cont);
   }
 
@@ -99,7 +109,11 @@ const Visor = (() => {
     }
     zoom = 1; actual = 0;
     crearMarcos();
+    const anchoAntes = cont.clientWidth;
     calcularBase(); recolocar(false);
+    // con las páginas puestas sale la barra de desplazamiento y el hueco encoge: se vuelve a encajar (si no, la hoja
+    // quedaba unos px más ancha que el hueco, descentrada y con barra horizontal)
+    if (cont.clientWidth !== anchoAntes) { calcularBase(); recolocar(false); }
     cont.scrollTop = 0; cont.scrollLeft = 0;
     crearMiniaturas();
     actualizar();
@@ -173,10 +187,14 @@ const Visor = (() => {
     lienzo.replaceChildren(...nodos, ...otros);
   }
 
-  /** Escala base: 1 = «ajustar al ancho» o «página entera» según el ajuste. */
-  function calcularBase() {
+  /** Escala base: 1 = «ajustar al ancho» o «página entera» según el ajuste. Se mide con el hueco de referencia,
+   *  que solo se renueva si cambió la ventana (o con «forzar», al elegir el ajuste a mano). */
+  function calcularBase(forzar) {
     if (!P.length) return;
-    const aw = Math.max(100, cont.clientWidth - 2 * MARGEN), ah = Math.max(100, cont.clientHeight - 2 * MARGEN);
+    const w = cont.offsetWidth, h = cont.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+    if (cont.clientWidth > 0 && (forzar || !ref.w || vw !== ref.vw || vh !== ref.vh)) ref = { w, h, vw, vh };
+    const barraV = w - cont.clientWidth, barraH = h - cont.clientHeight;   // barras de desplazamiento (y bordes) de ahora
+    const aw = Math.max(100, (ref.w || w) - barraV - 2 * MARGEN), ah = Math.max(100, (ref.h || h) - barraH - 2 * MARGEN);
     const anchoMax = Math.max(...P.map(p => p.w));
     const porAncho = enLibro() ? (aw - HUECO - 2) / (2 * anchoMax) : aw / anchoMax;   // en libro, 2 px de holgura: al redondear las dos páginas no asoma la barra horizontal
     baseEsc = tamAbrir === "pagina" ? Math.min(porAncho, ah / P[0].h) : porAncho;
@@ -433,6 +451,8 @@ const Visor = (() => {
   }
 
   // ---------------------------------------------------------------- zoom y gestos
+  // A lo ancho el zoom va SIEMPRE desde el centro de lo que se ve (la hoja no se escapa hacia un lado);
+  // a lo alto se queda la línea que había bajo el ratón o los dedos.
   /** Cambia el zoom relativo (1 = base) manteniendo fijo el punto (cx, cy) de la ventana. */
   // El punto se fija por página (qué página y en qué fracción de ella), no por píxeles de todo el documento: los huecos
   // entre páginas no crecen con el zoom y las páginas estrechas van centradas, así que escalar la posición entera
@@ -523,7 +543,7 @@ const Visor = (() => {
         if (gesto) { if (!gesto.anim) return; if (anim) { cancelAnimationFrame(anim.raf); anim = null; } cerrarGesto(); }
         d0 = dist(e.touches[0], e.touches[1]);
         if (d0 < 1) return;
-        const [cx, cy] = centro(e); abrirGesto(cx, cy);
+        abrirGesto(cont.clientWidth / 2, centro(e)[1]);   // a lo ancho siempre desde el centro; a lo alto, donde los dedos
       }
     }, { passive: true });
     // PASIVA a propósito: una escucha que puede cancelar hace que el navegador espere al JS antes de empezar cada
@@ -533,7 +553,7 @@ const Visor = (() => {
       if (e.touches.length < 2) return;
       const g = gesto; if (!g || g.anim || !(d0 >= 1)) return;
       g.f = Math.min(ZOOM_MAX / g.z0, Math.max(ZOOM_MIN / g.z0, dist(e.touches[0], e.touches[1]) / d0));
-      [g.cx, g.cy] = centro(e);
+      g.cy = centro(e)[1];
       pedirGesto(g);
     }, { passive: true });
     const fin = e => { if (gesto && !gesto.anim && !gesto.rueda && e.touches.length < 2) cerrarGesto(); };
@@ -546,7 +566,7 @@ const Visor = (() => {
       if (!e.ctrlKey || !P.length) return;
       e.preventDefault();
       if (gesto && !gesto.rueda) { if (!gesto.anim) return; if (anim) { cancelAnimationFrame(anim.raf); anim = null; } cerrarGesto(); }
-      if (!gesto) { const r = cont.getBoundingClientRect(); abrirGesto(e.clientX - r.left, e.clientY - r.top).rueda = true; }
+      if (!gesto) { const r = cont.getBoundingClientRect(); abrirGesto(cont.clientWidth / 2, e.clientY - r.top).rueda = true; }   // a lo ancho, desde el centro
       const g = gesto;
       // la rueda del ratón da saltos grandes (±100); el pellizco del touchpad, valores pequeños y con decimales
       const k = Math.abs(e.deltaY) < 20 ? 0.01 : 0.0015;
@@ -571,11 +591,11 @@ const Visor = (() => {
     if (!P.length || (!antes && !enLibro())) return;   // una imagen o una página sola: no cambia nada
     const pag = actual;
     if (gesto) { if (anim) { cancelAnimationFrame(anim.raf); anim = null; } clearTimeout(gesto.t); cancelAnimationFrame(gesto.raf); gesto = null; quitarPrevia(); }
-    montarMarcos(); zoom = 1; calcularBase(); recolocar(false, true);
+    montarMarcos(); zoom = 1; calcularBase(true); recolocar(false, true);
     cont.scrollLeft = 0; irA(pag); actualizar();
   }
   /** Cambia «ajustar al ancho / página entera» sin tocar el documento abierto. */
-  function ajustar(modoAjuste) { tamAbrir = modoAjuste; zoom = 1; calcularBase(); recolocar(true); }
+  function ajustar(modoAjuste) { tamAbrir = modoAjuste; zoom = 1; calcularBase(true); recolocar(true); }
 
   // ---------------------------------------------------------------- miniaturas (columna de PC)
   function crearMiniaturas() {

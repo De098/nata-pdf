@@ -3,7 +3,7 @@
 //  B. barrita flotante y arrastrable (Seleccionar, Mano y Recortar, y las de Anotar de uso diario: Resaltar, Dibujar, Texto y Nota),
 //  C. tres pastillas flotando abajo (tamaño de la página, «Página N de M» y zoom).
 // Se carga después de convertir.js y antes de app.js. Usa de los demás archivos (en el momento de ejecutarse): $, eh, t, ic,
-// dialogo, aviso, AJ, doc, esPdf, grupoAbierto, abrirGrupo, cerrarGrupo, contarUso, editarDoc, conversorPagina,
+// dialogo, aviso, AJ, doc, esPdf, grupoAbierto, cerrarGrupo, editarDoc, conversorPagina,
 // cancelarColocacion (firmar.js), y de anotar.js salirAnotar, elegirHerrAnotar y herrAnotarActual.
 "use strict";
 

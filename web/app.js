@@ -24,6 +24,7 @@ const ICO = (() => {
       l(16, 15, 22) + l(16, 22, 32) + `<rect x="16" y="28" width="9" height="9" rx="1.5" fill="${AC}"/>` + l(29, 30, 32, C, 2.6) + l(29, 35, 32, C, 2.6)),
     inicio: svg48(`<path d="M6,23 L24,7 L42,23" fill="none" stroke="${G}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M11,21 V39 a3,3 0 0 0 3,3 H34 a3,3 0 0 0 3,-3 V21 L24,10 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.4" stroke-linejoin="round"/><rect x="20" y="28" width="8" height="14" rx="1.5" fill="${AC}"/>`),
     editar: svg48(`<g transform="rotate(45 24 24)"><rect x="19" y="6" width="10" height="27" rx="2" fill="${AC}" stroke="${G}" stroke-width="3"/><path d="M19,33 L24,43 L29,33 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3" stroke-linejoin="round"/><line x1="19" y1="12" x2="29" y2="12" stroke="${G}" stroke-width="3"/></g>`),
+    completa: svg48(`<rect x="8" y="10" width="32" height="28" rx="3" fill="#FFFFFF" stroke="${C}" stroke-width="2.4"/><path d="M5,16 V8 a2,2 0 0 1 2,-2 H15 M33,6 H41 a2,2 0 0 1 2,2 V16 M43,32 V40 a2,2 0 0 1 -2,2 H33 M15,42 H7 a2,2 0 0 1 -2,-2 V32" fill="none" stroke="${G}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M15,18 H33 M15,24 H33 M15,30 H26" stroke="${AC}" stroke-width="3" stroke-linecap="round"/>`),
     presentacion: svg48(`<rect x="6" y="8" width="36" height="24" rx="3" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><path d="M24,32 L24,38 M17,42 L24,37 L31,42" fill="none" stroke="${G}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M20,14 L30,20 L20,26 Z" fill="${AC}"/>`),
     ver: svg48(`<path d="M5,24 Q24,6 43,24 Q24,42 5,24 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.4" stroke-linejoin="round"/><circle cx="24" cy="24" r="6.5" fill="${C}"/><circle cx="24" cy="24" r="2.8" fill="${AC}"/>`),
     borrar: svg48(`<path d="M12,14 L14.5,40 a3,3 0 0 0 3,2.7 H30.5 a3,3 0 0 0 3,-2.7 L36,14" fill="#FFFFFF" stroke="${G}" stroke-width="3.4" stroke-linejoin="round"/>` + l(8, 13, 40, G, 3.4) + `<path d="M19,13 V8 H29 V13" fill="none" stroke="${G}" stroke-width="3.2" stroke-linejoin="round"/><g stroke="${C}" stroke-width="2.8" stroke-linecap="round"><line x1="20" y1="20" x2="20.8" y2="35"/><line x1="28" y1="20" x2="27.2" y2="35"/></g>`),
@@ -154,8 +155,10 @@ function dialogo(o) {
 
 // ---------------------------------------------------------------- menú desplegable
 let cierraMenu = null;
-/** Menú junto a un botón. items: [{texto, icono, accion, desactivado, clase}] o "sep". */
-function menu(boton, items) {
+let enCompleta = false, tCompletaX = 0;   // pantalla completa del visor (más abajo)
+/** Menú junto a un botón. items: [{texto, icono, accion, desactivado, clase}] o "sep".
+ *  enPunto: el menú sale con la esquina de arriba a la izquierda en el «botón» (clic derecho: un rectángulo de 0×0 en el ratón). */
+function menu(boton, items, enPunto) {
   cerrarMenu();
   const m = $("menu");
   m.innerHTML = "";
@@ -171,8 +174,8 @@ function menu(boton, items) {
   const r = boton.getBoundingClientRect(), z = parseFloat(document.documentElement.style.zoom) || 1;
   // con el zoom del documento las coordenadas del menú (position: fixed) van en unidades zoomeadas
   const w = m.offsetWidth, h = m.offsetHeight, W = innerWidth / z, H = innerHeight / z;
-  let x = r.right / z - w, y = r.bottom / z + 4;
-  if (y + h > H - 8) y = Math.max(8, r.top / z - h - 4);
+  let x = enPunto ? r.left / z : r.right / z - w, y = enPunto ? r.top / z : r.bottom / z + 4;
+  if (y + h > H - 8) y = Math.max(8, r.top / z - h - (enPunto ? 0 : 4));
   m.style.left = Math.max(8, Math.min(x, W - w - 8)) + "px"; m.style.top = y + "px";
   cierraMenu = () => { m.hidden = true; cierraMenu = null; };
   setTimeout(() => document.addEventListener("pointerdown", fueraMenu, true), 0);
@@ -185,6 +188,7 @@ function cerrarMenu() { document.removeEventListener("pointerdown", fueraMenu, t
 const pantallaBase = () => ["inicio", "visor", "crear", "escanear"].find(p => !$(p).hidden);
 const pantallaActiva = () => ($("ajustes").hidden ? pantallaBase() : "ajustes");
 function mostrar(nombre) {
+  if (nombre !== "visor") pantallaCompletaVisor(false);
   if (!yendoAdelante) pilaAdelante.length = 0;   // ir a otro sitio a mano borra el «adelante», como en un navegador
   $("ajustes").hidden = true;   // ir a otra pantalla cierra la ventana de Ajustes si estaba abierta
   ["inicio", "visor", "crear", "escanear"].forEach(p => { $(p).hidden = p !== nombre; });
@@ -203,6 +207,7 @@ window.atras = function () {
   if (cierraPaleta) { cierraPaleta(); return true; }
   if (Notas.abierta()) { Notas.cerrar(); return true; }   // la notita se guarda como al tocar fuera
   if (window.compararAbierto && compararAbierto()) { cerrarComparar(); return true; }   // comparar.js
+  if (enCompleta && $("ajustes").hidden) { pantallaCompletaVisor(false); return true; }
   if (!$("acercadlg").hidden) { cerrarAcerca(); return true; }   // atrás cierra solo «Acerca de», Ajustes se queda
   const p = pantallaActiva();
   if (p === "ajustes") { cerrarAjustes(); pilaAdelante.push({ tipo: "ajustes" }); return true; }
@@ -465,6 +470,7 @@ function menuVisor() {
   menu($("vmas"), [
     { texto: t("irPagina"), icono: "pagina", accion: irAPagina },
     { texto: t("prMenu"), icono: "presentacion", desactivado: !esPdf, accion: () => Presentacion.abrir() },
+    { texto: t("cpMenu"), icono: "completa", accion: () => pantallaCompletaVisor(true) },
     ...(ancho ? [] : [
       { texto: t("pcIndice"), icono: "indice", desactivado: !esPdf, accion: () => { contarUso("indice"); abrirIndiceCaja(); } },
       { texto: t("dtMenu"), icono: "props", desactivado: !esPdf, accion: abrirDatosCaja },
@@ -482,6 +488,60 @@ function menuVisor() {
     { texto: t("guardar"), icono: "editar", desactivado: !sucio, accion: guardarCambios },
     { texto: t("guardarCopia"), icono: "doc", desactivado: !esPdf && !sucio, accion: guardarCopiaCambios }
   ]);
+}
+
+// ---------------------------------------------------------------- VISOR: pantalla completa (solo el documento)
+// Esconde cabecera, pestañas, herramientas, miniaturas, paneles y barra de abajo; el documento se sigue moviendo y
+// ampliando como siempre. Ventana (PC) o barras del sistema (Android) a pantalla completa.
+// Entrar: F11, menú ⋮ o clic derecho encima del documento. Salir: F11, Escape, atrás o el ✕ que sale al mover el ratón o tocar.
+function pantallaCompletaVisor(si) {
+  si = !!si;
+  if (si === enCompleta || (si && $("visor").hidden)) return;
+  enCompleta = si;
+  document.body.classList.toggle("completa", si);
+  if (si) { cerrarMenu(); if (!$("vbuscar").hidden) cerrarBusqueda(); contarUso("completa"); mostrarSalirCompleta(); }
+  else { clearTimeout(tCompletaX); $("cpsalir").classList.remove("ver"); }
+  Plataforma.pantallaCompleta(si);
+  setTimeout(() => { if (!$("visor").hidden) Visor.relayout(); }, 60);
+  setTimeout(() => { if (!$("visor").hidden) Visor.relayout(); }, 400);   // la ventana tarda un poco en cambiar de tamaño
+  $("area").focus({ preventScroll: true });
+}
+function mostrarSalirCompleta() {
+  if (!enCompleta) return;
+  $("cpsalir").classList.add("ver");
+  clearTimeout(tCompletaX); tCompletaX = setTimeout(() => $("cpsalir").classList.remove("ver"), 2500);
+}
+$("cpsalir").onclick = () => pantallaCompletaVisor(false);
+$("visor").addEventListener("pointermove", e => { if (e.pointerType === "mouse") mostrarSalirCompleta(); });
+$("visor").addEventListener("pointerdown", () => mostrarSalirCompleta());
+document.addEventListener("fullscreenchange", () => {   // navegador: si sale con su propia tecla, se sale también del modo
+  if (!document.fullscreenElement && enCompleta && !Presentacion.abierta()) pantallaCompletaVisor(false);
+});
+
+// Clic derecho encima del documento (solo ratón; el dedo sigue con lo de siempre): copiar, pantalla completa, presentación.
+let punteroArea = "mouse";
+$("area").addEventListener("pointerdown", e => { punteroArea = e.pointerType; }, true);
+$("area").addEventListener("contextmenu", e => {
+  if (punteroArea === "touch" || e.target.closest("input, textarea, select, [contenteditable]")) return;
+  e.preventDefault();
+  const sel = String(window.getSelection() || "").trim();
+  const z = parseFloat(document.documentElement.style.zoom) || 1;
+  const punto = { getBoundingClientRect: () => ({ left: e.clientX * z, right: e.clientX * z, top: e.clientY * z, bottom: e.clientY * z }) };
+  menu(punto, [
+    ...(sel ? [{ texto: t("cpCopiar"), icono: "doc", accion: () => copiarTexto(sel) }, "sep"] : []),
+    enCompleta ? { texto: t("cpSalir"), icono: "completa", accion: () => pantallaCompletaVisor(false) }
+               : { texto: t("cpMenu"), icono: "completa", accion: () => pantallaCompletaVisor(true) },
+    { texto: t("prMenu"), icono: "presentacion", desactivado: !esPdf, accion: () => Presentacion.abrir() }
+  ], true);
+});
+function copiarTexto(txt) {
+  const aMano = () => {
+    const a = document.createElement("textarea"); a.value = txt; a.style.cssText = "position:fixed;opacity:0";
+    document.body.appendChild(a); a.select();
+    try { document.execCommand("copy"); } catch (e) { /* sin portapapeles */ }
+    a.remove();
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).catch(aMano); else aMano();
 }
 
 // ---------------------------------------------------------------- VISOR: grupos de herramientas (bandeja)
@@ -784,7 +844,8 @@ function enlazar() {
   $("ezoom").onclick = () => Visor.zoomA100();
   document.addEventListener("keydown", e => {
     if ($("visor").hidden || !$("ajustes").hidden) return;
-    if (e.key === "F5" && !e.ctrlKey && !e.metaKey && !e.altKey && !cierraMenu && !cierraDialogo && !cierraPaleta) { e.preventDefault(); Presentacion.abrir(); }
+    if (e.key === "F11" && !e.ctrlKey && !e.metaKey && !e.altKey && !cierraMenu && !cierraDialogo && !cierraPaleta && !Presentacion.abierta()) { e.preventDefault(); pantallaCompletaVisor(!enCompleta); }
+    else if (e.key === "F5" && !e.ctrlKey && !e.metaKey && !e.altKey && !cierraMenu && !cierraDialogo && !cierraPaleta) { e.preventDefault(); Presentacion.abrir(); }
     else if ((e.ctrlKey || e.metaKey) && e.key === "f") { e.preventDefault(); abrirBusqueda(); }
     else if ((e.ctrlKey || e.metaKey) && (e.key === "+" || e.key === "=")) { e.preventDefault(); Visor.zoomMas(); }
     else if ((e.ctrlKey || e.metaKey) && e.key === "-") { e.preventDefault(); Visor.zoomMenos(); }

@@ -52,7 +52,7 @@ const Presentacion = (() => {
     clearTimeout(tOcultar);
     soltarTodas();
     caja.remove(); caja = lienzo = cuenta = null;
-    Plataforma.pantallaCompleta(false);
+    Plataforma.pantallaCompleta(typeof enCompleta !== "undefined" && enCompleta);   // si venía de «Pantalla completa», sigue así
     Plataforma.pantallaEncendida(!!AJ.pantalla);   // como estaba en el visor
     if (Visor.abierto()) Visor.irA(Math.min(pag, Visor.total() - 1));
   }
@@ -103,7 +103,7 @@ const Presentacion = (() => {
   }
 
   // navegador: si se sale de la pantalla completa con su propio Escape, se sale también de la presentación
-  function alSalirCompleta() { if (!document.fullscreenElement) cerrar(); }
+  function alSalirCompleta() { if (!document.fullscreenElement) { cerrar(); if (typeof enCompleta !== "undefined" && enCompleta) pantallaCompletaVisor(false); } }
 
   let tTam = 0;
   function alCambiarTam() { clearTimeout(tTam); tTam = setTimeout(() => { if (caja) ir(pag); }, 150); }

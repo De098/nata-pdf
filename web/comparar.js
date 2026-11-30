@@ -156,7 +156,7 @@ function saltarCmp(i) {
 /** Dibuja los dos paneles con las páginas (a lazo, al acercarse) y los recuadros de lo que cambia. */
 function pintarLadoCmp() {
   const paneles = [["cmp-a", "pa", "wa", cmp.nombreA, "menos"], ["cmp-b", "pb", "wb", cmp.nombreB, "mas"]];
-  const dpr = window.devicePixelRatio || 1;
+  const dpr = dprLetra();   // los paneles van con el zoom de la letra de Ajustes
   cmp.obs = new IntersectionObserver(es => es.forEach(en => {
     if (!en.isIntersecting) return;
     const el = en.target; cmp.obs.unobserve(el);

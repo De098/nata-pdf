@@ -550,8 +550,8 @@ $("area").addEventListener("contextmenu", async e => {
   if (punteroArea === "touch" || e.target.closest("input, textarea, select, [contenteditable]")) return;
   e.preventDefault();
   const sel = String(window.getSelection() || "").trim();
-  const z = parseFloat(document.documentElement.style.zoom) || 1;
-  const punto = { getBoundingClientRect: () => ({ left: e.clientX * z, right: e.clientX * z, top: e.clientY * z, bottom: e.clientY * z }) };
+  // clientX/Y ya van en píxeles de la ventana, como getBoundingClientRect (menu() les quita el zoom de la letra)
+  const punto = { getBoundingClientRect: () => ({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }) };
   // encima de una anotación (texto, nota, forma…): sus opciones primero (anotar.js)
   const deAnot = (window.menuAnotacion ? await window.menuAnotacion(e) : null) || (window.menuPegar ? window.menuPegar(e) : null);
   menu(punto, [
@@ -619,11 +619,23 @@ function pintarGrupos() {
     const b = document.createElement("button");
     b.dataset.g = id; b.className = (id === grupoAbierto ? "este" : "") + (id === "anotar" ? " solo-movil" : "");   // PC: Anotar no tiene pestaña, sus herramientas van a la derecha de esta fila
     b.innerHTML = ic(GRUPOS[id].icono) + `<span>${eh(t(id))}</span>`;
+    b.title = t(id);   // con la fila justa (solo iconos) el nombre sale al pasar el ratón
     b.onclick = () => (grupoAbierto === id ? cerrarGrupo() : abrirGrupo(id));
     barra.appendChild(b);
   });
   if (window.pintarFilaAnotar) pintarFilaAnotar(barra);   // anotar.js
   if (grupoAbierto) abrirGrupo(grupoAbierto);
+  encajarGrupos();
+}
+/** PC: si la fila de arriba no cabe (ventana estrecha, letra grande o escala de pantalla al 125-150 %), los botones se quedan
+ *  solo con su icono en vez de salirse por la derecha o partir «Firmar y rellenar» en tres líneas. */
+function encajarGrupos() {
+  const barra = $("grupos");
+  barra.classList.remove("compacta");
+  if (!barra.offsetParent) return;
+  // el hueco de en medio se estira: si casi no queda (o la fila ya se sale) no hay margen ni para marcar un grupo en negrita
+  const hueco = $("an-hueco");
+  if (barra.scrollWidth > barra.clientWidth + 1 || (hueco && hueco.offsetWidth < 16)) barra.classList.add("compacta");
 }
 /** Activa o apaga deshacer, rehacer y borrar de la fila de arriba (PC). Se llama en cada cambio del documento y al seleccionar en Anotar. */
 function refrescarBotonesHist() {
@@ -895,6 +907,8 @@ function enlazar() {
     else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); rehacerDoc(); }
   });
   enlazarPestanas();
+  let rafGrupos = 0;   // la fila de arriba cambia de ancho con la ventana (o al salir el visor): ¿caben los nombres?
+  new ResizeObserver(() => { if (!rafGrupos) rafGrupos = requestAnimationFrame(() => { rafGrupos = 0; encajarGrupos(); }); }).observe($("grupos"));
   matchMedia("(min-width: 900px)").addEventListener("change", () => Visor.relayout());
   // al irse la app a segundo plano o cerrarse la ventana, se apunta dónde estaba el documento
   document.addEventListener("visibilitychange", () => { if (document.hidden) { clearTimeout(tPos); guardarPosicion(); } });

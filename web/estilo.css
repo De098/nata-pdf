@@ -317,6 +317,10 @@ body.con-raton .an-hit { pointer-events: none; }
   /* lupa y ⋮: cuadrados, del mismo alto que los demás botones de la fila */
   #grupos #an-fila button.an-redondo { width: 40px; min-width: 40px; padding: 0; justify-content: center; }
   #grupos #an-fila button.an-redondo .ico { width: 24px; height: 24px; }
+  /* fila justa (ventana estrecha, letra grande o escala de pantalla alta): solo iconos, el nombre sale al pasar el ratón (encajarGrupos) */
+  #grupos button { white-space: nowrap; }
+  #grupos.compacta button > span:not(.ico) { display: none; }
+  #grupos.compacta button { padding: 6px 10px; }
   #grupos #an-fila #an-vmas { font-size: 1.5rem; font-weight: 800; line-height: 1; color: var(--texto); }
   /* barrita de abajo con la herramienta puesta: color y grosor */
   #an-barra .an-solo-pc { display: flex; }
@@ -463,6 +467,7 @@ body.con-raton .an-hit { pointer-events: none; }
   /* columna fija de iconos a la derecha del todo + su panel (en el mismo hueco que la bandeja) */
   #colicon { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 48px; flex: none; padding: 8px 0; background: var(--tarjeta); border-left: 1px solid var(--borde); overflow-y: auto; scrollbar-width: none; }
   #colicon::-webkit-scrollbar { display: none; }
+  #colicon > * { flex-shrink: 0; }   /* ventana baja o letra grande: la columna se desplaza, los iconos no se encogen */
   #colicon button.col-mas { font-size: 1.5rem; font-weight: 800; line-height: 1; color: var(--texto); }
   #colicon button { width: 38px; height: 38px; min-height: 0; padding: 4px; background: none; border-radius: 10px; }
   #colicon button .ico { width: 100%; height: 100%; }

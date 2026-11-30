@@ -353,9 +353,12 @@ function enlazarArrastreOrg(grid) {
   /** Coloca lo levantado bajo el puntero y calcula en qué hueco caería. */
   function actualizar() {
     const gr = grid.getBoundingClientRect(), m = e.grupo.length;
-    const dx = e.x - e.x0, dy = e.y - e.y0 + (grid.scrollTop - e.st0);
+    // el ratón y getBoundingClientRect van en píxeles de la ventana; las miniaturas (offsetLeft, translate, scroll) en los de
+    // la cuadrícula, que con la letra grande de Ajustes van agrandados: se pasa de unos a otros dividiendo por ese zoom
+    const z = parseFloat(document.documentElement.style.zoom) || 1;
+    const dx = (e.x - e.x0) / z, dy = (e.y - e.y0) / z + (grid.scrollTop - e.st0);
     e.grupo.forEach(k => { e.todas[k].style.transform = `translate(${dx}px,${dy}px)`; });
-    const px = e.x - gr.left + grid.scrollLeft, py = e.y - gr.top + grid.scrollTop;
+    const px = (e.x - gr.left) / z + grid.scrollLeft, py = (e.y - gr.top) / z + grid.scrollTop;
     // el hueco de la cuadrícula cuyo centro queda más cerca del puntero (soltar sobre una página = ocupar su puesto)
     let ins = 0, mejor = Infinity;
     e.rects.forEach((q, r) => { const d = Math.hypot(px - (q.x + q.w / 2), py - (q.y + q.h / 2)); if (d < mejor) { mejor = d; ins = r; } });

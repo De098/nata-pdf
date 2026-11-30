@@ -312,7 +312,7 @@ const FILA = ["subrayar", "tachar", "rect", "circulo", "flecha", "enlace", "medi
 function pintarFilaAnotar(fg) {
   const hueco = document.createElement("span"); hueco.id = "an-hueco";
   const fila = document.createElement("div"); fila.id = "an-fila";
-  fila.innerHTML = `<button type="button" id="an-fmas" aria-haspopup="menu">${ic("rectan")}<span>${eh(t("anMasHerr"))}</span> ▾</button>` +
+  fila.innerHTML = `<button type="button" id="an-fmas" aria-haspopup="menu" title="${eh(t("anMasHerr"))}">${ic("rectan")}<span>${eh(t("anMasHerr"))}</span> ▾</button>` +
     `<span class="hist-sep"></span>` +
     `<button type="button" id="an-lupa" class="an-redondo" title="${eh(t("buscar"))}" aria-label="${eh(t("buscar"))}">${ic("lupa")}</button>` +
     `<button type="button" id="an-vmas" class="an-redondo" title="${eh(t("mas"))}" aria-label="${eh(t("mas"))}" aria-haspopup="menu">⋮</button>`;
@@ -646,8 +646,7 @@ async function pulsacionLarga(L) {
   if (largo === L) largo = null;
   if (!(ops && ops.length)) return;
   const s = window.getSelection && window.getSelection(); if (s) s.removeAllRanges();
-  const z = parseFloat(document.documentElement.style.zoom) || 1;
-  menu({ getBoundingClientRect: () => ({ left: L.x * z, right: L.x * z, top: L.y * z, bottom: L.y * z }) }, ops, true);
+  menu({ getBoundingClientRect: () => ({ left: L.x, right: L.x, top: L.y, bottom: L.y }) }, ops, true);   // clientX/Y: píxeles de la ventana
 }
 function quitarClic() {
   const f = ev => { ev.preventDefault(); ev.stopPropagation(); };

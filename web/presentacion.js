@@ -58,7 +58,7 @@ const Presentacion = (() => {
   }
 
   // ---------------------------------------------------------------- pintar
-  function claveMedida() { return caja.clientWidth + "x" + caja.clientHeight + "x" + (window.devicePixelRatio || 1); }
+  function claveMedida() { return caja.clientWidth + "x" + caja.clientHeight + "x" + dprLetra(); }
 
   function soltarTodas() { listos.forEach(o => { o.cv.width = 0; o.cv.height = 0; }); listos.clear(); }
 
@@ -71,7 +71,7 @@ const Presentacion = (() => {
     const W = caja.clientWidth, H = caja.clientHeight;
     const base = page.getViewport({ scale: 1 });
     const esc = Math.min(W / base.width, H / base.height);
-    let f = Math.min(window.devicePixelRatio || 1, 3);
+    let f = Math.min(dprLetra(), 3);   // con la letra grande la página sale agrandada: más píxeles para que no quede borrosa
     while (f > 1 && base.width * esc * f * base.height * esc * f > 16e6) f -= 0.25;
     const vp = page.getViewport({ scale: esc * f });
     const cv = document.createElement("canvas");

@@ -850,7 +850,7 @@ const Visor = (() => {
         if (doc !== d || p.mini !== caja || (caja.firstChild && !forzar)) return;
         if (ligero) await calma();   // equipo lento: primero las páginas; las miniaturas cuando el documento está quieto
         if (doc !== d || p.mini !== caja || (caja.firstChild && !forzar)) return;
-        const page = await d.getPage(i + 1), f = Math.min(window.devicePixelRatio || 1, ligero ? 1 : 2);
+        const page = await d.getPage(i + 1), f = Math.min(dprLetra(), ligero ? 1 : 3);   // la columna de miniaturas va con el zoom de la letra (120 px de ancho: hasta ×3 sigue siendo poco)
         const vp = page.getViewport({ scale: MINI_ANCHO / page.getViewport({ scale: 1 }).width });
         const cv = document.createElement("canvas");
         cv.width = Math.max(1, Math.round(vp.width * f)); cv.height = Math.max(1, Math.round(vp.height * f));
@@ -1007,7 +1007,7 @@ const Visor = (() => {
     const r = miniCola.then(async () => {
       if (doc !== d) return null;
       try {
-        const page = await d.getPage(i + 1), f = Math.min(window.devicePixelRatio || 1, 2);
+        const page = await d.getPage(i + 1), f = Math.min(dprLetra(), 2);
         const vp = page.getViewport({ scale: ancho / page.getViewport({ scale: 1 }).width });
         const cv = document.createElement("canvas");
         cv.width = Math.max(1, Math.floor(vp.width * f)); cv.height = Math.max(1, Math.floor(vp.height * f));

@@ -7,6 +7,10 @@
 // API (todo promesas): elegirArchivos, leerArchivo, guardarArchivo, guardarComo, recientes, anotarReciente,
 // quitarReciente, borrarRecientes, archivoInicial, compartir, pantallaEncendida, pantallaCompleta, escalaLetra, heicAJpeg,
 // puedeCifrar, permisosPdf, descifrarPdf, cifrarPdf (contraseñas, solo PC).
+// Píxeles de pantalla por píxel CSS de lo que cuelga del documento: devicePixelRatio × el zoom de la letra de Ajustes
+// (html.style.zoom). La hoja del visor (#area) lleva el zoom deshecho, así que allí basta devicePixelRatio; las miniaturas,
+// la presentación o Comparar sí salen agrandados con la letra grande y se pintan con esto para que no queden borrosos.
+function dprLetra() { return (window.devicePixelRatio || 1) * (parseFloat(document.documentElement.style.zoom) || 1); }
 const Plataforma = (() => {
   const android = typeof window.NataAndroid !== "undefined";
   const tauri = !android && !!(window.__TAURI__ && window.__TAURI__.core);

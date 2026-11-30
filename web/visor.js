@@ -23,6 +23,7 @@ const Visor = (() => {
   let doc = null, modo = null, urlImagen = null;
   let P = [];                                // por página: {w, h, el, vivo, token, tarea, capa, txt, items, offs, mini}
   let zoom = 1, baseEsc = 1, escAncho = 1, tamAbrir = "ancho";
+  let encogido = null, zoomAntes = 1;   // zoom puesto solo al abrir un panel (para no cortar la hoja) y el que había antes
   // hueco con el que se calculó la base y tamaño de la ventana en ese momento: si solo cambia el hueco por dentro
   // (panel de la columna derecha, miniaturas…) la hoja NO cambia de tamaño; se recalcula si cambia la ventana
   // (se mide por fuera, con la barra de desplazamiento: así que salga o se vaya la barra sí reajusta)
@@ -108,16 +109,31 @@ const Visor = (() => {
     cont.addEventListener("scroll", () => { ultimoScroll = performance.now(); if (!pendiente && !gesto) { pendiente = true; requestAnimationFrame(() => { pendiente = false; actualizar(); }); } }, { passive: true });
     gestos();
     if (minis) { let rafM = 0; minis.addEventListener("scroll", () => { if (!rafM) rafM = requestAnimationFrame(() => { rafM = 0; minisVisibles(); }); }, { passive: true }); }
-    let anchoPrev = 0, t = null, fx = null;
+    let anchoPrev = 0, t = null, fx = null, cabia = false;
     new ResizeObserver(() => {
       verGeom++;
       const a = cont.clientWidth;
       if (!doc && modo !== "imagen") return;
       if (a === 0 || a === anchoPrev) { if (a) actualizar(); return; }
       // qué parte del documento estaba en el centro a lo ancho (0,5 si cabía entero): se mantiene en el centro
-      if (fx == null && anchoPrev && P.length) fx = anchoCont + 2 * MARGEN <= anchoPrev ? 0.5 : (cont.scrollLeft + anchoPrev / 2) / Math.max(1, anchoCont + 2 * MARGEN);
+      if (fx == null && anchoPrev && P.length) {
+        cabia = anchoCont + 2 * MARGEN <= anchoPrev + 1;   // las líneas se veían enteras de izquierda a derecha
+        fx = cabia ? 0.5 : (cont.scrollLeft + anchoPrev / 2) / Math.max(1, anchoCont + 2 * MARGEN);
+      }
       anchoPrev = a; clearTimeout(t); t = setTimeout(() => {
         calcularBase(); recolocar(true);
+        // Abrir un panel (o estrechar la ventana) no cambia la hoja... salvo que entonces se corte: si antes se veía
+        // entera a lo ancho, se encoge lo justo para seguir entera (en una pantalla vertical si no quedaba cortada por
+        // los dos lados). Al volver a haber sitio recupera el tamaño de antes, si no se ha tocado el zoom entretanto.
+        // Con zoom de cerca (ya cortada antes) se queda igual, centrada.
+        const libre = cont.clientWidth - 2 * MARGEN;
+        if (cabia && anchoCont > libre) {
+          if (encogido == null || zoom !== encogido) zoomAntes = zoom;
+          zoom = limitar(zoom * (libre - 2) / anchoCont); encogido = zoom; recolocar(true);
+        } else if (encogido != null && zoom === encogido && zoomAntes > zoom) {
+          zoom = limitar(Math.min(zoomAntes, zoom * (libre - 2) / anchoCont));
+          encogido = zoom < zoomAntes ? zoom : null; recolocar(true);
+        }
         if (fx != null) { const sobra = cont.scrollWidth - cont.clientWidth; if (sobra > 0) cont.scrollLeft = Math.max(0, Math.min(sobra, fx * cont.scrollWidth - cont.clientWidth / 2)); }
         fx = null;
       }, 120);
@@ -159,7 +175,7 @@ const Visor = (() => {
       const dim = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok({ w: im.naturalWidth, h: im.naturalHeight }); im.onerror = () => no(new Error("formato")); im.src = urlImagen; });
       P = [dim];
     }
-    zoom = 1; actual = 0;
+    zoom = 1; actual = 0; encogido = null;
     crearMarcos();
     const anchoAntes = cont.clientWidth;
     calcularBase(); zoom = zoomInicial(); recolocar(false);

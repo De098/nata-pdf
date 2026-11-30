@@ -497,12 +497,17 @@ async function borrarDatos(alTerminar) {
   if (ok) { aviso(t("dtBorrado")); if (alTerminar) alTerminar(); }
 }
 
-/** Móvil (y botón de Organizar): el formulario en una caja. */
+/** Móvil (y botón de Organizar): propiedades del documento (lista informativa como la del PC) y debajo el formulario; con un PDF de solo lectura, solo la lista. */
 async function abrirDatosCaja() {
-  if (bloqueaSoloLectura()) return;
   if (!Visor.abierto() || !esPdf) { aviso(t("orgSoloPdf")); return; }
-  const info = await infoDocumento();
-  abrirCaja(t("dtMenu"), (c, cerrar) => formularioDatos(c, info, cerrar));
+  const lectura = !!soloLectura;   // proteger.js
+  abrirCaja(t("pcProps"), (c, cerrar) => { VisorPc.pintarProps(c, () => cierraDialogo === cerrar, cerrar, lectura); });
+}
+
+/** Móvil: todas las anotaciones por página en una caja; tocar una cierra la caja y va a su página. */
+function abrirComentariosCaja() {
+  if (!Visor.abierto()) return;
+  abrirCaja(t("pcComentarios"), (c, cerrar) => { VisorPc.pintarComentarios(c, () => cierraDialogo === cerrar, cerrar); });
 }
 
 // ---------------------------------------------------------------- igualar el tamaño de las páginas
@@ -718,7 +723,7 @@ function botonAnadirMarcador(despues) {
   f.appendChild(b); return f;
 }
 
-/** Móvil (y botón de Organizar): el índice en una caja; tocar un marcador va a su página. */
+/** Móvil (y botón de Organizar): el índice en una caja, con el mismo árbol plegable que el del PC; tocar un marcador cierra la caja y va a su página. */
 async function abrirIndiceCaja() {
   if (!Visor.abierto()) return;
   const d = Visor.documento(); let out = [];
@@ -726,18 +731,6 @@ async function abrirIndiceCaja() {
   abrirCaja(t("pcIndice"), (c, cerrar) => {
     if (esPdf) c.appendChild(botonAnadirMarcador(abrirIndiceCaja));
     if (!out.length) { c.insertAdjacentHTML("beforeend", `<p class="nota">${eh(t("pcSinIndice"))}</p>`); return; }
-    const ir = async it => {
-      if (it.dest) { const i = await VisorPc.destinoAPagina(d, it.dest); if (i >= 0) { cerrar(); Visor.irA(i); } }
-    };
-    const pintar = (lista, nivel) => lista.forEach((it, k) => {
-      const fila = document.createElement("div"); fila.className = "caja-ind-fila"; fila.style.marginLeft = nivel * 16 + "px";
-      const b = document.createElement("button"); b.type = "button"; b.className = "ind-t"; b.textContent = it.title || "—";
-      b.onclick = () => ir(it);
-      fila.appendChild(b);
-      if (nivel === 0 && esPdf) fila.appendChild(accionesIndice(k, it.title, lista.length, abrirIndiceCaja));
-      c.appendChild(fila);
-      if (it.items && it.items.length) pintar(it.items, nivel + 1);
-    });
-    pintar(out, 0);
+    c.appendChild(VisorPc.arbol(out, d, 0, esPdf, { alIr: cerrar, despues: abrirIndiceCaja }));
   });
 }

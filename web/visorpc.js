@@ -122,7 +122,7 @@ const VisorPc = (() => {
     $("caja-pcol").innerHTML = `<h2>${eh(t(GRUPOS_ICO[id][1]))}</h2><div id="pcol-cont"></div>`;
     $("pcol").hidden = false; marcarColumna();
     const cont = $("pcol-cont");
-    (id === "indice" ? pintarIndice : id === "comentarios" ? pintarComentarios : (c, k) => pintarAdjuntos(c, () => k === tokenPanel))(cont, tk);
+    (id === "indice" ? pintarIndice : id === "comentarios" ? (c, k) => pintarComentarios(c, () => k === tokenPanel) : (c, k) => pintarAdjuntos(c, () => k === tokenPanel))(cont, tk);
     if (!refresco) sincronizar();
   }
   function cerrarPanel() {
@@ -141,11 +141,12 @@ const VisorPc = (() => {
       return Number.isInteger(r) ? r : -1;
     } catch (e) { return -1; }
   }
-  async function irAEntrada(d, it) {
-    if (it.dest) { const i = await destinoAPagina(d, it.dest); if (i >= 0) Visor.irA(i); }
+  async function irAEntrada(d, it, alIr) {   // alIr: se llama antes de saltar (la caja del móvil se cierra)
+    if (it.dest) { const i = await destinoAPagina(d, it.dest); if (i >= 0) { if (alIr) alIr(); Visor.irA(i); } }
     else if (it.url && /^https?:/i.test(it.url)) Plataforma.abrirEnlace(it.url);
   }
-  function arbol(lista, d, nivel, editable) {
+  /** Árbol plegable del índice. ctx (móvil): { alIr: se cierra la caja al ir a una página, despues: se repinta tras editar un marcador }. */
+  function arbol(lista, d, nivel, editable, ctx = {}) {
     const raiz = document.createElement("div"); raiz.className = nivel ? "ind-hijos" : "ind-raiz";
     lista.forEach((it, k) => {
       const fila = document.createElement("div"); fila.className = "ind-fila";
@@ -153,12 +154,12 @@ const VisorPc = (() => {
       const b = document.createElement("button"); b.type = "button"; b.className = "ind-t"; b.textContent = it.title || "—";
       if (it.bold) b.style.fontWeight = "800";
       if (it.italic) b.style.fontStyle = "italic";
-      b.onclick = () => irAEntrada(d, it);
+      b.onclick = () => irAEntrada(d, it, ctx.alIr);
       fila.append(car, b);
-      if (nivel === 0 && editable) fila.appendChild(accionesIndice(k, it.title, lista.length));   // paginas.js: subir, bajar, renombrar y borrar
+      if (nivel === 0 && editable) fila.appendChild(accionesIndice(k, it.title, lista.length, ctx.despues));   // paginas.js: subir, bajar, renombrar y borrar
       raiz.appendChild(fila);
       if (it.items && it.items.length) {
-        const hijos = arbol(it.items, d, nivel + 1, editable); hijos.hidden = true;
+        const hijos = arbol(it.items, d, nivel + 1, editable, ctx); hijos.hidden = true;
         car.textContent = "▸";
         car.onclick = () => { hijos.hidden = !hijos.hidden; car.textContent = hijos.hidden ? "▸" : "▾"; };
         raiz.appendChild(hijos);
@@ -179,7 +180,8 @@ const VisorPc = (() => {
   // -------- comentarios (anotaciones de todas las páginas)
   const TIPOS = { Text: "cmNota", Highlight: "cmResaltado", Underline: "cmSubrayado", Squiggly: "cmSubrayado", StrikeOut: "cmTachado", FreeText: "cmTexto",
     Ink: "cmDibujo", Square: "cmRect", Circle: "cmCirculo", Line: "cmLinea", Polygon: "cmOtro", PolyLine: "cmOtro", Stamp: "cmSello", Caret: "cmOtro", FileAttachment: "cmOtro" };
-  async function pintarComentarios(cont, tk) {
+  /** Lista de anotaciones por página. vigente(): sigue valiendo el panel; alIr: se llama al tocar una (la caja del móvil se cierra). */
+  async function pintarComentarios(cont, vigente, alIr) {
     const d = Visor.documento();
     if (!d) { cont.innerHTML = `<p class="nota">${eh(t("pcSinComentarios"))}</p>`; return; }
     cont.innerHTML = `<p class="nota">${eh(t("cargando"))}</p>`;
@@ -187,7 +189,7 @@ const VisorPc = (() => {
     for (let i = 0; i < d.numPages; i++) {
       let lista = [];
       try { lista = await (await d.getPage(i + 1)).getAnnotations(); } catch (e) { lista = []; }
-      if (tk !== tokenPanel || Visor.documento() !== d) return;   // se cerró el panel o cambió el documento
+      if (!vigente() || Visor.documento() !== d) return;   // se cerró el panel o cambió el documento
       lista = lista.filter(a => TIPOS[a.subtype] && !(a.annotationFlags & 2));   // sin enlaces, ventanitas ni campos de formulario
       if (lista.length) {
         if (!hay) { cont.replaceChildren(); hay = true; }
@@ -196,13 +198,13 @@ const VisorPc = (() => {
           const b = document.createElement("button"); b.type = "button"; b.className = "com-item";
           const txt = (a.contentsObj && a.contentsObj.str) || a.contents || "", aut = (a.titleObj && a.titleObj.str) || "";
           b.innerHTML = `<b>${eh(t(TIPOS[a.subtype]))}</b>` + (txt ? `<span>${eh(txt)}</span>` : "") + (aut ? `<small>${eh(aut)}</small>` : "");
-          b.onclick = () => Visor.irA(i);
+          b.onclick = () => { if (alIr) alIr(); Visor.irA(i); };
           cont.appendChild(b);
         });
       }
       if (i % 10 === 9) await new Promise(r => setTimeout(r, 0));
     }
-    if (!hay && tk === tokenPanel) cont.innerHTML = `<p class="nota">${eh(t("pcSinComentarios"))}</p>`;
+    if (!hay && vigente()) cont.innerHTML = `<p class="nota">${eh(t("pcSinComentarios"))}</p>`;
   }
 
   // -------- propiedades: ventana centrada con el fondo oscurecido, como Ajustes (#propsdlg)
@@ -223,7 +225,8 @@ const VisorPc = (() => {
     if (tz && tz !== "Z") { const h = parseInt(tz, 10); ms -= (h * 60 + (h < 0 || tz[0] === "-" ? -1 : 1) * parseInt(tzm, 10)) * 60000; }
     try { return new Date(ms).toLocaleString(LOCALE(), { dateStyle: "medium", timeStyle: "short" }); } catch (e) { return new Date(ms).toLocaleString(); }
   }
-  async function pintarProps(cont, vigente) {
+  /** Datos del documento. alTerminar: se llama tras guardar o borrar el formulario; sinFormulario: solo la lista (PDF de solo lectura). */
+  async function pintarProps(cont, vigente, alTerminar, sinFormulario) {
     const d = Visor.documento(); let info = {};
     if (d) { try { info = (await d.getMetadata()).info || {}; } catch (e) { info = {}; } }
     if (!vigente()) return;
@@ -236,10 +239,10 @@ const VisorPc = (() => {
     ];
     cont.innerHTML = `<dl class="props">` + filas.map(([k, v, id]) =>
       `<dt>${eh(t(k))}</dt><dd${id ? ` id="${id}"` : ""}>${eh(v == null || v === "" ? "—" : v)}</dd>`).join("") + `</dl>`;
-    if (esPdf && Visor.abierto()) {   // datos editables (paginas.js)
+    if (esPdf && Visor.abierto() && !sinFormulario) {   // datos editables (paginas.js)
       const f = document.createElement("div"); f.className = "dt-form";
       f.innerHTML = `<h3 class="ap-tit">${eh(t("hdDatos"))}</h3>`;
-      cont.appendChild(f); formularioDatos(f, info);
+      cont.appendChild(f); formularioDatos(f, info, alTerminar);
     }
   }
 
@@ -482,8 +485,16 @@ const VisorPc = (() => {
     if (hecho) { aviso(t("rcHecho")); ponerModo("sel"); }
   }
 
+  /** Móvil: bandeja de Organizar → «Recortar a mano». Se cierra la bandeja y el dedo dibuja el recuadro (aviso corto al entrar). */
+  function recortarManual() {
+    if (!Visor.abierto()) return;
+    if (grupoAbierto) cerrarGrupo();
+    soltarHerramientas();
+    ponerModo("recortar");   // ponerModo enseña el aviso rcAviso
+  }
+
   /** Atrás/Escape: si hay mano o recorte activos, se vuelve a Seleccionar (true = se ha usado). */
   function soltarModo() { if (modo === "sel") return false; ponerModo("sel"); return true; }
 
-  return { destinoAPagina, iniciar, pintar, nuevoDocumento, alAbrir, alCambiar, sincronizar, cerrarPanel, soltarModo, propsAbierta, cerrarProps };
+  return { destinoAPagina, arbol, pintarComentarios, pintarProps, recortarManual, iniciar, pintar, nuevoDocumento, alAbrir, alCambiar, sincronizar, cerrarPanel, soltarModo, propsAbierta, cerrarProps };
 })();

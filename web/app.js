@@ -492,6 +492,7 @@ function menuVisor(boton) {
     { texto: t("cpMenu"), icono: "completa", accion: () => pantallaCompletaVisor(true) },
     ...(ancho ? [] : [
       { texto: t("pcIndice"), icono: "indice", desactivado: !esPdf, accion: () => { contarUso("indice"); abrirIndiceCaja(); } },
+      { texto: t("pcComentarios"), icono: "comentarios", desactivado: !esPdf, accion: abrirComentariosCaja },
       { texto: t("dtMenu"), icono: "props", desactivado: !esPdf, accion: abrirDatosCaja },
       { texto: t("adTitulo"), icono: "adjunto", desactivado: !esPdf, accion: abrirAdjuntosCaja }
     ]),

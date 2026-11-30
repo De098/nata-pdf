@@ -152,7 +152,8 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 .pagina { position: relative; flex: none; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.25); overflow: hidden; contain: layout paint style; }
 .pagina canvas, .pagina img { display: block; width: 100%; height: 100%; }
 /* página enorme (zoom alto): el canvas es solo un trozo y se coloca con porcentajes (left/top/width/height en línea) */
-.pagina canvas.banda { position: absolute; }
+.pagina canvas.banda, .pagina canvas.baja { position: absolute; }
+.pagina canvas.baja { left: 0; top: 0; }   /* página entera en baja calidad bajo el trozo bueno (visor.js) */
 .pagina img { object-fit: contain; -webkit-user-drag: none; }
 /* vista de libro (visor.js): pliegos de dos columnas, cada página pegada al lomo; de derecha a izquierda con direction */
 #lienzo.libro .pliego { display: grid; flex: none; align-items: start; }

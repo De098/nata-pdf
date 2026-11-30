@@ -14,6 +14,8 @@ const Visor = (() => {
   const MAX_PIXELES = 16e6;                  // tope de píxeles de un canvas (el móvil se quedaría sin memoria)
   const MINI_ANCHO = 120;                    // ancho de las miniaturas (PC)
   const BANDA_PX = 5e6;                      // por encima de estos píxeles de pantalla una página se pinta solo por TROZOS (lo visible y algo más)
+  const BAJA_PX = 1.2e6;                     // una página pintada por trozos lleva debajo la página entera en baja calidad (con ese número de píxeles): al desplazarse deprisa no se ve el blanco
+  const MINI_MAX_ALTO = 260;                 // alto máximo de una miniatura: una página muy alta (una imagen larga) no ocupa media columna
 
   let pdfjs = null;
   let cb = {};                               // llamadas hacia fuera: pagina(i, n), zoom(pct)
@@ -374,8 +376,12 @@ const Visor = (() => {
       cv.className = "banda";
       Object.assign(cv.style, { left: 100 * r.x / p.pw + "%", top: 100 * r.y / p.ph + "%", width: 100 * r.w / p.pw + "%", height: 100 * r.h / p.ph + "%" });
     }
-    p.el.querySelectorAll(":scope > canvas, :scope > img").forEach(c => { if (c.tagName === "CANVAS") { c.width = 0; c.height = 0; } c.remove(); });
-    p.el.prepend(cv); p.viejo = false; p.banda = banda; p.region = banda ? r : null;
+    p.el.querySelectorAll(":scope > canvas:not(.baja), :scope > img").forEach(c => { if (c.tagName === "CANVAS") { c.width = 0; c.height = 0; } c.remove(); });
+    const baja = p.el.querySelector(":scope > canvas.baja");
+    if (baja) baja.after(cv); else p.el.prepend(cv);   // el fondo en baja calidad queda siempre debajo del trozo bueno
+    p.viejo = false; p.banda = banda; p.region = banda ? r : null;
+    if (banda && (!baja || rehacer)) fondoBaja(i, page, mi);
+    else if (!banda && baja) { baja.width = 0; baja.height = 0; baja.remove(); }   // ya cabe entera: no hace falta
     if (rehacer) {   // recargar(): el contenido de la página cambió; se quitan las capas viejas (texto, notas, enlaces y las vistas previas de lo recién puesto)
       if (p.capa) { try { p.capa.cancel(); } catch (er) { /* ya terminada */ } p.capa = null; }
       p.el.querySelectorAll(":scope > .textLayer, :scope > .nota-pdf, :scope > .enlace-pdf, :scope > .previa-edicion").forEach(x => x.remove());
@@ -383,6 +389,21 @@ const Visor = (() => {
       capaTexto(i, page, vp, e, mi);
     // la capa de texto son cientos de elementos: se monta cuando se para el desplazamiento (sin ocupar el hueco de pintado)
     } else if (!refrescar) capaTexto(i, page, vp, e, mi);
+  }
+
+  /** Página pintada por trozos: debajo del trozo bueno se pone la página ENTERA a poca resolución, que se ve (borrosa) mientras
+   *  llega el trozo nuevo al desplazarse deprisa. «cambiar»: ya había uno (el contenido cambió): el nuevo lo sustituye al estar listo. */
+  async function fondoBaja(i, page, mi) {
+    const p = P[i];
+    const v1 = page.getViewport({ scale: 1 });
+    const k = Math.min(esc(), Math.sqrt(BAJA_PX / (v1.width * v1.height))), vp = page.getViewport({ scale: k });
+    const cv = document.createElement("canvas"); cv.className = "baja";
+    cv.width = Math.max(1, Math.round(vp.width)); cv.height = Math.max(1, Math.round(vp.height));
+    try { await page.render({ canvasContext: cv.getContext("2d", { alpha: false }), viewport: vp, background: "#fff" }).promise; }
+    catch (er) { cv.width = 0; cv.height = 0; return; }
+    if (!p.vivo || p.token !== mi || !p.banda) { cv.width = 0; cv.height = 0; return; }   // mientras tanto se liberó o ya cabe entera
+    p.el.querySelectorAll(":scope > canvas.baja").forEach(c => { c.width = 0; c.height = 0; c.remove(); });
+    p.el.prepend(cv);
   }
 
   async function capaTexto(i, page, vp, e, mi) {
@@ -676,7 +697,8 @@ const Visor = (() => {
   }
   function tamMini(i) {
     const p = P[i]; if (!p || !p.mini) return;
-    p.mini.style.width = MINI_ANCHO + "px"; p.mini.style.height = Math.round(MINI_ANCHO * p.h / p.w) + "px";
+    const alto = MINI_ANCHO * p.h / p.w, k = Math.min(1, MINI_MAX_ALTO / alto);   // aspecto intacto; solo se achica si es muy alta
+    p.mini.style.width = Math.round(MINI_ANCHO * k) + "px"; p.mini.style.height = Math.round(alto * k) + "px";
   }
   // Las miniaturas se pintan con su propio «intent» (print): así no comparten la lista de dibujo de pdf.js con las
   // páginas grandes, que se cancelan y se liberan sin parar al desplazarse (las miniaturas salían en blanco en el i7).
@@ -824,14 +846,14 @@ const Visor = (() => {
   function posicion() {
     if (!P.length || !tops.length) return null;
     const i = paginaEn(cont.scrollTop), p = P[i];
-    return { p: i, fy: Math.max(0, (cont.scrollTop - tops[i]) / p.ph), x: cont.scrollLeft / Math.max(1, lienzo.offsetWidth), z: zoom, n: P.length };
+    return { p: i, fy: Math.max(-MARGEN / p.ph, (cont.scrollTop - tops[i]) / p.ph), x: cont.scrollLeft / Math.max(1, lienzo.offsetWidth), z: zoom, n: P.length };
   }
   /** Vuelve a una posición guardada con posicion() (si el documento sigue teniendo esas páginas). */
   function irAPosicion(o) {
     if (!o || !P.length || o.n !== P.length || !(o.p >= 0 && o.p < P.length)) return;
     zoom = limitar(+o.z || 1); recolocar(false, true);
     cont.scrollLeft = (+o.x || 0) * lienzo.offsetWidth;
-    cont.scrollTop = tops[o.p] + Math.min(1, +o.fy || 0) * P[o.p].ph;
+    cont.scrollTop = Math.max(0, tops[o.p] + Math.min(1, +o.fy || 0) * P[o.p].ph);   // fy puede ser negativo: el margen de arriba de la primera página
     actualizar();
   }
 

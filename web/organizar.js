@@ -9,13 +9,23 @@ let sucio = false;          // hay cambios sin guardar
 let selOrg = new Set();     // páginas marcadas (índices desde 0)
 let promesaPdfLib = null, obsOrg = null, ocupadoOrg = false;
 
+/** pdf-lib, de serie, lee y guarda «a trocitos» (se para cada 50-100 objetos para no congelar la página): con un PDF grande eso
+ *  multiplicaba por 4 lo que tarda cualquier cambio (una nota, un subrayado…). Se ponen las opciones rápidas por defecto. */
+function pdfLibRapido(L) {
+  if (!L || L.__rapido) return L;
+  L.__rapido = true;
+  const cargar = L.PDFDocument.load.bind(L.PDFDocument), guardar = L.PDFDocument.prototype.save;
+  L.PDFDocument.load = (b, o) => cargar(b, { parseSpeed: Infinity, ...(o || {}) });
+  L.PDFDocument.prototype.save = function (o) { return guardar.call(this, { objectsPerTick: Infinity, ...(o || {}) }); };
+  return L;
+}
 function cargarPdfLib() {
-  if (window.PDFLib) return Promise.resolve(window.PDFLib);
+  if (window.PDFLib) return Promise.resolve(pdfLibRapido(window.PDFLib));
   if (promesaPdfLib) return promesaPdfLib;
   promesaPdfLib = new Promise((ok, no) => {
     const s = document.createElement("script");
     s.src = "vendor/pdf-lib/pdf-lib.min.js";
-    s.onload = () => ok(window.PDFLib);
+    s.onload = () => ok(pdfLibRapido(window.PDFLib));
     s.onerror = () => { promesaPdfLib = null; no(new Error("pdflib")); };
     document.head.appendChild(s);
   });
@@ -313,16 +323,20 @@ const rehacerDoc = () => moverHistorial(hist.adelante, hist.atras, "nadaRehacer"
  *  opc.suave: el cambio solo añade o cambia CONTENIDO de páginas (forma, sello, texto, anotación…), sin tocar su número, orden ni tamaño.
  *  Entonces no se tapa la pantalla con «Trabajando…» y el visor solo repinta en
  *  segundo plano las páginas de opc.paginas (índices; sin ellas, todas), sin volver a abrir el documento ni mover el zoom o el scroll. */
+let docListo = null;   // {bytes, d}: el PDFDocument de pdf-lib que corresponde a esos bytes (tras el último editarDoc)
 async function editarDoc(fn, opc) {
   if (ocupadoOrg) return false;
   const suave = !!(opc && opc.suave);
   if (suave) ocupadoOrg = true; else ocupado(true);
   try {
     const L = await cargarPdfLib();
-    const d = await L.PDFDocument.load(bytesDoc, { updateMetadata: false });   // no reescribe Producer/ModDate (si no, «Borrar todos los datos» no duraría)
+    // el documento ya leído del cambio anterior se aprovecha si nada ha tocado bytesDoc desde entonces (ahorra leer el PDF entero)
+    const c = docListo; docListo = null;
+    const d = c && c.bytes === bytesDoc ? c.d : await L.PDFDocument.load(bytesDoc, { updateMetadata: false });   // no reescribe Producer/ModDate (si no, «Borrar todos los datos» no duraría)
     const nueva = await fn(d, L);
-    if (nueva === false) return false;   // no había nada que hacer
+    if (nueva === false) return false;   // no había nada que hacer (d puede estar a medias: no se guarda para la próxima)
     const salida = await d.save();
+    docListo = { bytes: salida, d };
     const pag = Visor.pagina(), cuadricula = $("org-grid"), scroll = cuadricula ? cuadricula.scrollTop : 0;
     apuntarCambio(suave ? { paginas: opc.paginas } : null);
     bytesDoc = salida; sucio = true; refrescarSucio();

@@ -406,7 +406,7 @@ const Visor = (() => {
     else if (!banda && baja) { baja.width = 0; baja.height = 0; baja.remove(); }   // ya cabe entera: no hace falta
     if (rehacer) {   // recargar(): el contenido de la página cambió; se quitan las capas viejas (texto, notas, enlaces y las vistas previas de lo recién puesto)
       if (p.capa) { try { p.capa.cancel(); } catch (er) { /* ya terminada */ } p.capa = null; }
-      p.el.querySelectorAll(":scope > .textLayer, :scope > .nota-pdf, :scope > .enlace-pdf, :scope > .previa-edicion").forEach(x => x.remove());
+      p.el.querySelectorAll(":scope > .textLayer, :scope > .nota-pdf, :scope > .texto-anot, :scope > .enlace-pdf, :scope > .previa-edicion").forEach(x => x.remove());
       lienzo.querySelectorAll(`.previa-edicion[data-pag="${i}"]`).forEach(x => x.remove());   // formas y trazos de Anotar (viven en su capa, no en la página)
       capaTexto(i, page, vp, e, mi);
     // la capa de texto son cientos de elementos: se monta cuando se para el desplazamiento (sin ocupar el hueco de pintado)
@@ -466,6 +466,21 @@ const Visor = (() => {
       };
       p.el.appendChild(b);
     });
+    // cuadros de texto (/FreeText): su texto, invisible y encima, para poder seleccionarlo y copiarlo como el del propio PDF
+    lista.filter(a => a.annotationType === 3 && !(a.annotationFlags & 2)).forEach(a => {
+      const lineas = Array.isArray(a.textContent) && a.textContent.length ? a.textContent : null;
+      const texto = lineas ? lineas.join("\n") : ((a.contentsObj && a.contentsObj.str) || "");
+      if (!texto.trim()) return;
+      const [x0, y0, x1, y1] = vp.convertToViewportRectangle(a.rect);
+      const alto = Math.abs(y1 - y0), n = lineas ? lineas.length : 1;
+      const da = a.defaultAppearanceData && a.defaultAppearanceData.fontSize;
+      const tam = da ? da * vp.scale : Math.max(6, (alto - 4 * vp.scale) / (n * 1.2));
+      const el = document.createElement("div");
+      el.className = "texto-anot"; el.textContent = texto;
+      Object.assign(el.style, { left: Math.min(x0, x1) + "px", top: Math.min(y0, y1) + "px", width: Math.abs(x1 - x0) + "px", height: alto + "px",
+        fontSize: tam + "px", padding: `${2 * vp.scale}px ${3 * vp.scale}px`, whiteSpace: lineas ? "pre" : "normal" });
+      p.el.appendChild(el);
+    });
     // enlaces (/Link): una capa transparente encima que lleva a la web/correo (preguntando antes) o a la página de destino
     lista.filter(a => a.annotationType === 2 && !(a.annotationFlags & 2)).forEach(a => {
       const url = a.url || a.unsafeUrl || "";
@@ -519,7 +534,7 @@ const Visor = (() => {
   /** La escala cambió: se queda solo la imagen vieja (se estira con el marco) hasta que se pinte la nueva. */
   function caducar(i) {
     const p = P[i]; parar(p);
-    p.el.querySelectorAll(".textLayer, .nota-pdf, .enlace-pdf").forEach(e => e.remove());
+    p.el.querySelectorAll(".textLayer, .nota-pdf, .texto-anot, .enlace-pdf").forEach(e => e.remove());
     p.viejo = !!p.el.querySelector("canvas, img");
   }
   function liberar(i) {

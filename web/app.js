@@ -67,6 +67,8 @@ const ICO = (() => {
     adjunto: svg48(`<path transform="rotate(40 24 24) translate(1 0)" d="M28,16 V31 a5,5 0 0 1 -10,0 V13 a7,7 0 0 1 14,0 V34 a9,9 0 0 1 -18,0 V19" fill="none" stroke="${G}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>`),
     cursor: svg48(`<path d="M13,6 V37 L20,30 L25,42 L30,40 L25,28 L35,28 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.2" stroke-linejoin="round"/>`),
     mano: svg48(`<path d="M16,26 V12 a2.7,2.7 0 0 1 5.4,0 V21 M21.4,21 V9 a2.7,2.7 0 0 1 5.4,0 V21 M26.8,21 V11 a2.7,2.7 0 0 1 5.4,0 V23 M32.2,19 a2.7,2.7 0 0 1 5.4,0 V30 C37.6,38 33,43 26,43 C20,43 17,40 13,34 L9,28 a2.5,2.5 0 0 1 4,-3 L16,29" fill="#FFFFFF" stroke="${G}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`),
+    mover: svg48(`<path d="M24,5 V43 M5,24 H43" fill="none" stroke="${G}" stroke-width="3.4" stroke-linecap="round"/>` +
+      `<path d="M18,11 L24,5 L30,11 M18,37 L24,43 L30,37 M11,18 L5,24 L11,30 M37,18 L43,24 L37,30" fill="none" stroke="${AC}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>`),
     recortar: svg48(`<path d="M13,5 V35 H43" fill="none" stroke="${G}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M5,13 H35 V43" fill="none" stroke="${AC}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`),
     // herramientas «en todas las páginas» (columna de iconos del visor de PC)
     marcaagua: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><path d="M15,34 L33,14" stroke="${C}" stroke-width="7" stroke-linecap="round"/><path d="M15,34 L33,14" stroke="${AC}" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="4 5"/>`),
@@ -534,13 +536,16 @@ document.addEventListener("fullscreenchange", () => {   // navegador: si sale co
 // Clic derecho encima del documento (solo ratón; el dedo sigue con lo de siempre): copiar, pantalla completa, presentación.
 let punteroArea = "mouse";
 $("area").addEventListener("pointerdown", e => { punteroArea = e.pointerType; }, true);
-$("area").addEventListener("contextmenu", e => {
+$("area").addEventListener("contextmenu", async e => {
   if (punteroArea === "touch" || e.target.closest("input, textarea, select, [contenteditable]")) return;
   e.preventDefault();
   const sel = String(window.getSelection() || "").trim();
   const z = parseFloat(document.documentElement.style.zoom) || 1;
   const punto = { getBoundingClientRect: () => ({ left: e.clientX * z, right: e.clientX * z, top: e.clientY * z, bottom: e.clientY * z }) };
+  // encima de una anotación (texto, nota, forma…): sus opciones primero (anotar.js)
+  const deAnot = window.menuAnotacion ? await window.menuAnotacion(e) : null;
   menu(punto, [
+    ...(deAnot && deAnot.length ? [...deAnot, "sep"] : []),
     ...(sel ? [{ texto: t("cpCopiar"), icono: "doc", accion: () => copiarTexto(sel) }, "sep"] : []),
     enCompleta ? { texto: t("cpSalir"), icono: "completa", accion: () => pantallaCompletaVisor(false) }
                : { texto: t("cpMenu"), icono: "completa", accion: () => pantallaCompletaVisor(true) },

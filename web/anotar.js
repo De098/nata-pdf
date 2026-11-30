@@ -195,6 +195,7 @@ function activar() {
 /** Se llama desde app.js al abrir otro grupo: se suelta todo (lo ya escrito en el PDF se queda). */
 function salirAnotar() {
   if (!activo) return;
+  if (moviendo) moviendo.cancelar();
   if (tinta) confirmarTinta(false);
   activo = false; herr = null; items = []; externas = []; escBytes = null; sel = null;
   if (gesto && gesto.cancelar) gesto.cancelar();
@@ -418,7 +419,7 @@ function cajaDe(it) {
 // ---------------------------------------------------------------- mover y seleccionar lo hecho en esta sesión
 function empezarMover(e, it, el) {
   if (herr || ocupadoAn) return;
-  if (e.pointerType === "mouse" && e.button !== 0) return;
+  if (e.pointerType !== "touch") return;   // con ratón no se arrastra: clic derecho → «Mover» (menuAnotacion)
   if (e.pointerType === "touch" && sel !== it.id) {   // con el dedo, el primer toque solo selecciona (así se puede desplazar sin arrastrar marcas)
     sel = it.id; document.querySelectorAll(".an-hit").forEach(h => h.classList.toggle("an-sel", h === el)); pintarBarra(); if ($("an-del")) $("an-del").disabled = false;
     return;
@@ -453,6 +454,168 @@ function trasladar(it, dx, dy) {
   return n;
 }
 
+// ---------------------------------------------------------------- dibujo en pantalla de una anotación de la sesión
+/** Pinta «it» en un SVG del tamaño de la página (W×H px). Sirve para la vista previa instantánea y para el fantasma de «Mover». */
+function dibujoDe(it, svg, W, H) {
+  const col = hexDe(colDe(it.color)), pt = W / it.vw, out = [];   // pt: píxeles por punto PDF
+  const add = (tag, at) => { const el = ns(tag, at); svg.appendChild(el); out.push(el); return el; };
+  if (it.tipo === "marca") {
+    it.quads.forEach(q => {
+      const x = q[0] * W, y = q[1] * H, w = q[2] * W, h = q[3] * H;
+      if (it.sub === "Highlight") add("rect", { x, y, width: w, height: h, fill: col, "fill-opacity": ALFA_RESALTE, style: "mix-blend-mode:multiply" });
+      else {
+        const g = Math.min(2, Math.max(0.7, q[3] * it.vh * 0.08)) * pt, yy = it.sub === "Underline" ? y + h - g / 2 : y + h * 0.55;
+        add("line", { x1: x, y1: yy, x2: x + w, y2: yy, stroke: col, "stroke-width": g });
+      }
+    });
+  } else if (it.tipo === "tinta") {
+    it.trazos.forEach(tr => add("polyline", { points: tr.map(p => `${p[0] * W},${p[1] * H}`).join(" "), fill: "none", stroke: col,
+      "stroke-width": GROSORES[it.grosor] * pt, "stroke-linecap": "round", "stroke-linejoin": "round" }));
+  } else if (it.tipo === "rect") add("rect", { x: it.x * W, y: it.y * H, width: it.w * W, height: it.h * H, fill: "none", stroke: col, "stroke-width": GROSORES[it.grosor] * pt });
+  else if (it.tipo === "circulo") add("ellipse", { cx: (it.x + it.w / 2) * W, cy: (it.y + it.h / 2) * H, rx: it.w * W / 2, ry: it.h * H / 2, fill: "none", stroke: col, "stroke-width": GROSORES[it.grosor] * pt });
+  else if (it.tipo === "flecha") {
+    const ax = it.x1 * W, ay = it.y1 * H, bx = it.x2 * W, by = it.y2 * H, ang = Math.atan2(by - ay, bx - ax), hl = Math.max(9, GROSORES[it.grosor] * 4.5) * pt;
+    const w1 = [bx + hl * Math.cos(ang + Math.PI - 0.5), by + hl * Math.sin(ang + Math.PI - 0.5)], w2 = [bx + hl * Math.cos(ang + Math.PI + 0.5), by + hl * Math.sin(ang + Math.PI + 0.5)];
+    add("path", { d: `M${ax},${ay} L${bx},${by} M${w1[0]},${w1[1]} L${bx},${by} L${w2[0]},${w2[1]}`, fill: "none", stroke: col, "stroke-width": GROSORES[it.grosor] * pt, "stroke-linecap": "round", "stroke-linejoin": "round" });
+  } else if (it.tipo === "nota") {
+    const x = it.x * W, y = it.y * H, w = it.w * W, h = it.h * H;
+    add("rect", { x: x + 0.5, y: y + 0.5, width: w - 1, height: h - 1, fill: col, stroke: "#333", "stroke-width": pt });
+    [0.28, 0.5, 0.72].forEach(k => add("line", { x1: x + w * 0.22, y1: y + h * k, x2: x + w * 0.78, y2: y + h * k, stroke: "#333", "stroke-width": 1.2 * pt }));
+  } else if (it.tipo === "texto") {
+    const tx = add("text", { x: it.x * W + 3 * pt, y: it.y * H, fill: col, "font-family": "Helvetica, Arial, sans-serif", "font-size": it.tam * pt });
+    it.lineas.forEach((ln, k) => { const s = ns("tspan", { x: it.x * W + 3 * pt, y: it.y * H + (2 + it.tam * 0.8 + k * it.tam * ALTO_LINEA) * pt }); s.textContent = ln; tx.appendChild(s); });
+  }
+  return out;
+}
+/** Vista previa instantánea de «it» en su página (clase previa-edicion: el visor la quita al repintar). */
+function ponerPrevia(it) {
+  const cp = capaDe(it.pag); if (!cp) return [];
+  const svg = cp.querySelector(".an-svg"), W = cp.offsetWidth, H = cp.offsetHeight;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const els = dibujoDe(it, svg, W, H);
+  els.forEach(el => { el.classList.add("previa-edicion"); el.dataset.pag = it.pag; });
+  return els;
+}
+
+// ---------------------------------------------------------------- clic derecho encima de una anotación (PC)
+// Con el ratón las anotaciones ya no se arrastran: clic izquierdo = leer la nota o seleccionar el texto como el del PDF;
+// clic derecho = copiar, abrir/editar, mover y borrar.
+const esTexto = it => it.tipo === "texto" || (it.tipo === "ext" && it.sub === "FreeText");
+const esNota = it => it.tipo === "nota" || (it.tipo === "ext" && it.sub === "Text");
+let moviendo = null;   // «Mover» en curso: {it, cancelar}
+// con ratón (clase con-raton en body) las cajas de las anotaciones no atrapan el clic; con el dedo sí (tocar = seleccionar)
+const notarPuntero = e => document.body.classList.toggle("con-raton", e.pointerType === "mouse");
+document.addEventListener("pointermove", notarPuntero, true);
+document.addEventListener("pointerdown", notarPuntero, true);
+
+async function anotEnPunto(e) {
+  if (!Visor.abierto() || !esPdf || herr || ocupadoAn || moviendo) return null;
+  if (typeof grupoAbierto !== "undefined" && grupoAbierto && grupoAbierto !== "anotar") return null;
+  let pag = -1;
+  const cp = e.target.closest && e.target.closest(".an-capa");
+  if (cp) pag = +cp.dataset.pag;
+  else { const m = e.target.closest && e.target.closest(".pagina"); if (m) pag = Visor.indiceDePagina(m); }
+  const g = pag >= 0 ? Visor.geomPagina(pag) : null; if (!g) return null;
+  const marco = g.el;
+  if (bytesDoc !== escBytes) await escanear();
+  const r = marco.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+  let mejor = null, area = Infinity;
+  items.concat(externas).forEach(it => {
+    if (it.pag !== pag) return;
+    const b = cajaDe(it);
+    if (fx < b.x || fx > b.x + b.w || fy < b.y || fy > b.y + b.h) return;
+    if (b.w * b.h < area) { area = b.w * b.h; mejor = it; }   // la más pequeña: la de encima de las otras
+  });
+  if (mejor && !activo) activar();
+  return mejor ? { it: mejor, fx, fy, marco } : null;
+}
+
+window.menuAnotacion = async e => {
+  const hit = await anotEnPunto(e); if (!hit) return null;
+  const { it } = hit;
+  sel = it.id; refrescar();
+  const texto = it.texto || "";
+  const out = [];
+  if (esNota(it)) out.push({ texto: t("anMenuAbrirNota"), icono: "notaan", accion: () => abrirNotaDe(it) });
+  if (esTexto(it) || esNota(it)) out.push({ texto: t("anMenuCopiarTexto"), icono: "doc", desactivado: !texto, accion: () => copiarTexto(texto) });
+  if (it.tipo === "texto") out.push({ texto: t("anMenuEditarTexto"), icono: "textoan", accion: () => editarTexto(it) });
+  out.push({ texto: t("anMenuMover"), icono: "mover", accion: () => moverConRaton(it, hit.fx, hit.fy) });
+  out.push({ texto: t("anBorrar"), icono: "borrar", accion: async () => { sel = it.id; await borrarSeleccion(); } });
+  return out;
+};
+
+/** Abre la notita de una nota: es la del icono que pinta el visor (.nota-pdf) en ese sitio. */
+function abrirNotaDe(it) {
+  const g = Visor.geomPagina(it.pag); if (!g) return;
+  const b = cajaDe(it), r = g.el.getBoundingClientRect();
+  const cx = r.left + (b.x + b.w / 2) * r.width, cy = r.top + (b.y + b.h / 2) * r.height;
+  let boton = null, dist = Infinity;
+  g.el.querySelectorAll(".nota-pdf").forEach(n => {
+    const q = n.getBoundingClientRect(), d = Math.hypot(q.left + q.width / 2 - cx, q.top + q.height / 2 - cy);
+    if (d < dist) { dist = d; boton = n; }
+  });
+  if (boton) boton.click(); else aviso(t("anNotaTitulo") + ": " + (it.texto || "—"));
+}
+
+async function editarTexto(it) {
+  const r = await dialogo({ titulo: t("anTextoTitulo"), campo: { valor: it.texto },
+    botones: [{ texto: t("cancelar"), valor: null }, { texto: t("aceptar"), valor: "ok", clase: "primario" }] });
+  const texto = (r.valor || "").trim();
+  if (r.boton !== "ok" || !texto || texto === it.texto) return;
+  let m;
+  try { m = await medirTexto(texto, it.tam, Math.min(it.vw * 0.7, Math.max(it.w * it.vw - 6, it.vw * (1 - it.x) - 4))); }
+  catch (e) { aviso(t("firCaracteres")); return; }
+  const w = Math.min(m.w / it.vw, 1), h = Math.min(m.h / it.vh, 1);
+  await cambiar([it], [{ ...it, texto, lineas: m.lineas, w, h, x: Math.min(it.x, 1 - w), y: Math.min(it.y, 1 - h) }]);
+}
+
+/** «Mover»: la anotación (un fantasma) sigue al ratón y un clic la deja; Escape o clic derecho lo cancelan. */
+function moverConRaton(it, fx0, fy0) {
+  if (moviendo) moviendo.cancelar();
+  const cp = capaDe(it.pag), g = Visor.geomPagina(it.pag); if (!cp || !g) return;
+  const b = cajaDe(it), lz = $("lienzo");
+  const fan = document.createElement("div");
+  fan.className = "an-fantasma";
+  Object.assign(fan.style, { left: b.x * 100 + "%", top: b.y * 100 + "%", width: b.w * 100 + "%", height: b.h * 100 + "%" });
+  cp.appendChild(fan);
+  let dib = null;
+  if (it.tipo !== "ext") {   // las de la sesión se ven tal cual; las que traía el PDF, como recuadro
+    dib = ns("svg", { class: "an-fantasma-svg" });
+    cp.appendChild(dib);
+    dibujoDe(it, dib, cp.offsetWidth, cp.offsetHeight);
+    dib.setAttribute("viewBox", `0 0 ${cp.offsetWidth} ${cp.offsetHeight}`);
+  }
+  let dx = 0, dy = 0;
+  const mover = m => {
+    const r = g.el.getBoundingClientRect();
+    dx = Math.min(Math.max((m.clientX - r.left) / r.width - fx0, -b.x), 1 - b.x - b.w);
+    dy = Math.min(Math.max((m.clientY - r.top) / r.height - fy0, -b.y), 1 - b.y - b.h);
+    const tr = `translate(${dx * r.width}px, ${dy * r.height}px)`;
+    fan.style.transform = tr; if (dib) dib.style.transform = tr;
+  };
+  const fin = () => {
+    document.removeEventListener("pointermove", mover, true); document.removeEventListener("pointerdown", soltar, true);
+    document.removeEventListener("keydown", tecla, true); document.removeEventListener("contextmenu", cancelarCtx, true);
+    lz.classList.remove("an-moviendo"); moviendo = null;
+  };
+  const cancelar = () => { fin(); fan.remove(); if (dib) dib.remove(); };
+  const soltar = async e => {
+    if (e.button !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    fin();
+    fan.remove(); if (dib) dib.remove();   // cambiar() pone al instante la vista previa en el sitio nuevo
+    if (Math.abs(dx) < 1e-4 && Math.abs(dy) < 1e-4) return;
+    await cambiar([it], [trasladar(it, dx, dy)]);
+  };
+  const tecla = e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancelar(); } };
+  const cancelarCtx = e => { e.preventDefault(); e.stopPropagation(); cancelar(); };
+  document.addEventListener("pointermove", mover, true); document.addEventListener("pointerdown", soltar, true);
+  document.addEventListener("keydown", tecla, true); document.addEventListener("contextmenu", cancelarCtx, true);
+  lz.classList.add("an-moviendo");
+  moviendo = { it, cancelar };
+  aviso(t("anMoverAviso"));
+}
+
 // ---------------------------------------------------------------- deshacer y borrar
 // Deshacer y rehacer son los comunes (organizar.js); aquí solo se guarda y se repone la lista de anotaciones de
 // esta sesión, para que mover y borrar sigan funcionando con lo que haya en cada versión.
@@ -476,6 +639,12 @@ async function cambiar(antes, despues) {
   if (!esPdf) return await cambiarImagen(despues);
   ocupadoAn = true;
   const area = $("area"), st = area.scrollTop, sl = area.scrollLeft, pct = Visor.zoomPct();
+  // se ve YA (antes de escribir el PDF): el visor la quita al repintar la página con la de verdad dentro
+  const previas = [];
+  despues.forEach(b => {
+    if (b.tipo === "ext" || (["tinta", "rect", "circulo", "flecha"].includes(b.tipo) && !antes.length)) return;   // trazos y formas nuevas ya dejan la suya
+    previas.push(...ponerPrevia(b));
+  });
   try {
     const hecho = await editarDoc(async (d, L) => {
       for (const a of antes) {
@@ -485,7 +654,7 @@ async function cambiar(antes, despues) {
       }
       for (const b of despues) if (b.tipo !== "ext") await escribirAnot(d, L, b);
     }, { suave: true, paginas: antes.concat(despues).map(x => x.pag) });   // solo cambia el contenido de esas páginas: el visor las repinta en segundo plano
-    if (!hecho) return false;
+    if (!hecho) { previas.forEach(x => x.remove()); return false; }
     if (Visor.zoomPct() !== pct && Visor.ponerZoomPct) Visor.ponerZoomPct(pct);
     area.scrollTop = st; area.scrollLeft = sl;   // editarDoc salta al principio de la página: se vuelve a donde estaba
     if (activo) {
@@ -496,7 +665,8 @@ async function cambiar(antes, despues) {
       refrescar();
     }
     return true;
-  } finally { ocupadoAn = false; }
+  } catch (er) { previas.forEach(x => x.remove()); throw er; }
+  finally { ocupadoAn = false; }
 }
 
 /** Grosor del trazo en píxeles de una imagen: relativo a su tamaño (a 800 px de lado mayor valen los puntos tal cual). */
@@ -761,7 +931,8 @@ async function escanear() {
           const x0 = Math.max(0, Math.min(p[0][0], p[1][0]) / vw), x1 = Math.min(1, Math.max(p[0][0], p[1][0]) / vw);
           const y0 = Math.max(0, Math.min(p[0][1], p[1][1]) / vh), y1 = Math.min(1, Math.max(p[0][1], p[1][1]) / vh);
           if (!(x1 > x0 && y1 > y0)) continue;
-          out.push({ id: "ext:" + ref.objectNumber + " " + ref.generationNumber, tipo: "ext", sub, ref: ref.objectNumber + " " + ref.generationNumber, pag, vw, vh, x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+          const ct = dic.lookupMaybe(L.PDFName.of("Contents"), L.PDFString, L.PDFHexString);
+          out.push({ id: "ext:" + ref.objectNumber + " " + ref.generationNumber, tipo: "ext", sub, ref: ref.objectNumber + " " + ref.generationNumber, pag, vw, vh, x: x0, y: y0, w: x1 - x0, h: y1 - y0, texto: ct ? ct.decodeText() : "" });
         } catch (er) { /* anotación rara: se ignora */ }
       }
     });

@@ -441,7 +441,7 @@ label.calarma:has(> input:checked) { color: var(--acento); }
   .props dd { margin: 0; overflow-wrap: anywhere; min-width: 0; }
   #propsdlg .dt-form { margin-top: 0; padding-top: 4px; border-top: 1px solid var(--linea); }
   /* barrita flotante y arrastrable */
-  #bflot { display: flex; position: absolute; z-index: 8; align-items: center; gap: 2px; padding: 4px; background: var(--tarjeta); border: 2px solid var(--borde); border-radius: 12px; box-shadow: 0 4px 18px rgba(0,0,0,.2); touch-action: none; }
+  #bflot { display: flex; position: absolute; left: 0; top: 0; will-change: transform; contain: layout style; z-index: 8; align-items: center; gap: 2px; padding: 4px; background: var(--tarjeta); border: 2px solid var(--borde); border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.22); touch-action: none; }   /* capa propia (will-change) y sombra pequeña: moverla no repinta la página de debajo */
   #bflot.vert { flex-direction: column; }
   #bflot .bf-sep { width: 1px; height: 26px; margin: 0 3px; background: var(--borde); }
   #bflot.vert .bf-sep { width: 26px; height: 1px; margin: 3px 0; }

@@ -32,7 +32,8 @@ const VisorPc = (() => {
   // ---------------------------------------------------------------- arranque
   function iniciar() {
     leerPos();
-    new ResizeObserver(() => colocarBarra()).observe($("zona"));
+    let rafBarra = 0;   // el tamaño de la ventana cambia muchas veces seguidas al arrastrar el borde: una recolocación por fotograma
+    new ResizeObserver(() => { if (!rafBarra) rafBarra = requestAnimationFrame(() => { rafBarra = 0; if (!arrastre || arrastre.tipo !== "barra") colocarBarra(); }); }).observe($("zona"));
     $("pcerrar").onclick = cerrarProps;
     $("propsdlg").onclick = e => { if (e.target === $("propsdlg")) cerrarProps(); };   // tocar fuera de la ventana la cierra
     const area = $("area");
@@ -328,24 +329,35 @@ const VisorPc = (() => {
     b.querySelectorAll("button").forEach(x => { x.onclick = () => pulsarBoton(x.dataset.b); });
     b.addEventListener("mousedown", e => { if (!e.target.closest(".asa")) e.preventDefault(); });   // pulsar un botón no deselecciona el texto
     const asa = b.querySelector(".asa");
+    // Arrastrar: nada de leer medidas del DOM en cada movimiento (forzaba un reflow por evento) ni de tocar left/top (recalcula el
+    // diseño de la página entera): las medidas se toman una vez al pulsar y la barra se mueve con transform, una vez por fotograma.
     asa.onpointerdown = e => {
       e.preventDefault(); asa.setPointerCapture(e.pointerId);
-      const r = b.getBoundingClientRect();
-      arrastre = { tipo: "barra", dx: e.clientX - r.left, dy: e.clientY - r.top };
+      const z = $("zona"), zr = z.getBoundingClientRect(), r = b.getBoundingClientRect(), f = zoomDoc();
+      arrastre = { tipo: "barra", dx: e.clientX - r.left, dy: e.clientY - r.top, zl: zr.left, zt: zr.top, f,
+        W: z.clientWidth, H: z.clientHeight, w: b.offsetWidth, h: b.offsetHeight, ex: e.clientX, ey: e.clientY, raf: 0 };
       asa.style.cursor = "grabbing";
+    };
+    const aplicarArrastre = () => {
+      const a = arrastre; if (!a || a.tipo !== "barra") return;
+      a.raf = 0;
+      const x = clamp((a.ex - a.zl - a.dx) / a.f, 0, Math.max(0, a.W - a.w));
+      const y = clamp((a.ey - a.zt - a.dy) / a.f, 0, Math.max(0, a.H - a.h));
+      b.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      // se guarda relativa a la esquina más cercana: así aguanta que cambie el tamaño de la ventana
+      const c = (y + a.h / 2 < a.H / 2 ? "t" : "b") + (x + a.w / 2 < a.W / 2 ? "l" : "r");
+      pos = { c, x: Math.round(c[1] === "l" ? x : a.W - a.w - x), y: Math.round(c[0] === "t" ? y : a.H - a.h - y) };
     };
     asa.onpointermove = e => {
       if (!arrastre || arrastre.tipo !== "barra") return;
-      const z = $("zona"), zr = z.getBoundingClientRect(), f = zoomDoc();
-      const W = z.clientWidth, H = z.clientHeight, w = b.offsetWidth, h = b.offsetHeight;
-      const x = clamp((e.clientX - zr.left - arrastre.dx) / f, 0, Math.max(0, W - w));
-      const y = clamp((e.clientY - zr.top - arrastre.dy) / f, 0, Math.max(0, H - h));
-      b.style.left = x + "px"; b.style.top = y + "px";
-      // se guarda relativa a la esquina más cercana: así aguanta que cambie el tamaño de la ventana
-      const c = (y + h / 2 < H / 2 ? "t" : "b") + (x + w / 2 < W / 2 ? "l" : "r");
-      pos = { c, x: Math.round(c[1] === "l" ? x : W - w - x), y: Math.round(c[0] === "t" ? y : H - h - y) };
+      arrastre.ex = e.clientX; arrastre.ey = e.clientY;
+      if (!arrastre.raf) arrastre.raf = requestAnimationFrame(aplicarArrastre);
     };
-    const soltar = () => { if (!arrastre || arrastre.tipo !== "barra") return; arrastre = null; asa.style.cursor = ""; guardarPos(); };
+    const soltar = () => {
+      if (!arrastre || arrastre.tipo !== "barra") return;
+      if (arrastre.raf) { cancelAnimationFrame(arrastre.raf); aplicarArrastre(); }
+      arrastre = null; asa.style.cursor = ""; guardarPos();
+    };
     asa.onpointerup = soltar; asa.onpointercancel = soltar;
     colocarBarra();
   }
@@ -354,7 +366,7 @@ const VisorPc = (() => {
     const b = $("bflot"), z = $("zona"); if (!b || !z.clientWidth) return;
     const W = z.clientWidth, H = z.clientHeight, w = b.offsetWidth, h = b.offsetHeight, p = pos || POS_DEF;
     const x = p.c[1] === "l" ? p.x : W - w - p.x, y = p.c[0] === "t" ? p.y : H - h - p.y;
-    b.style.left = clamp(x, 0, Math.max(0, W - w)) + "px"; b.style.top = clamp(y, 0, Math.max(0, H - h)) + "px";
+    b.style.transform = `translate3d(${clamp(x, 0, Math.max(0, W - w))}px, ${clamp(y, 0, Math.max(0, H - h))}px, 0)`;
   }
 
   const herrAnotar = () => (window.herrAnotarActual ? window.herrAnotarActual() : null);   // herramienta de Anotar en uso

@@ -195,8 +195,50 @@ async function empezarColocar(item) {
   cancelarColocacion();
   colocando = item;
   cerrarGrupo();
+  if (item.tipo === "sello") iniciarFantasma(item);   // con ratón, el sello se ve (semitransparente) donde se va a poner
   aviso(t("firToca"));
   $("area").addEventListener("click", alTocarPagina, true);
+}
+
+// ---- vista previa del sello: sigue al ratón mientras se espera el clic (Escape, cambiar de herramienta o el clic la quitan)
+let fantasma = null;   // {el, item, raf, ev}
+function iniciarFantasma(item) {
+  quitarFantasma();
+  const el = document.createElement("div");
+  el.className = "fir-cont fir-sello fir-fantasma"; el.textContent = item.texto; el.hidden = true;
+  el.style.color = el.style.borderColor = `rgb(${item.color.map(x => Math.round(x * 255)).join(",")})`;
+  $("lienzo").appendChild(el);
+  fantasma = { el, item, raf: 0, ev: null };
+  $("area").addEventListener("pointermove", moverFantasma);
+  $("area").addEventListener("pointerleave", ocultarFantasma);
+}
+function quitarFantasma() {
+  if (!fantasma) return;
+  cancelAnimationFrame(fantasma.raf); fantasma.el.remove();
+  $("area").classList.remove("vista-sello");
+  $("area").removeEventListener("pointermove", moverFantasma);
+  $("area").removeEventListener("pointerleave", ocultarFantasma);
+  fantasma = null;
+}
+function ocultarFantasma() { if (fantasma) { fantasma.el.hidden = true; $("area").classList.remove("vista-sello"); } }
+function moverFantasma(e) {
+  if (!fantasma || e.pointerType === "touch") return;   // con el dedo no hay «cursor» que seguir
+  fantasma.ev = { cx: e.clientX, cy: e.clientY, t: e.target };
+  if (!fantasma.raf) fantasma.raf = requestAnimationFrame(pintarFantasma);
+}
+function pintarFantasma() {
+  const f = fantasma; if (!f) return; f.raf = 0;
+  const marco = f.ev.t.closest ? f.ev.t.closest(".pagina") : null, i = marco ? Visor.indiceDePagina(marco) : -1, g = i >= 0 ? Visor.geomPagina(i) : null;
+  if (!g) { ocultarFantasma(); return; }
+  // mismo tamaño y mismo reparto que tendrá el recuadro al hacer clic (crearCaja / colocarCaja)
+  const W = g.el.offsetWidth, H = g.el.offsetHeight, r = g.el.getBoundingClientRect();
+  const fw = Math.min(22 * ALTO_SELLO * f.item.asp / g.w, 0.9), fh = fw * W / (f.item.asp * H);
+  const fx = Math.min(Math.max(0, (f.ev.cx - r.left) / r.width - fw / 2), 1 - fw), fy = Math.min(Math.max(0, (f.ev.cy - r.top) / r.height - fh / 2), 1 - fh);
+  const s = f.el.style, c = fh * H / ALTO_SELLO;
+  s.left = Math.round(g.el.offsetLeft + fx * W) + "px"; s.top = Math.round(g.el.offsetTop + fy * H) + "px";
+  s.width = Math.round(fw * W) + "px"; s.height = Math.round(fh * H) + "px";
+  s.fontSize = c + "px"; s.borderWidth = Math.max(1, c * 0.09) + "px"; s.borderRadius = c * 0.35 + "px";
+  f.el.hidden = false; $("area").classList.add("vista-sello");
 }
 
 function alTocarPagina(e) {
@@ -208,6 +250,7 @@ function alTocarPagina(e) {
   e.preventDefault(); e.stopPropagation();
   const item = colocando; colocando = null;
   $("area").removeEventListener("click", alTocarPagina, true);
+  quitarFantasma();
   crearCaja(item, i, e.clientX, e.clientY);
 }
 
@@ -215,6 +258,7 @@ function alTocarPagina(e) {
 function cancelarColocacion() {
   colocando = null;
   $("area").removeEventListener("click", alTocarPagina, true);
+  quitarFantasma();
   if (caja) { cancelAnimationFrame(rafCaja); caja.el.remove(); caja = null; }
 }
 // Escape y el botón atrás la cancelan desde window.atras (app.js): con un oyente propio, después atras() se iba además del documento

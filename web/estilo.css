@@ -373,6 +373,8 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 .cv-campo input:not([type]), .cv-campo input[type="text"], .cv-campo input[type="number"] { background: none; border: 0; text-align: right; font-weight: 600; max-width: 60%; min-width: 0; min-height: 0; }
 .hd-sellos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .hd-sellos button { min-height: 46px; border: 2px solid currentColor; font-weight: 800; font-size: .85rem; padding: 0 4px; }
+.fir-fantasma { position: absolute; z-index: 5; opacity: .5; pointer-events: none; }
+#area.vista-sello, #area.vista-sello * { cursor: none !important; }   /* el sello ocupa el sitio del cursor */
 .fir-cont.fir-sello { display: flex; align-items: center; justify-content: center; box-sizing: border-box; border: 2px solid; white-space: nowrap; font-weight: 700;
   font-family: Helvetica, Arial, "Liberation Sans", sans-serif; }
 .cv-campo { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--tarjeta); border-radius: 14px; padding: 0 14px; min-height: 48px; }

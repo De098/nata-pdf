@@ -388,7 +388,7 @@ const VisorPc = (() => {
   /** Deja las herramientas de Anotar y Firmar y vuelve a seleccionar texto. */
   function soltarHerramientas() {
     const a = herrAnotar(); if (a) elegirHerr(a);   // elegir la misma la apaga
-    if (grupoAbierto === "firmar") cancelarColocacion();
+    cancelarColocacion();   // también un sello o una firma que esperan el clic
     if (grupoAbierto === "firmar" || grupoAbierto === "anotar") cerrarGrupo();   // y se cierra su panel de la derecha
   }
   function ponerModo(m) {

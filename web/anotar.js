@@ -347,7 +347,7 @@ function marcarFila() {
 function usarDeFila(id, sinContar) {
   if (!Visor.abierto()) return;
   if (!esPdf && id !== "dibujar") { aviso(t("orgSoloPdf")); return; }   // en una imagen solo se dibuja a mano
-  if (grupoAbierto === "firmar" && typeof cancelarColocacion === "function") cancelarColocacion();
+  if (typeof cancelarColocacion === "function") cancelarColocacion();   // un sello (o firma, texto…) a medio colocar se deja: cambiar de herramienta lo cancela
   if (grupoAbierto) cerrarGrupo();
   if (typeof VisorPc !== "undefined") VisorPc.cerrarPanel();
   activar();

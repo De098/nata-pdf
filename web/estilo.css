@@ -59,6 +59,10 @@ h2.seccion { margin: 4px 4px 8px; padding: 0 0 4px 10%; font-size: 1.15rem; font
 .caja .peligro { color: var(--rojo); }
 .caja input.texto { width: 100%; min-height: 50px; background: var(--tarjeta); border: 0; border-radius: 14px; padding: 0 14px; }
 
+/* diálogos (#dialogo: confirmaciones, campos de texto, cajas de datos, índice…): ventana en medio, no hoja de abajo */
+#dialogo { align-items: center; padding: calc(16px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom)); }
+#dialogo .caja { border-radius: 16px; padding-bottom: 16px; max-height: 100%; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+
 /* formulario de ajustes (como #editar .grupo / .campo) */
 .grupo { background: var(--tarjeta); border-radius: 14px; padding: 0 14px; overflow: hidden; }
 .grupo > * + * { border-top: 1px solid var(--linea); }
@@ -388,7 +392,8 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 #ajustes .seccion + .grupo { margin-top: -4px; }
 
 /* ---------- aviso corto ---------- */
-#aviso { position: fixed; left: 0; right: 0; margin: 0 auto; width: max-content; bottom: 80px; z-index: 40; background: var(--tarjeta);
+/* los avisos y los diálogos pequeños salen en el CENTRO de la pantalla (antes, abajo del todo) */
+#aviso { position: fixed; left: 0; right: 0; margin: 0 auto; width: max-content; top: 50%; transform: translateY(-50%); pointer-events: none; z-index: 40; background: var(--tarjeta);
   border: 2px solid var(--borde); border-radius: 12px; padding: 8px 16px; box-shadow: 0 6px 24px rgba(0,0,0,.2); max-width: 90%; text-align: center; }
 #cargando { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; background: rgba(0,0,0,.25); display: flex; align-items: center; justify-content: center; }
 #cargando span { background: var(--tarjeta); border: 2px solid var(--borde); border-radius: 12px; padding: 10px 20px; font-weight: 700; }
@@ -461,7 +466,6 @@ label.calarma:has(> input:checked) { color: var(--acento); }
   .pil input { width: 3.4em; text-align: center; min-height: 28px; background: var(--fondo); border: 1px solid var(--borde); border-radius: 8px; }
   .pil select { min-height: 28px; max-width: 150px; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 8px; padding: 0 4px; }
   #an-barra { bottom: 70px; }   /* la barra flotante de Anotar sube para no tapar las pastillas */
-  #aviso { bottom: 150px; }   /* por encima de la barrita de Anotar */
   .campo.solo-pc { display: flex; }   /* opción solo de PC en Ajustes */
   #bcerrar-caja { display: none; }
 }

@@ -894,7 +894,7 @@ function pintarCrear() {
   if (!unir) h +=
     `<div class="tarjeta">${campoCv("cr-tam", "crTamPag", [["imagen", t("crComoImagen")], ["a4", "A4"], ["carta", t("crCarta")]], cr.tam)}` +
     campoCv("cr-margen", "crMargen", [["0", t("crSinMargen")], ["28", t("crPequeno")]], cr.margen) + `</div>`;
-  h += `<div class="org-fila"><button id="cr-mas">${eh(t("crAnadir"))}</button>` +
+  h += `<div class="org-fila"><button id="cr-mas">${eh(t(cr.items.length ? "crAnadir" : "crAnadir1"))}</button>` +
     `<button id="cr-hacer" class="primario"${cr.items.length ? "" : " disabled"}>${eh(t(unir ? "crUnirBtn" : "crCrearBtn"))}</button></div>`;
   cuerpo.innerHTML = h;
   cuerpo.querySelectorAll("#crlista .fila").forEach(f => f.querySelectorAll("button").forEach(b => {

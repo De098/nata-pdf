@@ -344,7 +344,7 @@ function pintarEscanear() {
   }
   h += `<div class="tarjeta">${campoCv("esc-tam", "crTamPag", [["imagen", t("crComoImagen")], ["a4", "A4"], ["carta", t("crCarta")]], esc.tam)}</div>`;
   h += `<div class="org-fila">` + (hayCamaraEsc() ? `<button id="esc-cam">${eh(t("escCamara"))}</button>` : "") +
-    `<button id="esc-mas">${eh(t(hayCamaraEsc() ? "escFotos" : "crAnadir"))}</button>` +
+    `<button id="esc-mas">${eh(t(hayCamaraEsc() ? "escFotos" : esc.hojas.length ? "crAnadir" : "crAnadir1"))}</button>` +
     `<button id="esc-hacer" class="primario"${esc.hojas.length ? "" : " disabled"}>${eh(t("escCrear"))}</button></div>`;
   cuerpo.innerHTML = h;
   cuerpo.querySelectorAll("#esclista .fila").forEach(f => f.querySelectorAll("button").forEach(b => {

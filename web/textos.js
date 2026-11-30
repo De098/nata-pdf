@@ -2165,3 +2165,9 @@ Object.assign(TEXTOS.it, { hechoPor: "Creato da", codigo: "Codice",
 Object.assign(TEXTOS.pt, { hechoPor: "Feito por", codigo: "Código",
   aj_acerca_p: "Leitor e editor de PDF livre, sem conta nem anúncios. Os teus documentos não saem deste aparelho.",
   aj_licencias: "Software livre (GPL-3.0). Usa pdf.js (Apache 2.0), pdf-lib, UTIF.js e pako (MIT). Tipo de letra Nunito (SIL OFL 1.1)." });
+
+// ---- 30-nov: «Añadir» a secas mientras la lista de Unir / Imágenes / Escanear está vacía («Añadir más» cuando ya hay algo) ----
+Object.assign(TEXTOS.es, { crAnadir1: "Añadir" }); Object.assign(TEXTOS.en, { crAnadir1: "Add" });
+Object.assign(TEXTOS.fr, { crAnadir1: "Ajouter" }); Object.assign(TEXTOS.ca, { crAnadir1: "Afegeix" });
+Object.assign(TEXTOS.de, { crAnadir1: "Hinzufügen" }); Object.assign(TEXTOS.it, { crAnadir1: "Aggiungi" });
+Object.assign(TEXTOS.pt, { crAnadir1: "Juntar" });

@@ -69,6 +69,9 @@ const ICO = (() => {
     mano: svg48(`<path d="M16,26 V12 a2.7,2.7 0 0 1 5.4,0 V21 M21.4,21 V9 a2.7,2.7 0 0 1 5.4,0 V21 M26.8,21 V11 a2.7,2.7 0 0 1 5.4,0 V23 M32.2,19 a2.7,2.7 0 0 1 5.4,0 V30 C37.6,38 33,43 26,43 C20,43 17,40 13,34 L9,28 a2.5,2.5 0 0 1 4,-3 L16,29" fill="#FFFFFF" stroke="${G}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`),
     mover: svg48(`<path d="M24,5 V43 M5,24 H43" fill="none" stroke="${G}" stroke-width="3.4" stroke-linecap="round"/>` +
       `<path d="M18,11 L24,5 L30,11 M18,37 L24,43 L30,37 M11,18 L5,24 L11,30 M37,18 L43,24 L37,30" fill="none" stroke="${AC}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>`),
+    copiar: svg48(`<rect x="16" y="15" width="24" height="28" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><path d="M10,33 V9 a4,4 0 0 1 4,-4 H30" fill="none" stroke="${AC}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>`),
+    duplicar: svg48(`<rect x="6" y="6" width="24" height="24" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><rect x="18" y="18" width="24" height="24" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><path d="M30,24 V36 M24,30 H36" stroke="${AC}" stroke-width="3.4" stroke-linecap="round"/>`),
+    pegar: svg48(`<rect x="9" y="9" width="30" height="34" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><rect x="17" y="5" width="14" height="8" rx="2.5" fill="${C}" stroke="${G}" stroke-width="3"/><path d="M17,24 H31 M17,32 H27" stroke="${AC}" stroke-width="3.2" stroke-linecap="round"/>`),
     recortar: svg48(`<path d="M13,5 V35 H43" fill="none" stroke="${G}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M5,13 H35 V43" fill="none" stroke="${AC}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`),
     // herramientas «en todas las páginas» (columna de iconos del visor de PC)
     marcaagua: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><path d="M15,34 L33,14" stroke="${C}" stroke-width="7" stroke-linecap="round"/><path d="M15,34 L33,14" stroke="${AC}" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="4 5"/>`),
@@ -146,7 +149,9 @@ function dialogo(o) {
       $("dialogo").hidden = true; cierraDialogo = null; res({ boton, valor: v });
     };
     caja.querySelectorAll("button").forEach(b => { b.onclick = () => cerrar(o.botones[+b.dataset.i].valor); });
-    $("dialogo").onclick = e => { if (e.target === $("dialogo")) cerrar(null); };
+    // el clic de levantar el dedo que lo ha abierto (Texto en el móvil) cae en el fondo: ese no lo cierra
+    const abierto = performance.now();
+    $("dialogo").onclick = e => { if (e.target === $("dialogo") && performance.now() - abierto > 400) cerrar(null); };
     cierraDialogo = () => cerrar(null);
     $("dialogo").hidden = false;
     const c = $("dcampo");
@@ -543,7 +548,7 @@ $("area").addEventListener("contextmenu", async e => {
   const z = parseFloat(document.documentElement.style.zoom) || 1;
   const punto = { getBoundingClientRect: () => ({ left: e.clientX * z, right: e.clientX * z, top: e.clientY * z, bottom: e.clientY * z }) };
   // encima de una anotación (texto, nota, forma…): sus opciones primero (anotar.js)
-  const deAnot = window.menuAnotacion ? await window.menuAnotacion(e) : null;
+  const deAnot = (window.menuAnotacion ? await window.menuAnotacion(e) : null) || (window.menuPegar ? window.menuPegar(e) : null);
   menu(punto, [
     ...(deAnot && deAnot.length ? [...deAnot, "sep"] : []),
     ...(sel ? [{ texto: t("cpCopiar"), icono: "doc", accion: () => copiarTexto(sel) }, "sep"] : []),

@@ -284,7 +284,7 @@ const TEXTOS = {
     imHecho: "PDF creado.", imSufijoFolleto: "folleto", imSufijoN: "{0}_por_hoja",
     prMenu: "Presentación", prSalir: "Salir de la presentación",
     cpMenu: "Pantalla completa", cpSalir: "Salir de pantalla completa", cpCopiar: "Copiar",
-    anMenuAbrirNota: "Abrir nota", anMenuCopiarTexto: "Copiar texto", anMenuEditarTexto: "Editar texto", anMenuMover: "Mover", anMoverAviso: "Mueve el ratón y haz clic donde quieras dejarla (Esc para cancelar)",
+    anMenuCopiar: "Copiar", anMenuDuplicar: "Duplicar", anMenuPegar: "Pegar aquí", anCopiadaPc: "Anotación copiada: haz clic derecho donde quieras pegarla", anCopiadaDedo: "Anotación copiada: mantén pulsado donde quieras pegarla", anMoverDedo: "Arrástrala con el dedo hasta donde quieras dejarla", anMenuAbrirNota: "Abrir nota", anMenuCopiarTexto: "Copiar texto", anMenuEditarTexto: "Editar texto", anMenuMover: "Mover", anMoverAviso: "Mueve el ratón y haz clic donde quieras dejarla (Esc para cancelar)",
     adTitulo: "Archivos adjuntos", adNinguno: "Este PDF no tiene archivos adjuntos.", adSacar: "Sacar", adSacado: "Adjunto guardado.",
     heicNo: "Este sistema no puede abrir fotos HEIC.", anSoloImagen: "Con una imagen solo se puede dibujar a mano y recortar; el resto de herramientas son para PDF.",
     imgRecortarNota: "Recortar la imagen: cuánto quitar por cada lado, en % de la imagen",
@@ -588,7 +588,7 @@ const TEXTOS = {
     imHecho: "PDF created.", imSufijoFolleto: "booklet", imSufijoN: "{0}_per_sheet",
     prMenu: "Presentation", prSalir: "Exit presentation",
     cpMenu: "Full screen", cpSalir: "Exit full screen", cpCopiar: "Copy",
-    anMenuAbrirNota: "Open note", anMenuCopiarTexto: "Copy text", anMenuEditarTexto: "Edit text", anMenuMover: "Move", anMoverAviso: "Move the mouse and click where you want to drop it (Esc to cancel)",
+    anMenuCopiar: "Copy", anMenuDuplicar: "Duplicate", anMenuPegar: "Paste here", anCopiadaPc: "Annotation copied: right-click where you want to paste it", anCopiadaDedo: "Annotation copied: press and hold where you want to paste it", anMoverDedo: "Drag it with your finger to where you want it", anMenuAbrirNota: "Open note", anMenuCopiarTexto: "Copy text", anMenuEditarTexto: "Edit text", anMenuMover: "Move", anMoverAviso: "Move the mouse and click where you want to drop it (Esc to cancel)",
     adTitulo: "Attached files", adNinguno: "This PDF has no attached files.", adSacar: "Save", adSacado: "Attachment saved.",
     heicNo: "This system can't open HEIC photos.", anSoloImagen: "With an image you can only draw by hand and crop; the other tools are for PDFs.",
     imgRecortarNota: "Crop the image: how much to remove from each side, as a % of the image",
@@ -907,7 +907,7 @@ const TEXTOS = {
     imHecho: "PDF créé.", imSufijoFolleto: "livret", imSufijoN: "{0}_par_feuille",
     prMenu: "Présentation", prSalir: "Quitter la présentation",
     cpMenu: "Plein écran", cpSalir: "Quitter le plein écran", cpCopiar: "Copier",
-    anMenuAbrirNota: "Ouvrir la note", anMenuCopiarTexto: "Copier le texte", anMenuEditarTexto: "Modifier le texte", anMenuMover: "Déplacer", anMoverAviso: "Bougez la souris et cliquez là où vous voulez la poser (Échap pour annuler)",
+    anMenuCopiar: "Copier", anMenuDuplicar: "Dupliquer", anMenuPegar: "Coller ici", anCopiadaPc: "Annotation copiée : faites un clic droit là où vous voulez la coller", anCopiadaDedo: "Annotation copiée : appuyez longuement là où vous voulez la coller", anMoverDedo: "Faites-la glisser du doigt jusqu’à l’endroit voulu", anMenuAbrirNota: "Ouvrir la note", anMenuCopiarTexto: "Copier le texte", anMenuEditarTexto: "Modifier le texte", anMenuMover: "Déplacer", anMoverAviso: "Bougez la souris et cliquez là où vous voulez la poser (Échap pour annuler)",
     adTitulo: "Pièces jointes", adNinguno: "Ce PDF n'a pas de pièces jointes.", adSacar: "Enregistrer", adSacado: "Pièce jointe enregistrée.",
     heicNo: "Ce système ne peut pas ouvrir les photos HEIC.", anSoloImagen: "Sur une image, on peut seulement dessiner à main levée et rogner ; les autres outils sont pour les PDF.",
     imgRecortarNota: "Rogner l'image : combien retirer de chaque côté, en % de l'image"
@@ -1202,7 +1202,7 @@ const TEXTOS = {
     imHecho: "PDF creat.", imSufijoFolleto: "fullet", imSufijoN: "{0}_per_full",
     prMenu: "Presentació", prSalir: "Surt de la presentació",
     cpMenu: "Pantalla completa", cpSalir: "Surt de la pantalla completa", cpCopiar: "Copia",
-    anMenuAbrirNota: "Obre la nota", anMenuCopiarTexto: "Copia el text", anMenuEditarTexto: "Edita el text", anMenuMover: "Mou", anMoverAviso: "Mou el ratolí i fes clic on la vulguis deixar (Esc per cancel·lar)",
+    anMenuCopiar: "Copia", anMenuDuplicar: "Duplica", anMenuPegar: "Enganxa aquí", anCopiadaPc: "Anotació copiada: fes clic dret on la vulguis enganxar", anCopiadaDedo: "Anotació copiada: mantén premut on la vulguis enganxar", anMoverDedo: "Arrossega-la amb el dit fins on la vulguis deixar", anMenuAbrirNota: "Obre la nota", anMenuCopiarTexto: "Copia el text", anMenuEditarTexto: "Edita el text", anMenuMover: "Mou", anMoverAviso: "Mou el ratolí i fes clic on la vulguis deixar (Esc per cancel·lar)",
     adTitulo: "Fitxers adjunts", adNinguno: "Aquest PDF no té fitxers adjunts.", adSacar: "Desa", adSacado: "Adjunt desat.",
     heicNo: "Aquest sistema no pot obrir fotos HEIC.", anSoloImagen: "Amb una imatge només es pot dibuixar a mà i retallar; la resta d'eines són per a PDF.",
     imgRecortarNota: "Retallar la imatge: quant cal treure de cada costat, en % de la imatge"
@@ -1497,7 +1497,7 @@ const TEXTOS = {
     imHecho: "PDF erstellt.", imSufijoFolleto: "broschuere", imSufijoN: "{0}_pro_blatt",
     prMenu: "Präsentation", prSalir: "Präsentation beenden",
     cpMenu: "Vollbild", cpSalir: "Vollbild beenden", cpCopiar: "Kopieren",
-    anMenuAbrirNota: "Notiz öffnen", anMenuCopiarTexto: "Text kopieren", anMenuEditarTexto: "Text bearbeiten", anMenuMover: "Verschieben", anMoverAviso: "Maus bewegen und dort klicken, wo sie hin soll (Esc bricht ab)",
+    anMenuCopiar: "Kopieren", anMenuDuplicar: "Duplizieren", anMenuPegar: "Hier einfügen", anCopiadaPc: "Anmerkung kopiert: Rechtsklick dort, wo sie eingefügt werden soll", anCopiadaDedo: "Anmerkung kopiert: dort gedrückt halten, wo sie eingefügt werden soll", anMoverDedo: "Mit dem Finger dorthin ziehen, wo sie hin soll", anMenuAbrirNota: "Notiz öffnen", anMenuCopiarTexto: "Text kopieren", anMenuEditarTexto: "Text bearbeiten", anMenuMover: "Verschieben", anMoverAviso: "Maus bewegen und dort klicken, wo sie hin soll (Esc bricht ab)",
     adTitulo: "Angehängte Dateien", adNinguno: "Dieses PDF hat keine angehängten Dateien.", adSacar: "Speichern", adSacado: "Anhang gespeichert.",
     heicNo: "Dieses System kann keine HEIC-Fotos öffnen.", anSoloImagen: "Bei einem Bild kannst du nur freihand zeichnen und zuschneiden; die anderen Werkzeuge sind für PDFs.",
     imgRecortarNota: "Bild zuschneiden: wie viel auf jeder Seite wegfällt, in % des Bildes"
@@ -1792,7 +1792,7 @@ const TEXTOS = {
     imHecho: "PDF creato.", imSufijoFolleto: "opuscolo", imSufijoN: "{0}_per_foglio",
     prMenu: "Presentazione", prSalir: "Esci dalla presentazione",
     cpMenu: "Schermo intero", cpSalir: "Esci dallo schermo intero", cpCopiar: "Copia",
-    anMenuAbrirNota: "Apri nota", anMenuCopiarTexto: "Copia testo", anMenuEditarTexto: "Modifica testo", anMenuMover: "Sposta", anMoverAviso: "Muovi il mouse e fai clic dove vuoi lasciarla (Esc per annullare)",
+    anMenuCopiar: "Copia", anMenuDuplicar: "Duplica", anMenuPegar: "Incolla qui", anCopiadaPc: "Annotazione copiata: fai clic destro dove vuoi incollarla", anCopiadaDedo: "Annotazione copiata: tieni premuto dove vuoi incollarla", anMoverDedo: "Trascinala col dito dove vuoi lasciarla", anMenuAbrirNota: "Apri nota", anMenuCopiarTexto: "Copia testo", anMenuEditarTexto: "Modifica testo", anMenuMover: "Sposta", anMoverAviso: "Muovi il mouse e fai clic dove vuoi lasciarla (Esc per annullare)",
     adTitulo: "File allegati", adNinguno: "Questo PDF non ha file allegati.", adSacar: "Salva", adSacado: "Allegato salvato.",
     heicNo: "Questo sistema non può aprire le foto HEIC.", anSoloImagen: "Con un'immagine puoi solo disegnare a mano libera e ritagliare; gli altri strumenti sono per i PDF.",
     imgRecortarNota: "Ritaglia l'immagine: quanto togliere da ogni lato, in % dell'immagine"
@@ -2088,7 +2088,7 @@ const TEXTOS = {
     imHecho: "PDF criado.", imSufijoFolleto: "folheto", imSufijoN: "{0}_por_folha",
     prMenu: "Apresentação", prSalir: "Sair da apresentação",
     cpMenu: "Ecrã inteiro", cpSalir: "Sair do ecrã inteiro", cpCopiar: "Copiar",
-    anMenuAbrirNota: "Abrir nota", anMenuCopiarTexto: "Copiar texto", anMenuEditarTexto: "Editar texto", anMenuMover: "Mover", anMoverAviso: "Mova o rato e clique onde a quer deixar (Esc para cancelar)",
+    anMenuCopiar: "Copiar", anMenuDuplicar: "Duplicar", anMenuPegar: "Colar aqui", anCopiadaPc: "Anotação copiada: clique com o botão direito onde a quer colar", anCopiadaDedo: "Anotação copiada: mantenha premido onde a quer colar", anMoverDedo: "Arraste-a com o dedo até onde a quer deixar", anMenuAbrirNota: "Abrir nota", anMenuCopiarTexto: "Copiar texto", anMenuEditarTexto: "Editar texto", anMenuMover: "Mover", anMoverAviso: "Mova o rato e clique onde a quer deixar (Esc para cancelar)",
     adTitulo: "Ficheiros anexos", adNinguno: "Este PDF não tem ficheiros anexos.", adSacar: "Guardar", adSacado: "Anexo guardado.",
     heicNo: "Este sistema não consegue abrir fotos HEIC.", anSoloImagen: "Com uma imagem só pode desenhar à mão e recortar; as restantes ferramentas são para PDF.",
     imgRecortarNota: "Recortar a imagem: quanto retirar de cada lado, em % da imagem"

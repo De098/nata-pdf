@@ -497,7 +497,7 @@ function ponerPrevia(it) {
   return els;
 }
 
-// ---------------------------------------------------------------- clic derecho encima de una anotación (PC)
+// ---------------------------------------------------------------- menú de una anotación (clic derecho en el PC, mantener pulsado en el móvil)
 // Con el ratón las anotaciones ya no se arrastran: clic izquierdo = leer la nota o seleccionar el texto como el del PDF;
 // clic derecho = copiar, abrir/editar, mover y borrar.
 const esTexto = it => it.tipo === "texto" || (it.tipo === "ext" && it.sub === "FreeText");
@@ -508,7 +508,8 @@ const notarPuntero = e => document.body.classList.toggle("con-raton", e.pointerT
 document.addEventListener("pointermove", notarPuntero, true);
 document.addEventListener("pointerdown", notarPuntero, true);
 
-async function anotEnPunto(e) {
+/** Página y punto (en fracciones) bajo e.clientX/Y, o null si no cae en una página del PDF. */
+function puntoEnPagina(e) {
   if (!Visor.abierto() || !esPdf || herr || ocupadoAn || moviendo) return null;
   if (typeof grupoAbierto !== "undefined" && grupoAbierto && grupoAbierto !== "anotar") return null;
   let pag = -1;
@@ -516,33 +517,155 @@ async function anotEnPunto(e) {
   if (cp) pag = +cp.dataset.pag;
   else { const m = e.target.closest && e.target.closest(".pagina"); if (m) pag = Visor.indiceDePagina(m); }
   const g = pag >= 0 ? Visor.geomPagina(pag) : null; if (!g) return null;
-  const marco = g.el;
-  if (bytesDoc !== escBytes) await escanear();
-  const r = marco.getBoundingClientRect(), fx = (e.clientX - r.left) / r.width, fy = (e.clientY - r.top) / r.height;
+  const marco = g.el, r = marco.getBoundingClientRect();
+  return { pag, marco, fx: (e.clientX - r.left) / r.width, fy: (e.clientY - r.top) / r.height };
+}
+/** La anotación bajo el punto con lo ya leído del PDF (sin esperar): {it, pag, fx, fy, marco} o null. */
+function anotEnPuntoYa(e) {
+  const p = puntoEnPagina(e); if (!p) return null;
   let mejor = null, area = Infinity;
   items.concat(externas).forEach(it => {
-    if (it.pag !== pag) return;
+    if (it.pag !== p.pag) return;
     const b = cajaDe(it);
-    if (fx < b.x || fx > b.x + b.w || fy < b.y || fy > b.y + b.h) return;
+    if (p.fx < b.x || p.fx > b.x + b.w || p.fy < b.y || p.fy > b.y + b.h) return;
     if (b.w * b.h < area) { area = b.w * b.h; mejor = it; }   // la más pequeña: la de encima de las otras
   });
-  if (mejor && !activo) activar();
-  return mejor ? { it: mejor, fx, fy, marco } : null;
+  return mejor ? { ...p, it: mejor } : null;
+}
+// lectura de las anotaciones del PDF sin repetirla si ya está en marcha
+let escProm = Promise.resolve(), escHecho = true;
+function escanearYa() {
+  if (bytesDoc !== escBytes) { escHecho = false; escProm = escanear().finally(() => { escHecho = true; }); }
+  return escProm;
+}
+const escAlDia = () => escHecho && bytesDoc === escBytes;
+async function anotEnPunto(e) {
+  if (!puntoEnPagina(e)) return null;
+  await escanearYa();
+  const hit = anotEnPuntoYa(e);
+  if (hit && !activo) activar();
+  return hit;
 }
 
+// menú de una anotación: clic derecho en el PC, mantener pulsado en el móvil
 window.menuAnotacion = async e => {
   const hit = await anotEnPunto(e); if (!hit) return null;
-  const { it } = hit;
+  const { it } = hit, dedo = e.pointerType === "touch";
   sel = it.id; refrescar();
   const texto = it.texto || "";
   const out = [];
   if (esNota(it)) out.push({ texto: t("anMenuAbrirNota"), icono: "notaan", accion: () => abrirNotaDe(it) });
   if (esTexto(it) || esNota(it)) out.push({ texto: t("anMenuCopiarTexto"), icono: "doc", desactivado: !texto, accion: () => copiarTexto(texto) });
   if (it.tipo === "texto") out.push({ texto: t("anMenuEditarTexto"), icono: "textoan", accion: () => editarTexto(it) });
-  out.push({ texto: t("anMenuMover"), icono: "mover", accion: () => moverConRaton(it, hit.fx, hit.fy) });
+  out.push({ texto: t("anMenuMover"), icono: "mover", accion: () => (dedo ? moverConDedo(it) : moverConRaton(it, hit.fx, hit.fy)) });
+  if (it.tipo !== "ext") {   // copiar y duplicar: solo lo hecho con la app (lo que traía el PDF no se sabe rehacer)
+    out.push({ texto: t("anMenuCopiar"), icono: "copiar", accion: () => { portaAnot = JSON.parse(JSON.stringify(it)); aviso(t(dedo ? "anCopiadaDedo" : "anCopiadaPc")); } });
+    out.push({ texto: t("anMenuDuplicar"), icono: "duplicar", accion: () => duplicar(it) });
+  }
+  if (portaAnot) out.push({ texto: t("anMenuPegar"), icono: "pegar", accion: () => pegarEn(hit.pag, hit.fx, hit.fy) });
   out.push({ texto: t("anBorrar"), icono: "borrar", accion: async () => { sel = it.id; await borrarSeleccion(); } });
   return out;
 };
+/** Menú «Pegar aquí» en un sitio vacío de la página (si hay una anotación copiada). */
+window.menuPegar = e => {
+  if (!portaAnot) return null;
+  const p = puntoEnPagina(e); if (!p) return null;
+  return [{ texto: t("anMenuPegar"), icono: "pegar", accion: () => pegarEn(p.pag, p.fx, p.fy) }];
+};
+
+// ---------------------------------------------------------------- copiar, pegar y duplicar
+let portaAnot = null;   // anotación copiada (de esta sesión); se pega con «Pegar», también en otra página o en otro PDF
+
+/** Copia de «it» con id nuevo en la página «pag»: mide lo mismo en puntos aunque la página sea de otro tamaño. */
+function aPagina(it, pag) {
+  const g = Visor.geomPagina(pag); if (!g) return null;
+  const n = JSON.parse(JSON.stringify(it)), kx = it.vw / g.w, ky = it.vh / g.h;
+  if (n.tipo === "marca") n.quads.forEach(q => { q[0] *= kx; q[2] *= kx; q[1] *= ky; q[3] *= ky; });
+  else if (n.tipo === "tinta") n.trazos.forEach(tr => tr.forEach(p => { p[0] *= kx; p[1] *= ky; }));
+  else if (n.tipo === "flecha") { n.x1 *= kx; n.x2 *= kx; n.y1 *= ky; n.y2 *= ky; }
+  else { n.x *= kx; n.w *= kx; n.y *= ky; n.h *= ky; }
+  n.vw = g.w; n.vh = g.h; n.pag = pag; n.id = nuevoId();
+  return n;
+}
+/** Pone «it» (ya en su página) con el centro en (fx, fy), sin salirse de la hoja, y lo escribe. */
+async function ponerCopia(n, fx, fy) {
+  const b = cajaDe(n);
+  const dx = Math.min(Math.max(fx - (b.x + b.w / 2), -b.x), 1 - b.x - b.w), dy = Math.min(Math.max(fy - (b.y + b.h / 2), -b.y), 1 - b.y - b.h);
+  const c = trasladar(n, dx, dy);
+  if (!activo) activar();
+  if (["tinta", "rect", "circulo", "flecha"].includes(c.tipo)) ponerPrevia(c);   // cambiar() no pone la de las formas nuevas
+  if (await cambiar([], [c])) { sel = c.id; refrescar(); }
+}
+function pegarEn(pag, fx, fy) {
+  const n = portaAnot && aPagina(portaAnot, pag);
+  if (n) return ponerCopia(n, fx, fy);
+}
+/** Duplicar: la copia sale un poco más abajo y a la derecha. */
+function duplicar(it) {
+  const n = aPagina(it, it.pag); if (!n) return;
+  const b = cajaDe(n);
+  return ponerCopia(n, b.x + b.w / 2 + 14 / n.vw, b.y + b.h / 2 + 14 / n.vh);
+}
+
+/** «Mover» con el dedo: queda seleccionada y se arrastra (como al tocarla dos veces). */
+function moverConDedo(it) {
+  if (!activo) activar();
+  sel = it.id; refrescar();
+  aviso(t("anMoverDedo"));
+}
+
+// ---------------------------------------------------------------- mantener pulsado (móvil)
+// Encima de una anotación sale su menú; en un sitio vacío de la página, «Pegar» si hay algo copiado.
+// Sobre el texto del PDF sin anotación se deja la selección de siempre del sistema.
+let largo = null;   // pulsación en curso: {x, y, target, t1, t2, hecho}
+function largoFuera() { if (largo) { clearTimeout(largo.t1); clearTimeout(largo.t2); largo = null; } }
+const sobreTexto = el => !!(el.closest && el.closest(".textLayer span, .texto-anot"));   // encima de letras (la capa entera tapa toda la hoja)
+document.addEventListener("pointerdown", e => {
+  largoFuera();   // un segundo dedo (pellizco) también lo anula
+  if (e.pointerType !== "touch" || !e.isPrimary || !(e.target.closest && e.target.closest("#lienzo"))) return;
+  if (!puntoEnPagina(e) || gesto || tinta) return;
+  const L = largo = { x: e.clientX, y: e.clientY, target: e.target };
+  L.t1 = setTimeout(() => { if (largo === L) escanearYa(); }, 200);   // si el dedo sigue quieto, se adelanta la lectura de anotaciones
+  L.t2 = setTimeout(() => pulsacionLarga(L), 480);
+}, true);
+document.addEventListener("pointermove", e => {
+  if (largo && !largo.hecho && e.pointerType === "touch" && Math.hypot(e.clientX - largo.x, e.clientY - largo.y) > 10) largoFuera();
+}, true);
+["pointerup", "pointercancel"].forEach(ev => document.addEventListener(ev, () => { if (largo && !largo.hecho) largoFuera(); }, true));
+// la pulsación larga del sistema (seleccionar palabra, menú) llega como «contextmenu»: si es nuestra, se para
+document.addEventListener("contextmenu", e => {
+  const L = largo; if (!L) return;
+  if (!L.hecho) {
+    const ev = { target: L.target, clientX: L.x, clientY: L.y };
+    const nuestra = escAlDia() ? !!(anotEnPuntoYa(ev) || (portaAnot && !sobreTexto(L.target)))
+                               : !sobreTexto(L.target);   // sin leer aún: fuera del texto no se pierde nada
+    if (!nuestra) { largoFuera(); return; }
+    pulsacionLarga(L);
+  }
+  e.preventDefault(); e.stopPropagation();
+}, true);
+
+async function pulsacionLarga(L) {
+  if (largo !== L || L.hecho) return;
+  L.hecho = true; clearTimeout(L.t2);
+  quitarClic();   // el clic al levantar el dedo no debe abrir la nota ni nada de debajo
+  const ev = { target: L.target, clientX: L.x, clientY: L.y, pointerType: "touch" };
+  await escanearYa();
+  let ops = await window.menuAnotacion(ev);
+  if (!(ops && ops.length) && !sobreTexto(L.target)) ops = window.menuPegar(ev);
+  if (largo === L) largo = null;
+  if (!(ops && ops.length)) return;
+  const s = window.getSelection && window.getSelection(); if (s) s.removeAllRanges();
+  const z = parseFloat(document.documentElement.style.zoom) || 1;
+  menu({ getBoundingClientRect: () => ({ left: L.x * z, right: L.x * z, top: L.y * z, bottom: L.y * z }) }, ops, true);
+}
+function quitarClic() {
+  const f = ev => { ev.preventDefault(); ev.stopPropagation(); };
+  const fin = () => setTimeout(() => document.removeEventListener("click", f, true), 80);
+  document.addEventListener("click", f, true);
+  document.addEventListener("pointerup", fin, { capture: true, once: true });
+  setTimeout(() => document.removeEventListener("click", f, true), 8000);
+}
 
 /** Abre la notita de una nota: es la del icono que pinta el visor (.nota-pdf) en ese sitio. */
 function abrirNotaDe(it) {

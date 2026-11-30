@@ -967,20 +967,24 @@ async function guardarCambios(yaRevisado) {
   if (window.vaciarAnotar) await window.vaciarAnotar();   // dibujo a mano pendiente de Anotar
   if (yaRevisado !== true && !(await revisarCensura())) return false;
   if (!doc || !bytesDoc) return false;
+  // la versión que se escribe: si mientras se guarda se sigue anotando (los trazos no bloquean), lo nuevo queda «sin guardar»
+  const guardando = bytesDoc, d0 = doc;
+  // (si entretanto se ha cambiado de pestaña, el historial de ahora es de otro documento: ese no se toca)
+  const yaGuardado = () => { if (doc === d0) { hist.guardado = guardando; sucio = bytesDoc !== guardando; refrescarSucio(); } aviso(t("guardado")); };
   // PDF que llegó de otra app (Brave…) y vive en una copia propia: se pregunta dónde guardarlo de verdad
   // (también un TIFF/HEIC convertido, doc.nuevo: el original no se toca)
   if (Plataforma.esCopia(doc.ref) || doc.nuevo) {
     try {
       const bates = esPdf && window.nombreBates ? nombreBates() : null;
-      const ref = await Plataforma.guardarComo(bates ? bates + ".pdf" : doc.nombre, await bytesParaGuardar(bytesDoc), Imagenes.tipoGuardado());   // bytesParaGuardar: vuelve a poner la contraseña
+      const ref = await Plataforma.guardarComo(bates ? bates + ".pdf" : doc.nombre, await bytesParaGuardar(guardando), Imagenes.tipoGuardado());   // bytesParaGuardar: vuelve a poner la contraseña
       if (!ref) return false;
       await pasarDocA(ref);
-      sucio = false; hist.guardado = bytesDoc; refrescarSucio(); aviso(t("guardado")); return true;
+      yaGuardado(); return true;
     } catch (e) { aviso(t("errGuardar")); return false; }
   }
   try {
-    await Plataforma.guardarArchivo(doc.ref == null ? { nombre: doc.nombre } : doc.ref, await bytesParaGuardar(bytesDoc));
-    sucio = false; hist.guardado = bytesDoc; refrescarSucio(); aviso(t("guardado")); return true;
+    await Plataforma.guardarArchivo(doc.ref == null ? { nombre: doc.nombre } : doc.ref, await bytesParaGuardar(guardando));
+    yaGuardado(); return true;
   } catch (e) { aviso(t("errGuardar")); return false; }
 }
 
@@ -989,12 +993,13 @@ async function guardarCopiaCambios() {
   if (window.vaciarAnotar) await window.vaciarAnotar();
   if (!(await revisarCensura())) return;
   if (!doc || !bytesDoc) return;
+  const guardando = bytesDoc;   // como en guardarCambios: lo anotado mientras se guarda sigue «sin guardar»
   try {
     const deFuera = Plataforma.esCopia(doc.ref) || doc.nuevo;   // de otra app o convertido: el guardado pasa a ser el documento
     const tipo = Imagenes.tipoGuardado();
     const bates = esPdf && window.nombreBates ? nombreBates() : null;   // paginas.js: «ABC000001-ABC000045» si se ha puesto una Bates
-    const ref = await Plataforma.guardarComo(bates ? bates + ".pdf" : deFuera ? doc.nombre : nombreBase() + "_copia." + tipo, await bytesParaGuardar(bytesDoc), tipo);
-    if (ref && deFuera) { await pasarDocA(ref); sucio = false; hist.guardado = bytesDoc; refrescarSucio(); }
+    const ref = await Plataforma.guardarComo(bates ? bates + ".pdf" : deFuera ? doc.nombre : nombreBase() + "_copia." + tipo, await bytesParaGuardar(guardando), tipo);
+    if (ref && deFuera) { await pasarDocA(ref); hist.guardado = guardando; sucio = bytesDoc !== guardando; refrescarSucio(); }
     if (ref || Plataforma.nombre === "web") aviso(t("guardado"));
   } catch (e) { aviso(t("errGuardar")); }
 }

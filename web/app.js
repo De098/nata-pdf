@@ -197,6 +197,12 @@ function mostrar(nombre) {
   if (nombre === "visor") setTimeout(() => Visor.relayout(), 0);
 }
 
+/** PC: a la pestaña Inicio sin cerrar el documento; «adelante» (ratón, Alt+→) vuelve a él. Lo usan la flecha de atrás y el botón Inicio de las pestañas. */
+function irAInicioPestana() {
+  const id = pestActiva;
+  return activarPestana(null).then(() => { if (id && pantallaActiva() === "inicio") pilaAdelante.push({ tipo: "pestana", id }); });
+}
+
 /** Lo llama el botón atrás de Android (y Escape). true = se ha usado; false = no queda nada y la app puede cerrarse. */
 let atrasSalir = 0;   // Android: hora del primer «atrás» en el inicio (hace falta otro seguido para salir)
 window.atras = function () {
@@ -223,8 +229,7 @@ window.atras = function () {
     if (!$("vbuscar").hidden) { cerrarBusqueda(); return true; }
     const d = doc;
     if (hayPestanas()) {   // PC: se va a la pestaña Inicio sin cerrar el documento
-      const id = pestActiva;
-      activarPestana(null).then(() => { if (id && pantallaActiva() === "inicio") pilaAdelante.push({ tipo: "pestana", id }); });
+      irAInicioPestana();
       return true;
     }
     volverAlInicio().then(() => { if (d && pantallaActiva() === "inicio") pilaAdelante.push({ tipo: "doc", ref: d.ref, nombre: d.nombre }); });
@@ -433,8 +438,8 @@ function textoCabecera() {
   VisorPc.alCambiar();   // pastillas de abajo y barrita flotante (solo se ven en el PC)
 }
 
-function abrirBusqueda() { $("vbuscar").hidden = false; $("vlupa").classList.add("abierta"); $("vq").focus(); $("vq").select(); }
-function cerrarBusqueda() { $("vbuscar").hidden = true; $("vcuenta").textContent = ""; Visor.limpiarBusqueda(); }
+function abrirBusqueda() { $("vbuscar").hidden = false; $("vlupa").classList.add("abierta"); $("vq").focus(); $("vq").select(); VisorPc.sincronizar(); }
+function cerrarBusqueda() { $("vbuscar").hidden = true; $("vlupa").classList.remove("abierta"); $("vcuenta").textContent = ""; Visor.limpiarBusqueda(); VisorPc.sincronizar(); }
 let tBuscar = null;
 async function lanzarBusqueda() {
   const q = $("vq").value;
@@ -465,9 +470,9 @@ async function compartirDoc() {
   if (!ok) aviso(t("noCompartir"));
 }
 
-function menuVisor() {
+function menuVisor(boton) {
   const ancho = matchMedia("(min-width: 900px)").matches;   // en el PC Índice y Propiedades ya tienen su panel
-  menu($("vmas"), [
+  menu(boton || $("vmas"), [
     { texto: t("irPagina"), icono: "pagina", accion: irAPagina },
     { texto: t("prMenu"), icono: "presentacion", desactivado: !esPdf, accion: () => Presentacion.abrir() },
     { texto: t("cpMenu"), icono: "completa", accion: () => pantallaCompletaVisor(true) },
@@ -823,13 +828,9 @@ function enlazar() {
   $("crAtras").onclick = () => window.atras();
   $("aatras").onclick = () => window.atras();
   $("ajustes").onclick = e => { if (e.target === $("ajustes")) window.atras(); };   // tocar fuera de la ventana la cierra
-  $("vatras").onclick = () => {
-    if (!hayPestanas()) { volverAlInicio(); return; }
-    const id = pestActiva;   // PC: a la pestaña Inicio sin cerrar el documento; «adelante» vuelve
-    activarPestana(null).then(() => { if (id && pantallaActiva() === "inicio") pilaAdelante.push({ tipo: "pestana", id }); });
-  };
+  $("vatras").onclick = () => { if (!hayPestanas()) volverAlInicio(); else irAInicioPestana(); };
   $("vlupa").onclick = () => ($("vbuscar").hidden ? abrirBusqueda() : cerrarBusqueda());
-  $("vmas").onclick = menuVisor;
+  $("vmas").onclick = () => menuVisor($("vmas"));
   $("vq").oninput = () => { clearTimeout(tBuscar); tBuscar = setTimeout(lanzarBusqueda, 500); };
   $("vq").onkeydown = e => {
     if (e.key !== "Enter") return;

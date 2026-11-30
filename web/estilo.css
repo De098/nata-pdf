@@ -407,9 +407,13 @@ label.calarma:has(> input:checked) { color: var(--acento); }
   #vcuerpo.sin-minis #minis { display: none; }
   #bandeja { position: static; inset: auto; width: 320px; flex: none; display: block; background: var(--fondo); border-left: 1px solid var(--borde); z-index: auto; overflow-y: auto; }
   #bandeja .caja { max-width: none; border-radius: 0; padding: 14px; max-height: none; }
+  #visor > header.vcab { display: none; }   /* PC: el nombre y la página ya salen en las pestañas y en las pastillas; volver = botón Inicio; buscar y ⋮ van en la columna de iconos */
+  #vbuscar { padding-top: 8px; }
   #estado { display: none; }   /* en el PC lo sustituyen las pastillas flotantes de abajo */
   /* columna fija de iconos a la derecha del todo + su panel (en el mismo hueco que la bandeja) */
-  #colicon { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 48px; flex: none; padding: 8px 0; background: var(--tarjeta); border-left: 1px solid var(--borde); }
+  #colicon { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 48px; flex: none; padding: 8px 0; background: var(--tarjeta); border-left: 1px solid var(--borde); overflow-y: auto; scrollbar-width: none; }
+  #colicon::-webkit-scrollbar { display: none; }
+  #colicon button.col-mas { font-size: 1.5rem; font-weight: 800; line-height: 1; color: var(--texto); }
   #colicon button { width: 38px; height: 38px; min-height: 0; padding: 4px; background: none; border-radius: 10px; }
   #colicon button .ico { width: 100%; height: 100%; }
   #colicon .col-sep { width: 26px; height: 1px; flex: none; margin: 4px 0; background: var(--borde); }
@@ -446,6 +450,7 @@ label.calarma:has(> input:checked) { color: var(--acento); }
   .pil { pointer-events: auto; display: flex; align-items: center; gap: 6px; min-height: 38px; padding: 3px 12px; white-space: nowrap; font-size: .9rem;
     background: var(--tarjeta); border: 2px solid var(--borde); border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.2); }
   .pil-tam { justify-self: start; }
+  .pil-lock { display: inline-flex; align-items: center; color: var(--suave); }
   .pil-zoom { justify-self: center; padding: 3px 6px; }
   .pil button { min-height: 28px; min-width: 30px; padding: 0 8px; background: none; font-weight: 800; }
   .pil button:hover { background: var(--sel); }

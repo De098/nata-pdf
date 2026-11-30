@@ -229,7 +229,7 @@ function enlazarPestanas() {
     if (x) { cerrarPestana(x.dataset.cerrar); return; }
     if (e.target.closest("[data-abrir]")) { elegirYAbrir(); return; }
     if (e.target.closest("[data-paleta]")) { abrirPaleta(); return; }
-    if (e.target.closest("[data-inicio]")) { activarPestana(null); return; }
+    if (e.target.closest("[data-inicio]")) { if (pestActiva !== null && pantallaActiva() === "visor") irAInicioPestana(); else activarPestana(null); return; }   // como la flecha de atrás: «adelante» vuelve al PDF
     const pt = e.target.closest(".pt[data-id]");
     if (pt) activarPestana(pt.dataset.id);
   });

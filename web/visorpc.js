@@ -79,10 +79,22 @@ const VisorPc = (() => {
       };
       c.appendChild(b);
     });
+    // al final de la misma columna: buscar en el documento y el menú ⋮ (en el PC ya no hay cabecera con la lupa y los tres puntos)
+    const sep2 = document.createElement("div"); sep2.className = "col-sep"; c.appendChild(sep2);
+    [["buscar", "lupa", "buscar", () => (typeof cerrarBusqueda === "function" && !$("vbuscar").hidden ? cerrarBusqueda() : abrirBusqueda())],
+     ["mas", null, "mas", e => menuVisor(e.currentTarget)]].forEach(([id, icono, txt, fn]) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.dataset.x = id; b.title = t(txt); b.setAttribute("aria-label", t(txt));
+      if (id === "mas") { b.textContent = "⋮"; b.setAttribute("aria-haspopup", "menu"); b.className = "col-mas"; } else b.innerHTML = ic(icono);
+      b.onclick = fn;
+      c.appendChild(b);
+    });
     marcarColumna();
   }
   function marcarColumna() {
     $("colicon").querySelectorAll("button[data-p]").forEach(b => { b.classList.toggle("este", b.dataset.p === panel); b.setAttribute("aria-pressed", b.dataset.p === panel ? "true" : "false"); });
+    const lupa = $("colicon").querySelector("button[data-x=buscar]");
+    if (lupa) { const si = !$("vbuscar").hidden; lupa.classList.toggle("este", si); lupa.setAttribute("aria-pressed", si ? "true" : "false"); }
     $("colicon").querySelectorAll("button[data-a]").forEach(b => { const si = atajoAbierto(b.dataset.a); b.classList.toggle("este", si); b.setAttribute("aria-pressed", si ? "true" : "false"); });
   }
   /** ¿Está a la vista la subvista de este atajo (Marca de agua, Membrete…) en el panel de la derecha? */
@@ -237,7 +249,7 @@ const VisorPc = (() => {
     const hay = !!$("pil-n"), valor = hay ? $("pil-n").value : "";
     p.innerHTML =
       `<div class="pil pil-tam" id="pil-tam" title="${eh(t("pcTamPagina"))}"></div>` +
-      `<div class="pil pil-pag"><span>${eh(t("pcPagina"))}</span><input id="pil-n" type="text" inputmode="numeric" autocomplete="off" title="${eh(t("pcIrPagina"))}" aria-label="${eh(t("pcIrPagina"))}"><span id="pil-de"></span></div>` +
+      `<div class="pil pil-pag"><span id="pil-lock" class="pil-lock" hidden></span><span>${eh(t("pcPagina"))}</span><input id="pil-n" type="text" inputmode="numeric" autocomplete="off" title="${eh(t("pcIrPagina"))}" aria-label="${eh(t("pcIrPagina"))}"><span id="pil-de"></span></div>` +
       `<div class="pil pil-zoom"><button type="button" id="pil-menos" title="${eh(t("zoomMenos"))}" aria-label="${eh(t("zoomMenos"))}">−</button>` +
       `<select id="pil-zoom" title="${eh(t("pcZoom"))}" aria-label="${eh(t("pcZoom"))}"><option value="act"></option>` +
       `<option value="ancho">${eh(t("pcZoomAncho"))}</option><option value="pagina">${eh(t("pcZoomPagina"))}</option>` +
@@ -270,6 +282,9 @@ const VisorPc = (() => {
     if (!$("pil-n")) return;
     const total = Visor.total();
     $("pil-tam").textContent = textoTam(Visor.pagina());
+    // lo que antes salía en la cabecera del visor: candado de protegido y «solo lectura»
+    const lk = $("pil-lock"), cand = typeof proteccion !== "undefined" && proteccion, lec = typeof soloLectura !== "undefined" && soloLectura;
+    lk.hidden = !(cand || lec); lk.innerHTML = lk.hidden ? "" : ic("candado", "cand") + (lec ? eh(t("prSoloLectura")) : "");
     $("pil-de").textContent = t("pcDe", total);
     if (document.activeElement !== $("pil-n")) $("pil-n").value = total ? Visor.pagina() + 1 : "";
     $("pil-zoom").options[0].textContent = new Intl.NumberFormat(LOCALE(), { style: "percent" }).format(Visor.zoomPct() / 100);

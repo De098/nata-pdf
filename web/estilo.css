@@ -26,7 +26,7 @@ input, select { font: inherit; color: var(--texto); }
 
 /* ---------- elementos del tema ---------- */
 .tarjeta { background: var(--tarjeta); border: 2px solid var(--borde); border-radius: 14px; padding: 10px; margin-bottom: 12px; }
-h2.seccion { margin: 4px 4px 8px; padding: 0 0 4px 10%; font-size: 1.15rem; font-weight: 800; color: var(--texto);
+h2.seccion { margin: 4px 4px 8px; padding: 0 0 4px 4px; font-size: 1.15rem; font-weight: 800; color: var(--texto);
   border-bottom: 1px solid var(--borde); }
 .fila { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-top: 1px solid var(--linea); }
 .fila:first-of-type { border-top: 0; }
@@ -50,7 +50,7 @@ h2.seccion { margin: 4px 4px 8px; padding: 0 0 4px 10%; font-size: 1.15rem; font
 .caja { background: var(--fondo); width: 100%; max-width: 560px; border-radius: 16px 16px 0 0;
   padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); display: grid; gap: 10px; max-height: 92%; overflow-y: auto; }
 .caja > * { min-width: 0; }
-.caja h2 { margin: 0 4px 2px; padding: 0 0 4px 10%; font-size: 1.15rem; font-weight: 800; color: var(--texto);
+.caja h2 { margin: 0 4px 2px; padding: 0 0 4px 4px; font-size: 1.15rem; font-weight: 800; color: var(--texto);
   border-bottom: 1px solid var(--borde); }
 .caja .nota { color: var(--suave); font-size: .95rem; margin: 0 4px; }
 .caja .botones { display: flex; gap: 8px; }
@@ -357,7 +357,6 @@ label.calarma:has(> input:checked) { color: var(--acento); }
   .tgh p { margin: 0 0 10px; color: var(--suave); }
   .tgh .primario { background: var(--acento); color: var(--hoy-texto); font-weight: 800; border-radius: 12px; padding: 0 18px; min-height: 44px; }
   .gh-x { position: absolute; top: 6px; right: 6px; width: 36px; min-height: 36px; padding: 0; background: none; color: var(--suave); }
-  #bienvenida .tarjeta h2.seccion { padding-left: 4px; }
   #hcards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
   @media (min-width: 1800px) { #hcards { grid-template-columns: repeat(6, 1fr); } }   /* pantalla muy ancha: las 6 en una fila */
   .hcard { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px; text-align: left; min-height: 130px;

@@ -92,10 +92,13 @@ const ICO = (() => {
 const ic = (nombre, clase = "") => `<span class="ico ${clase}">${ICO[nombre]}</span>`;
 
 // ---------------------------------------------------------------- ajustes (localStorage)
-const AJ_DEF = { idioma: "sistema", tema: "claro", letra: "normal", alAbrir: "inicio", nRecientes: "10", tamAbrir: "ancho", pantalla: false, barra: "recordar", barraOri: "horizontal", pestanas: true, hojaOscura: false, libro: false, libroPortada: true, libroRtl: false };
+const AJ_DEF = { idioma: "sistema", tema: "claro", letra: "normal", alAbrir: "inicio", nRecientes: "10", tamAbrir: "ancho", pantalla: false, barra: "recordar", barraOri: "horizontal", pestanas: true, hojaOscura: false, libro: false, libroPortada: true, libroRtl: false, equipoLento: null };
 let AJ = { ...AJ_DEF };
 function cargarAjustes() { try { AJ = { ...AJ_DEF, ...JSON.parse(localStorage.getItem("nata.ajustes") || "{}") }; } catch (e) { AJ = { ...AJ_DEF }; } }
 function guardarAjustes() { try { localStorage.setItem("nata.ajustes", JSON.stringify(AJ)); } catch (e) { /* sin almacenamiento */ } }
+// «Equipo lento»: null = automático (4 hilos o menos, p. ej. un i3 de 2 núcleos); al tocar el interruptor queda fijo (true/false)
+const LENTO_AUTO = (navigator.hardwareConcurrency || 8) <= 4;
+const equipoLento = () => (AJ.equipoLento == null ? LENTO_AUTO : !!AJ.equipoLento);
 let tamAplicado = null;   // «Tamaño al abrir» con el que está el visor
 const FACTOR_LETRA = { normal: 1, grande: 1.15, muyGrande: 1.3 };
 
@@ -123,6 +126,7 @@ function aplicarAjustes() {
   if (Visor.abierto()) { if (AJ.tamAbrir !== tamAplicado) Visor.ajustar(AJ.tamAbrir); textoCabecera(); }
   tamAplicado = AJ.tamAbrir;
   Visor.ponerLibro({ on: !!AJ.libro, portada: !!AJ.libroPortada, rtl: !!AJ.libroRtl });   // solo se vuelve a montar si cambia
+  Visor.ponerLigero(equipoLento());   // solo repinta si cambia
   if (!$("visor").hidden) Plataforma.pantallaEncendida(!!AJ.pantalla);
 }
 
@@ -692,6 +696,8 @@ function pintarAjustes() {
       // (antes se podían tocar y no hacían nada, y parecía que no funcionaban)
       interruptor("libro", "aj_libro") + (AJ.libro ? interruptor("libroPortada", "aj_libroPortada") + interruptor("libroRtl", "aj_libroRtl") : "") +
       interruptor("pestanas", "aj_pestanas", "solo-pc") +
+      // «Equipo lento»: marcado según lo detectado mientras no se toque; debajo, qué hace y si se puso solo
+      `<div class="campo"><label class="calarma"><span>${eh(t("aj_equipoLento"))}<small class="aj-nota">${eh(t(AJ.equipoLento == null && LENTO_AUTO ? "aj_equipoLentoAuto" : "aj_equipoLentoNota"))}</small></span><input type="checkbox" role="switch" data-aj="equipoLento"${equipoLento() ? " checked" : ""}></label></div>` +
     // «Acerca de» va aparte: aquí solo la fila; al tocarla se abre su propia ventana (30-nov, D)
     `</div><div class="grupo afila-acerca"><button class="campo" id="ajacerca"><span class="aacerca-nom">${AJ_IC.acerca}<span>${eh(t("aj_acerca"))}</span></span><span class="valor achev"></span></button></div>`;
   $("acuerpo").querySelectorAll("[data-aj]").forEach(e => {

@@ -40,7 +40,12 @@ const Visor = (() => {
   let ultimoScroll = 0;
   let anim = null;                           // animación de zoom de los botones: {raf, z}
   let gesto = null;                          // zoom en curso (pellizco, Ctrl+rueda o botones): ver abrirGesto()
-  const PINTAR = 1, GUARDAR = 2.5;           // pantallas por arriba/abajo: se pintan / se conservan
+  // pantallas por arriba/abajo: se pintan / se conservan. En modo ligero (equipo lento: ver ponerLigero) se pinta solo
+  // media pantalla por delante y por detrás y se guarda menos (en 4 GB de memoria también ayuda)
+  const pintarK = () => (ligero ? 0.5 : 1), guardarK = () => (ligero ? 1.5 : 2.5);
+  // Modo ligero (equipos de 4 hilos o menos, o el interruptor «Equipo lento» de Ajustes): menos páginas por delante,
+  // menos nitidez a zoom alto, miniaturas cuando el documento está quieto y sin animación de zoom
+  let ligero = false;
   // páginas que se pintan a la vez: UNA. pdf.js tiene un solo hilo de trabajo, así que dos a la vez solo competían por él y por
   // el hilo de la ventana (medido en WebKitGTK con 2 núcleos lentos: menos tirones al desplazarse y nada peor en equipos buenos)
   const A_LA_VEZ = 1;
@@ -355,8 +360,9 @@ const Visor = (() => {
   function actualizar() {
     if (!P.length || !cont.clientHeight) return;
     const H = cont.clientHeight, y0 = cont.scrollTop, y1 = y0 + H;
-    desde = paginaEn(Math.max(0, y0 - PINTAR * H)); hasta = finFila(paginaEn(y1 + PINTAR * H));
-    const gDesde = paginaEn(Math.max(0, y0 - GUARDAR * H)), gHasta = finFila(paginaEn(y1 + GUARDAR * H));
+    const kp = pintarK(), kg = guardarK();
+    desde = paginaEn(Math.max(0, y0 - kp * H)); hasta = finFila(paginaEn(y1 + kp * H));
+    const gDesde = paginaEn(Math.max(0, y0 - kg * H)), gHasta = finFila(paginaEn(y1 + kg * H));
     // la «actual» es la que cruza el primer tercio de la pantalla
     const n = paginaEn(y0 + H * 0.33);
     if (n !== actual || cb.primera !== true) { actual = n; cb.primera = true; cb.pagina && cb.pagina(actual, P.length); soltarMarca(); }
@@ -414,16 +420,19 @@ const Visor = (() => {
     const page = await doc.getPage(i + 1);
     if (!p.vivo || p.token !== mi || p.gen !== mg) return;
     const vp = page.getViewport({ scale: e });
-    let f = Math.min(window.devicePixelRatio || 1, DPR_MAX);
+    let f = Math.min(window.devicePixelRatio || 1, ligero ? 1.5 : DPR_MAX);
+    // modo ligero a zoom alto (más de 2 veces el ancho): letra algo menos nítida a cambio de pintar la mitad de píxeles
+    if (ligero && e > escAncho * 2) f *= 0.7;
     // páginas enormes (zoom alto): solo se pinta el trozo que se ve y un margen, no los millones de píxeles de toda la página
-    const banda = p.pw * f * p.ph * f > BANDA_PX;
+    const banda = p.pw * f * p.ph * f > (ligero ? BANDA_PX / 2 : BANDA_PX);
     let r = { x: 0, y: 0, w: p.pw, h: p.ph };
     if (banda) {
       r = trozoVisible(i, 0.8, 0.4);
       if (r.w <= 0 || r.h <= 0) r = { x: 0, y: 0, w: Math.min(p.pw, cont.clientWidth), h: Math.min(p.ph, cont.clientHeight) };
       r.w = Math.max(1, r.w); r.h = Math.max(1, r.h);
     }
-    while (f > 1 && r.w * f * r.h * f > MAX_PIXELES) f -= 0.25;
+    const maxPx = ligero ? MAX_PIXELES / 3 : MAX_PIXELES;
+    while (f > 0.5 && r.w * f * r.h * f > maxPx) f -= 0.25;
     // se pinta en un canvas fuera de la página y se pone entero al acabar (sin ver media página ni un hueco en blanco).
     // El canvas mide justo el marco × píxeles de pantalla: así no se reescala al mostrarlo y el texto sale nítido.
     const cv = document.createElement("canvas");
@@ -656,6 +665,7 @@ const Visor = (() => {
     if (!P.length) return;
     if (gesto && !gesto.anim) return;                  // hay un pellizco o una rueda en curso
     z = limitar(z);
+    if (ligero && !gesto) { ponerZoom(z, cont.clientWidth / 2, cy == null ? cont.clientHeight / 2 : cy); return; }   // de golpe, sin 10 fotogramas de escala CSS
     const g = gesto || abrirGesto(cont.clientWidth / 2, cy == null ? cont.clientHeight / 2 : cy); g.anim = true;
     const f0 = g.f, f1 = z / g.z0, t0 = performance.now(), D = 160;
     if (anim) cancelAnimationFrame(anim.raf);
@@ -767,7 +777,7 @@ const Visor = (() => {
     if (!minis || !P.length) return;
     minis.replaceChildren();
     if (miniObs) miniObs.disconnect();
-    miniObs = new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting) { miniObs.unobserve(en.target); dibujarMini(+en.target.dataset.i); } }), { root: minis, rootMargin: "300px" });
+    miniObs = new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting) { miniObs.unobserve(en.target); dibujarMini(+en.target.dataset.i); } }), { root: minis, rootMargin: ligero ? "0px" : "300px" });
     P.forEach((p, i) => {
       const b = document.createElement("button");
       b.className = "mini"; b.dataset.i = i; b.type = "button"; b.setAttribute("aria-label", t("paginaDe", i + 1, P.length));
@@ -798,7 +808,9 @@ const Visor = (() => {
       let tarea = null, reloj = 0;
       try {
         if (doc !== d || p.mini !== caja || (caja.firstChild && !forzar)) return;
-        const page = await d.getPage(i + 1), f = Math.min(window.devicePixelRatio || 1, 2);
+        if (ligero) await calma();   // equipo lento: primero las páginas; las miniaturas cuando el documento está quieto
+        if (doc !== d || p.mini !== caja || (caja.firstChild && !forzar)) return;
+        const page = await d.getPage(i + 1), f = Math.min(window.devicePixelRatio || 1, ligero ? 1 : 2);
         const vp = page.getViewport({ scale: MINI_ANCHO / page.getViewport({ scale: 1 }).width });
         const cv = document.createElement("canvas");
         cv.width = Math.max(1, Math.round(vp.width * f)); cv.height = Math.max(1, Math.round(vp.height * f));
@@ -815,6 +827,22 @@ const Visor = (() => {
         if (doc === d && p.mini === caja && ++p.miniIntentos <= 5) setTimeout(() => dibujarMini(i, forzar), 800 * p.miniIntentos);
       } finally { p.miniEnCola = false; }
     });
+  }
+  /** Espera a que no se esté pintando ninguna página ni haya desplazamiento ni zoom en los últimos 600 ms (máx. 15 s). */
+  async function calma() {
+    const t0 = performance.now();
+    while (performance.now() - t0 < 15000) {
+      if (!activos && !cola.length && !gesto && performance.now() - ultimoScroll > 600) return;
+      await new Promise(r => setTimeout(r, 250));
+    }
+  }
+  /** Pone o quita el modo ligero. Al quitarlo se repinta lo que se ve con la nitidez de siempre. */
+  function ponerLigero(on) {
+    on = !!on; if (on === ligero) return;
+    ligero = on;
+    if (!P.length || modo !== "pdf") return;
+    P.forEach((p, i) => { if (p.vivo) caducar(i); });
+    actualizar();
   }
   // Repintar una miniatura cuesta lo mismo que pintar la página (sus imágenes) aunque salga pequeña: tras un cambio no se rehace
   // en el momento sino cuando se lleva 1,5 s sin cambiar nada (anotando seguido no se repinta cada trazo); con el panel cerrado,
@@ -973,7 +1001,7 @@ const Visor = (() => {
   async function bytesPdf() { return doc ? await doc.getData() : null; }
 
   return {
-    iniciar, abrir, recargar, cerrar, irA, marcarActual, ajustar, ponerLibro, enLibro, bytesPdf, miniatura, posicion, irAPosicion, tipoPorBytes,
+    iniciar, abrir, recargar, cerrar, irA, marcarActual, ajustar, ponerLibro, ponerLigero, enLigero: () => ligero, enLibro, bytesPdf, miniatura, posicion, irAPosicion, tipoPorBytes,
     zoomMas, zoomMenos, zoomA100, ponerZoomPct: pct => ponerZoom(pct / 100), relayout: () => { calcularBase(); recolocar(true); crearMiniaturasSiHaceFalta(); setTimeout(minisVisibles, 60); }, repintar,
     buscar, siguienteResultado, anteriorResultado, numResultados, indiceResultado, limpiarBusqueda,
     geomPagina: i => (P[i] ? { el: P[i].el, w: P[i].w, h: P[i].h } : null),   // marco en pantalla y tamaño en puntos (con giro) de la página i

@@ -353,6 +353,7 @@ body.con-raton .an-hit { pointer-events: none; }
 #ajustes .aico { display: flex; width: 20px; height: 20px; flex: none; color: var(--acento); }
 #ajustes .aico svg { width: 20px; height: 20px; }
 #ajustes .campo { min-height: 56px; }
+#ajustes .aj-nota { display: block; font-size: .8rem; font-weight: 400; color: var(--suave); margin-top: 2px; }
 #ajustes .afila-acerca { margin-top: 18px; }
 #ajustes .aacerca-nom { display: flex; align-items: center; gap: 10px; font-weight: 800; }
 /* filas-botón de Ajustes con la raya metida como las demás (no de borde a borde) y la misma flecha que los desplegables */

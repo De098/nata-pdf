@@ -33,6 +33,8 @@ const VisorPc = (() => {
   function iniciar() {
     leerPos();
     new ResizeObserver(() => colocarBarra()).observe($("zona"));
+    $("pcerrar").onclick = cerrarProps;
+    $("propsdlg").onclick = e => { if (e.target === $("propsdlg")) cerrarProps(); };   // tocar fuera de la ventana la cierra
     const area = $("area");
     // mano y recorte: se enganchan en la captura para ir antes que la selección de texto y las herramientas de Anotar
     area.addEventListener("pointerdown", alPulsar, true);
@@ -46,6 +48,7 @@ const VisorPc = (() => {
     pintarColumna(); pintarBarra(); pintarPastillas();
     sincronizar(); alCambiar();
     if (panel) abrirPanel(panel, true);
+    if (propsAbierta()) { $("prtit").textContent = t("pcProps"); pintarPropsDlg(); }
   }
 
   /** Lo llama app.js al abrir un documento de verdad (no al recargarlo tras editarlo). */
@@ -56,7 +59,7 @@ const VisorPc = (() => {
     if (panel) abrirPanel(panel, true);
   }
   /** Lo llama el visor cada vez que abre un documento (también tras editarlo o deshacer): se rehace el panel abierto. */
-  function alAbrir() { if (panel) abrirPanel(panel, true); alCambiar(); }
+  function alAbrir() { if (panel) abrirPanel(panel, true); if (propsAbierta()) pintarPropsDlg(); alCambiar(); }
 
   // ---------------------------------------------------------------- A. columna de iconos y paneles
   function pintarColumna() {
@@ -65,7 +68,7 @@ const VisorPc = (() => {
       const b = document.createElement("button");
       b.type = "button"; b.dataset.p = id; b.title = t(GRUPOS_ICO[id][1]); b.setAttribute("aria-label", t(GRUPOS_ICO[id][1]));
       b.innerHTML = ic(GRUPOS_ICO[id][0]);
-      b.onclick = () => abrirPanel(id);
+      b.onclick = () => (id === "props" ? abrirProps() : abrirPanel(id));   // Propiedades es una ventana en medio, no un panel
       c.appendChild(b);
     });
     const sep = document.createElement("div"); sep.className = "col-sep"; c.appendChild(sep);
@@ -118,7 +121,7 @@ const VisorPc = (() => {
     $("caja-pcol").innerHTML = `<h2>${eh(t(GRUPOS_ICO[id][1]))}</h2><div id="pcol-cont"></div>`;
     $("pcol").hidden = false; marcarColumna();
     const cont = $("pcol-cont");
-    (id === "indice" ? pintarIndice : id === "comentarios" ? pintarComentarios : id === "adjuntos" ? (c, k) => pintarAdjuntos(c, () => k === tokenPanel) : pintarProps)(cont, tk);
+    (id === "indice" ? pintarIndice : id === "comentarios" ? pintarComentarios : (c, k) => pintarAdjuntos(c, () => k === tokenPanel))(cont, tk);
     if (!refresco) sincronizar();
   }
   function cerrarPanel() {
@@ -201,7 +204,16 @@ const VisorPc = (() => {
     if (!hay && tk === tokenPanel) cont.innerHTML = `<p class="nota">${eh(t("pcSinComentarios"))}</p>`;
   }
 
-  // -------- propiedades
+  // -------- propiedades: ventana centrada con el fondo oscurecido, como Ajustes (#propsdlg)
+  let tokenProps = 0;
+  function abrirProps() {
+    $("prtit").textContent = t("pcProps");
+    $("propsdlg").hidden = false;
+    pintarPropsDlg();
+  }
+  function pintarPropsDlg() { const tk = ++tokenProps; pintarProps($("pcuerpo"), () => tk === tokenProps); }
+  function cerrarProps() { tokenProps++; $("propsdlg").hidden = true; }
+  const propsAbierta = () => !$("propsdlg").hidden;
   function fechaPdf(s) {
     const m = /^D:(\d{4})(\d\d)?(\d\d)?(\d\d)?(\d\d)?(\d\d)?(Z|[+-]\d\d)?'?(\d\d)?/.exec(s || "");
     if (!m) return s || "";
@@ -210,10 +222,10 @@ const VisorPc = (() => {
     if (tz && tz !== "Z") { const h = parseInt(tz, 10); ms -= (h * 60 + (h < 0 || tz[0] === "-" ? -1 : 1) * parseInt(tzm, 10)) * 60000; }
     try { return new Date(ms).toLocaleString(LOCALE(), { dateStyle: "medium", timeStyle: "short" }); } catch (e) { return new Date(ms).toLocaleString(); }
   }
-  async function pintarProps(cont, tk) {
+  async function pintarProps(cont, vigente) {
     const d = Visor.documento(); let info = {};
     if (d) { try { info = (await d.getMetadata()).info || {}; } catch (e) { info = {}; } }
-    if (tk !== tokenPanel) return;
+    if (!vigente()) return;
     let prog = info.Creator || "";
     if (info.Producer && info.Producer !== prog) prog = prog ? `${prog} (${info.Producer})` : info.Producer;
     const filas = [   // título y autor van en el formulario de debajo
@@ -461,5 +473,5 @@ const VisorPc = (() => {
   /** Atrás/Escape: si hay mano o recorte activos, se vuelve a Seleccionar (true = se ha usado). */
   function soltarModo() { if (modo === "sel") return false; ponerModo("sel"); return true; }
 
-  return { destinoAPagina, iniciar, pintar, nuevoDocumento, alAbrir, alCambiar, sincronizar, cerrarPanel, soltarModo };
+  return { destinoAPagina, iniciar, pintar, nuevoDocumento, alAbrir, alCambiar, sincronizar, cerrarPanel, soltarModo, propsAbierta, cerrarProps };
 })();

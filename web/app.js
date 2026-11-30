@@ -196,6 +196,7 @@ function mostrar(nombre) {
   if (nombre !== "visor") pantallaCompletaVisor(false);
   if (!yendoAdelante) pilaAdelante.length = 0;   // ir a otro sitio a mano borra el «adelante», como en un navegador
   $("ajustes").hidden = true;   // ir a otra pantalla cierra la ventana de Ajustes si estaba abierta
+  VisorPc.cerrarProps();        // y la de Propiedades
   ["inicio", "visor", "crear", "escanear"].forEach(p => { $(p).hidden = p !== nombre; });
   Plataforma.pantallaEncendida(nombre === "visor" && !!AJ.pantalla);
   pintarPestanas();   // la barra de pestañas solo se ve en Inicio y Visor (y solo en el PC)
@@ -216,6 +217,7 @@ window.atras = function () {
   if (cierraMenu) { cerrarMenu(); return true; }
   if (cierraDialogo) { cierraDialogo(); return true; }
   if (cierraPaleta) { cierraPaleta(); return true; }
+  if (VisorPc.propsAbierta()) { VisorPc.cerrarProps(); return true; }
   if (Notas.abierta()) { Notas.cerrar(); return true; }   // la notita se guarda como al tocar fuera
   if (window.compararAbierto && compararAbierto()) { cerrarComparar(); return true; }   // comparar.js
   if (enCompleta && $("ajustes").hidden) { pantallaCompletaVisor(false); return true; }

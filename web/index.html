@@ -51,6 +51,8 @@
       <button class="tarjeta" id="bimagenes"></button>
       <button class="tarjeta esc-ancha" id="bescanear"></button>
     </div>
+    <!-- firma abajo del todo en el medio; abre el perfil de GitHub -->
+    <button class="firma-app" id="bfirma"><span data-t="hechoPor"></span> <b>De098</b></button>
   </main>
 </section>
 
@@ -96,6 +98,19 @@
     <header class="vcab"><div class="titulo"><b data-t="ajustes"></b></div></header>
     <div class="cuerpo" id="acuerpo"></div>
     <footer class="apie"><button class="primario" id="aatras" data-t="aceptar"></button></footer>
+  </div>
+</section>
+<!-- «Acerca de»: ventana propia encima de Ajustes, logo grande en medio, todo centrado -->
+<section id="acercadlg" class="fondo-caja" hidden>
+  <div class="acerca-caja" role="dialog" aria-modal="true">
+    <img class="acerca-logo" src="logo.svg" alt="">
+    <b class="acerca-nom" data-t="nombre"></b>
+    <small class="acerca-ver" id="acercaver"></small>
+    <p class="acerca-txt" data-t="aj_acerca_p"></p>
+    <p class="acerca-txt" data-t="aj_licencias"></p>
+    <button class="acerca-codigo" id="acodigo"><span data-t="codigo"></span>&nbsp;·&nbsp;GitHub</button>
+    <button class="acerca-firma" id="afirma"><span data-t="hechoPor"></span>&nbsp;<b>De098</b></button>
+    <button id="acercacerrar" data-t="cerrar"></button>
   </div>
 </section>
 

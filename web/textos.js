@@ -2121,3 +2121,26 @@ function traducirPagina(raiz = document) {
   raiz.querySelectorAll("[data-t-titulo]").forEach(e => { e.title = t(e.dataset.tTitulo); e.setAttribute("aria-label", t(e.dataset.tTitulo)); });
   raiz.querySelectorAll("[data-t-ph]").forEach(e => { e.placeholder = t(e.dataset.tPh); });
 }
+
+// ---- 30-nov: ventana «Acerca de» (como en Recordatorios) y firma «Hecho por De098» ----
+Object.assign(TEXTOS.es, { hechoPor: "Hecho por", codigo: "Código",
+  aj_acerca_p: "Lector y editor de PDF libre, sin cuenta ni anuncios. Tus documentos no salen de este aparato.",
+  aj_licencias: "Software libre (GPL-3.0). Usa pdf.js (Apache 2.0), pdf-lib, UTIF.js y pako (MIT). Tipografía Nunito (SIL OFL 1.1)." });
+Object.assign(TEXTOS.en, { hechoPor: "Made by", codigo: "Code",
+  aj_acerca_p: "Free PDF reader and editor, no account and no ads. Your documents never leave this device.",
+  aj_licencias: "Free software (GPL-3.0). Uses pdf.js (Apache 2.0), pdf-lib, UTIF.js and pako (MIT). Typeface: Nunito (SIL OFL 1.1)." });
+Object.assign(TEXTOS.fr, { hechoPor: "Créé par", codigo: "Code",
+  aj_acerca_p: "Lecteur et éditeur PDF libre, sans compte ni publicité. Vos documents ne quittent pas cet appareil.",
+  aj_licencias: "Logiciel libre (GPL-3.0). Utilise pdf.js (Apache 2.0), pdf-lib, UTIF.js et pako (MIT). Police Nunito (SIL OFL 1.1)." });
+Object.assign(TEXTOS.ca, { hechoPor: "Fet per", codigo: "Codi",
+  aj_acerca_p: "Lector i editor de PDF lliure, sense compte ni anuncis. Els teus documents no surten d’aquest aparell.",
+  aj_licencias: "Programari lliure (GPL-3.0). Fa servir pdf.js (Apache 2.0), pdf-lib, UTIF.js i pako (MIT). Tipografia Nunito (SIL OFL 1.1)." });
+Object.assign(TEXTOS.de, { hechoPor: "Erstellt von", codigo: "Quellcode",
+  aj_acerca_p: "Freier PDF-Reader und -Editor, ohne Konto und ohne Werbung. Deine Dokumente verlassen dieses Gerät nicht.",
+  aj_licencias: "Freie Software (GPL-3.0). Verwendet pdf.js (Apache 2.0), pdf-lib, UTIF.js und pako (MIT). Schrift: Nunito (SIL OFL 1.1)." });
+Object.assign(TEXTOS.it, { hechoPor: "Creato da", codigo: "Codice",
+  aj_acerca_p: "Lettore ed editor PDF libero, senza account né pubblicità. I tuoi documenti non escono da questo dispositivo.",
+  aj_licencias: "Software libero (GPL-3.0). Usa pdf.js (Apache 2.0), pdf-lib, UTIF.js e pako (MIT). Carattere Nunito (SIL OFL 1.1)." });
+Object.assign(TEXTOS.pt, { hechoPor: "Feito por", codigo: "Código",
+  aj_acerca_p: "Leitor e editor de PDF livre, sem conta nem anúncios. Os teus documentos não saem deste aparelho.",
+  aj_licencias: "Software livre (GPL-3.0). Usa pdf.js (Apache 2.0), pdf-lib, UTIF.js e pako (MIT). Tipo de letra Nunito (SIL OFL 1.1)." });

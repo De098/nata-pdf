@@ -200,6 +200,7 @@ window.atras = function () {
   if (cierraPaleta) { cierraPaleta(); return true; }
   if (Notas.abierta()) { Notas.cerrar(); return true; }   // la notita se guarda como al tocar fuera
   if (window.compararAbierto && compararAbierto()) { cerrarComparar(); return true; }   // comparar.js
+  if (!$("acercadlg").hidden) { cerrarAcerca(); return true; }   // atrás cierra solo «Acerca de», Ajustes se queda
   const p = pantallaActiva();
   if (p === "ajustes") { cerrarAjustes(); pilaAdelante.push({ tipo: "ajustes" }); return true; }
   if (p === "escanear") return escanearAtras();   // escanear.js
@@ -569,36 +570,41 @@ function irAjustes() {
   cerrarMenu(); pintarAjustes(); $("ajustes").hidden = false;
   const c = $("acuerpo"); c.scrollTop = 0;
 }
-function cerrarAjustes() { $("ajustes").hidden = true; }
+function cerrarAjustes() { cerrarAcerca(); $("ajustes").hidden = true; }
 
 function selectHtml(clave, opciones) {
   return `<select data-aj="${clave}">` + opciones.map(([v, tx]) => `<option value="${v}"${String(AJ[clave]) === v ? " selected" : ""}>${eh(tx)}</option>`).join("") + `</select>`;
 }
+// iconos de sección: los mismos trazos finos que en los Ajustes de Recordatorios
+const AJ_T = c => `<span class="aico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${c}</svg></span>`;
+const AJ_IC = {
+  general: AJ_T('<path d="M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4"/>'),
+  inicio: AJ_T('<path d="M4 11l8-7 8 7M6 9.5V20h12V9.5"/>'),
+  visor: AJ_T('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
+  acerca: AJ_T('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>'),
+};
 function pintarAjustes() {
   const campo = (clave, nombre, ops) => `<label class="campo"><span>${eh(t(nombre))}</span>${selectHtml(clave, ops)}</label>`;
+  const interruptor = (clave, nombre, clase) => `<div class="campo${clase ? " " + clase : ""}"><label class="calarma"><span>${eh(t(nombre))}</span><input type="checkbox" role="switch" data-aj="${clave}"${AJ[clave] ? " checked" : ""}></label></div>`;
+  const seccion = (ico, nombre) => `<h2 class="seccion">${AJ_IC[ico]}<span>${eh(t(nombre))}</span></h2><div class="grupo">`;
   $("acuerpo").innerHTML =
-    `<h2 class="seccion">${ic("rueda")}<span>${eh(t("aj_general"))}</span></h2><div class="grupo">` +
+    seccion("general", "aj_general") +
       campo("idioma", "aj_idioma", [["sistema", t("o_sistema")], ...Object.entries(NOMBRES_IDIOMA)]) +
       campo("tema", "aj_tema", [["sistema", t("o_sistema")], ["claro", t("o_claro")], ["oscuro", t("o_oscuro")]]) +
       campo("letra", "aj_letra", [["normal", t("o_normal")], ["grande", t("o_grande")], ["muyGrande", t("o_muyGrande")]]) +
       campo("alAbrir", "aj_alAbrir", [["inicio", t("o_inicio")], ["ultimo", t("o_ultimo")]]) +
-    `</div><h2 class="seccion">${ic("inicio")}<span>${eh(t("aj_inicio"))}</span></h2><div class="grupo">` +
+    `</div>` + seccion("inicio", "aj_inicio") +
       campo("nRecientes", "aj_nRecientes", [["5", "5"], ["10", "10"], ["20", "20"]]) +
       `<button class="campo rojo" id="aborrar"><span>${eh(t("aj_borrarRecientes"))}</span></button>` +
-    `</div><h2 class="seccion">${ic("ver")}<span>${eh(t("aj_visor"))}</span></h2><div class="grupo">` +
+    `</div>` + seccion("visor", "aj_visor") +
       campo("tamAbrir", "aj_tamAbrir", [["ancho", t("o_ancho")], ["pagina", t("o_pagina")]]) +
       campo("barra", "aj_barra", [["sitio", t("o_barraSitio")], ["recordar", t("o_barraRecordar")]]).replace('class="campo"', 'class="campo solo-pc"') +   // solo en el PC
       campo("barraOri", "aj_barraOri", [["horizontal", t("o_horizontal")], ["vertical", t("o_vertical")]]).replace('class="campo"', 'class="campo solo-pc"') +
-      `<div class="campo"><label class="calarma"><span>${eh(t("aj_pantalla"))}</span><input type="checkbox" role="switch" data-aj="pantalla"${AJ.pantalla ? " checked" : ""}></label></div>` +
-      `<div class="campo"><label class="calarma"><span>${eh(t("hojaOscura"))}</span><input type="checkbox" role="switch" data-aj="hojaOscura"${AJ.hojaOscura ? " checked" : ""}></label></div>` +
-      `<div class="campo"><label class="calarma"><span>${eh(t("aj_libro"))}</span><input type="checkbox" role="switch" data-aj="libro"${AJ.libro ? " checked" : ""}></label></div>` +
-      `<div class="campo"><label class="calarma"><span>${eh(t("aj_libroPortada"))}</span><input type="checkbox" role="switch" data-aj="libroPortada"${AJ.libroPortada ? " checked" : ""}></label></div>` +
-      `<div class="campo"><label class="calarma"><span>${eh(t("aj_libroRtl"))}</span><input type="checkbox" role="switch" data-aj="libroRtl"${AJ.libroRtl ? " checked" : ""}></label></div>` +
-      `<div class="campo solo-pc"><label class="calarma"><span>${eh(t("aj_pestanas"))}</span><input type="checkbox" role="switch" data-aj="pestanas"${AJ.pestanas ? " checked" : ""}></label></div>` +
-    `</div><h2 class="seccion">${ic("props")}<span>${eh(t("aj_acerca"))}</span></h2><div class="grupo">` +
-      `<div class="campo"><span>${eh(t("aj_version"))}</span><span class="valor" style="font-weight:400">${VERSION}</span></div>` +
-      `<button class="campo" id="acodigo"><span>${eh(t("aj_codigo"))}</span><span class="valor">›</span></button>` +
-    `</div>`;
+      interruptor("pantalla", "aj_pantalla") + interruptor("hojaOscura", "hojaOscura") +
+      interruptor("libro", "aj_libro") + interruptor("libroPortada", "aj_libroPortada") + interruptor("libroRtl", "aj_libroRtl") +
+      interruptor("pestanas", "aj_pestanas", "solo-pc") +
+    // «Acerca de» va aparte: aquí solo la fila; al tocarla se abre su propia ventana (30-nov, D)
+    `</div><div class="grupo afila-acerca"><button class="campo" id="ajacerca"><span class="aacerca-nom">${AJ_IC.acerca}<span>${eh(t("aj_acerca"))}</span></span><span class="valor">›</span></button></div>`;
   $("acuerpo").querySelectorAll("[data-aj]").forEach(e => {
     e.onchange = () => { AJ[e.dataset.aj] = e.type === "checkbox" ? e.checked : e.value; guardarAjustes(); aplicarAjustes(); };
   });
@@ -607,8 +613,15 @@ function pintarAjustes() {
       botones: [{ texto: t("cancelar"), valor: null }, { texto: t("borrar"), valor: "ok", clase: "peligro" }] });
     if (r.boton === "ok") { await Plataforma.borrarRecientes(); pintarRecientes(); aviso(t("borrada")); }
   };
-  $("acodigo").onclick = () => Plataforma.abrirEnlace(URL_CODIGO);
+  $("ajacerca").onclick = abrirAcerca;
 }
+// «Acerca de»: su propia ventana encima de Ajustes; «Cerrar», tocar fuera, Escape o atrás la cierran (solo a ella)
+function abrirAcerca() { $("acercaver").textContent = t("aj_version") + " " + VERSION; $("acercadlg").hidden = false; }
+function cerrarAcerca() { $("acercadlg").hidden = true; }
+$("acercacerrar").onclick = cerrarAcerca;
+$("acercadlg").onclick = e => { if (e.target === $("acercadlg")) cerrarAcerca(); };
+$("acodigo").onclick = () => Plataforma.abrirEnlace(URL_CODIGO);
+$("afirma").onclick = $("bfirma").onclick = () => Plataforma.abrirEnlace("https://github.com/De098");
 
 // ---------------------------------------------------------------- INICIO de PC: herramientas, más usadas y GitHub
 // grupo: a qué bandeja pertenece (o «crear»); ic: icono; nom: clave del texto; vista: vista de Convertir; el: elemento que se resalta en la bandeja

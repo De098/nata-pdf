@@ -825,6 +825,10 @@ function pintarInicioPc() {
     const h = HERRAMIENTAS[id];
     return `<button class="hcard" data-id="${id}">${ic(h.ic)}<b>${eh(t(h.nom))}</b><small>${eh(t(h.grupo))}</small><span class="usar">${eh(t("usarAhora"))}</span></button>`;
   }).join("") + `<button class="hcard habrir" id="babrir2">${ic("doc")}<b>${eh(t("abrirArchivo"))}</b></button>`;
+  // móvil: las 4 más usadas, con el estilo de las tarjetas de «Crear»
+  $("hmovil").innerHTML = masUsadas().slice(0, 4).map(id =>
+    `<button class="tarjeta" data-id="${id}">${ic(HERRAMIENTAS[id].ic)}<span>${eh(t(HERRAMIENTAS[id].nom))}</span></button>`).join("");
+  $("hmovil").querySelectorAll("button").forEach(b => { b.onclick = () => usarHerramienta(b.dataset.id); });
   document.querySelectorAll("#listaherr .hfila, #hcards .hcard[data-id]").forEach(b => { b.onclick = () => usarHerramienta(b.dataset.id); });
   $("babrir2").onclick = elegirYAbrir;
   $("bgh").textContent = t("ghBoton");

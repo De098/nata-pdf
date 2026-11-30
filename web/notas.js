@@ -141,7 +141,6 @@ async function cambiarNota(pag, ref, cambio) {
   if (ocupadoNo) return false;
   ocupadoNo = true;
   let nm = null;
-  const area = $("area"), st = area.scrollTop, sl = area.scrollLeft, pct = Visor.zoomPct();
   try {
     const ok = await editarDoc((d, L) => {
       const f = buscar(d, L, pag, ref); if (!f) return false;
@@ -164,8 +163,6 @@ async function cambiarNota(pag, ref, cambio) {
       }
     }, { suave: true, paginas: [pag] });
     if (ok) {
-      if (Visor.zoomPct() !== pct && Visor.ponerZoomPct) Visor.ponerZoomPct(pct);
-      area.scrollTop = st; area.scrollLeft = sl;
       if (nm && window.anotarCambioNota) window.anotarCambioNota(nm, cambio);   // si es de esta sesión, Anotar pone al día su copia
       aviso(t(cambio.borrar ? "noBorrada" : "noGuardada"));
     }

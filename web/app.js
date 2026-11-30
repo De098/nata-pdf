@@ -479,7 +479,7 @@ async function compartirDoc() {
   if (!doc) return;
   let bytes = null;
   if (sucio && Plataforma.nombre === "android") { aviso(t("guardaAntes")); return; }   // en Android se comparte el archivo, no la copia en memoria
-  if (Plataforma.nombre !== "android") { try { bytes = await bytesParaGuardar(await Visor.bytesPdf()); } catch (e) { bytes = null; } }
+  if (Plataforma.nombre !== "android") { try { bytes = await bytesParaGuardar(esPdf && bytesDoc ? bytesDoc : await Visor.bytesPdf()); } catch (e) { bytes = null; } }
   const ok = await Plataforma.compartir(doc.ref, doc.nombre, bytes);
   if (!ok) aviso(t("noCompartir"));
 }
@@ -908,7 +908,7 @@ async function iniciar() {
   vigilarNombreApp();
   Visor.iniciar({
     contenedor: $("area"), lienzo: $("lienzo"), miniaturas: $("minis"),
-    alCambiar: { pagina: () => textoCabecera(), zoom: () => textoCabecera(), mover: guardarPosicionLuego, abierto: () => VisorPc.alAbrir(),
+    alCambiar: { pagina: () => textoCabecera(), zoom: () => textoCabecera(), mover: guardarPosicionLuego, abierto: recarga => VisorPc.alAbrir(recarga),
       resultado: (k, n) => { $("vcuenta").textContent = t("resultados", k, n); } }
   });
   enlazar();

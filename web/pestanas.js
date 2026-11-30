@@ -214,7 +214,7 @@ async function confirmarCerrarVentana() {
     const esActiva = !x.p || x.p.id === pestActiva;
     if (esActiva) { if (!(await guardarCambios())) return false; }
     else {   // pestaña de fondo: se guardan sus bytes sin activarla
-      try { await Plataforma.guardarArchivo(x.p.ref == null ? { nombre: x.p.nombre } : x.p.ref, x.p.bytes); x.p.sucio = false; if (x.p.hist) x.p.hist.guardado = x.p.bytes; }
+      try { await Plataforma.guardarArchivo(x.p.ref == null ? { nombre: x.p.nombre } : x.p.ref, await bytesCompactos(x.p.bytes)); x.p.sucio = false; if (x.p.hist) x.p.hist.guardado = x.p.bytes; }
       catch (e) { aviso(t("errGuardar")); return false; }
     }
   }

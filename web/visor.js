@@ -28,6 +28,7 @@ const Visor = (() => {
   // (se mide por fuera, con la barra de desplazamiento: así que salga o se vaya la barra sí reajusta)
   let ref = { w: 0, h: 0, vw: 0, vh: 0 };
   let actual = 0, desde = 0, hasta = -1, pendiente = false;
+  let verGeom = 0;                           // sube cada vez que puede cambiar dónde están las páginas (las capas de Anotar se recolocan solo entonces)
   let cola = [], activos = 0;
   let tops = [], altoTotal = 0;
   // Vista de libro: pliegos de dos páginas (desplazamiento vertical igual). filaTop[i] = arriba de la fila de la página i
@@ -40,6 +41,9 @@ const Visor = (() => {
   let anim = null;                           // animación de zoom de los botones: {raf, z}
   let gesto = null;                          // zoom en curso (pellizco, Ctrl+rueda o botones): ver abrirGesto()
   const PINTAR = 1, GUARDAR = 2.5;           // pantallas por arriba/abajo: se pintan / se conservan
+  // páginas que se pintan a la vez: UNA. pdf.js tiene un solo hilo de trabajo, así que dos a la vez solo competían por él y por
+  // el hilo de la ventana (medido en WebKitGTK con 2 núcleos lentos: menos tirones al desplazarse y nada peor en equipos buenos)
+  const A_LA_VEZ = 1;
 
   async function cargarPdfjs() {
     if (pdfjs) return pdfjs;
@@ -80,6 +84,7 @@ const Visor = (() => {
     if (minis) { let rafM = 0; minis.addEventListener("scroll", () => { if (!rafM) rafM = requestAnimationFrame(() => { rafM = 0; minisVisibles(); }); }, { passive: true }); }
     let anchoPrev = 0, t = null, fx = null;
     new ResizeObserver(() => {
+      verGeom++;
       const a = cont.clientWidth;
       if (!doc && modo !== "imagen") return;
       if (a === 0 || a === anchoPrev) { if (a) actualizar(); return; }
@@ -146,7 +151,11 @@ const Visor = (() => {
    *  En vez de rehacerlo todo (cerrar, volver a abrir y pintar de cero, con parpadeo), se cambia el documento de pdf.js por el nuevo y
    *  solo se repintan, en segundo plano, las páginas indicadas: la imagen vieja se queda hasta que la nueva está lista y entonces se
    *  cambia el lienzo de golpe. Zoom, desplazamiento, búsqueda y el resto de páginas y miniaturas no se tocan.
-   *  ajustes.paginas: índices que cambiaron (sin ellos, todas). Devuelve false si no se pudo (entonces hay que usar abrir). */
+   *  ajustes.paginas: índices que cambiaron (sin ellos, todas). Devuelve false si no se pudo (entonces hay que usar abrir).
+   *  ajustes.diferir: el cambio solo AÑADE cosas que ya se ven con su vista previa (Anotar): las páginas ya pintadas NO se vuelven
+   *  a pintar enteras (con imágenes grandes es lo más lento en un equipo flojo); la vista previa pasa a ser parte de la página
+   *  (se va con ella) y solo se rehacen notas, enlaces y texto de los cuadros. La página se pinta de verdad, ya con lo nuevo
+   *  dentro, la próxima vez que haga falta por otra cosa (zoom, alejarse y volver, deshacer…). */
   async function recargar(bytes, ajustes = {}) {
     if (modo !== "pdf" || !doc || !P.length) return false;
     let nuevo;
@@ -157,20 +166,45 @@ const Visor = (() => {
     lista.forEach(i => {
       const p = P[i];
       p.txt = null; p.items = null; p.offs = null;   // el texto de la búsqueda de esa página puede haber cambiado
-      if (p.mini && p.mini.firstChild) dibujarMini(i, true);   // la miniatura nueva sustituye a la vieja cuando está lista
+      if (p.mini && p.mini.firstChild) miniCaducada(i);   // la miniatura nueva sustituirá a la vieja (sin prisa: ver miniCaducada)
       // fuera de la zona que se ve (o sin pintar): se pintará al volver a ella, ya con el contenido nuevo. Las vistas previas de
       // Anotar viven en su capa (no en la página) y liberar() no las quita: se quitan aquí para que no queden duplicadas.
       const quitarPrevias = () => lienzo.querySelectorAll(`.previa-edicion[data-pag="${i}"]`).forEach(x => x.remove());
       const soltar = () => { liberar(i); quitarPrevias(); };
       if (!p.vivo) { if (p.viejo || p.tarea) liberar(i); quitarPrevias(); return; }
       if (i < desde || i > hasta) { soltar(); return; }
+      if (ajustes.diferir && !p.tarea && !p.viejo && !p.refrescar && p.el.querySelector(":scope > canvas") && diferir(i)) return;
       p.refrescar = true; p.rehacer = true;
       if (!cola.includes(i)) cola.push(i);
     });
     P.forEach((p, i) => { if (!lista.includes(i) && p.tarea) { /* una página sin cambios que se estaba pintando con el documento viejo */ liberar(i); } });
     actualizar();   // vuelve a poner en cola lo que se soltó y arranca el pintado
     setTimeout(() => { try { viejo.destroy(); } catch (e) { /* ya destruido */ } }, 1500);   // las tareas que aún tuviera en marcha acaban solas
-    cb.abierto && cb.abierto();
+    cb.abierto && cb.abierto(true);   // true: solo cambió el contenido (los paneles se rehacen sin prisa)
+    return true;
+  }
+
+  /** recargar() con «diferir»: las vistas previas de la página i (en la capa de Anotar) se pasan a un SVG dentro de la propia
+   *  página, encima del lienzo; se quitan cuando la página se pinta de nuevo (dibujar) o al liberarla (ya traerá lo nuevo).
+   *  Sin vistas previas (se quitaron por un repintado entretanto) no se aplaza: devuelve false y se pinta como siempre. */
+  function diferir(i) {
+    const p = P[i];
+    const previas = [...lienzo.querySelectorAll(`.previa-edicion[data-pag="${i}"]`)].filter(x => x.ownerSVGElement && !x.closest(".previa-pagina"));
+    if (!previas.length) return false;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "previa-edicion previa-pagina");
+    svg.setAttribute("viewBox", previas[0].ownerSVGElement.getAttribute("viewBox") || `0 0 ${p.pw} ${p.ph}`);
+    svg.setAttribute("preserveAspectRatio", "none");
+    previas.forEach(x => svg.appendChild(x));
+    const lienzos = p.el.querySelectorAll(":scope > canvas");
+    lienzos[lienzos.length - 1].after(svg);   // encima de la página pintada y debajo de la capa de texto (se puede seguir seleccionando)
+    p.diferida = true;
+    // notas, cuadros de texto y enlaces sí salen del documento nuevo (se pueden tocar y seleccionar ya)
+    const mi = p.token, d = doc;
+    d.getPage(i + 1).then(page => {
+      if (!p.vivo || p.token !== mi || doc !== d) return;
+      pintarNotas(page, page.getViewport({ scale: esc() }), p, mi, true);
+    }).catch(() => {});
     return true;
   }
 
@@ -182,6 +216,7 @@ const Visor = (() => {
     busq.token++; busq = { token: busq.token, res: [], k: -1, texto: "" };
     P.forEach((p, i) => { if (p.vivo) liberar(i); });
     if (miniObs) { miniObs.disconnect(); miniObs = null; }
+    clearTimeout(minisReloj); minisPend.clear();
     if (lienzo) lienzo.replaceChildren();
     if (minis) minis.replaceChildren();
     if (doc) { doc.destroy(); doc = null; }
@@ -213,7 +248,7 @@ const Visor = (() => {
     P.forEach((p, i) => {
       const el = document.createElement("div");
       el.className = "pagina"; el.dataset.n = i + 1;
-      p.el = el; p.vivo = false; p.viejo = false; p.token = 0; p.gen = 0; p.tarea = null; p.capa = null; p.banda = false; p.region = null; p.refrescar = false;
+      p.el = el; p.vivo = false; p.viejo = false; p.token = 0; p.gen = 0; p.tarea = null; p.capa = null; p.banda = false; p.region = null; p.refrescar = false; p.diferida = false;
     });
     montarMarcos();
   }
@@ -238,6 +273,7 @@ const Visor = (() => {
       nodos.push(pl);
     });
     lienzo.replaceChildren(...nodos, ...otros);
+    verGeom++;
   }
 
   /** Escala base: 1 = «ajustar al ancho» o «página entera» según el ajuste. Se mide con el hueco de referencia,
@@ -294,7 +330,7 @@ const Visor = (() => {
       });
       filaTop = tops; anchoCont = Math.max(...P.map(p => p.pw));
     }
-    altoTotal = y - HUECO + MARGEN;
+    altoTotal = y - HUECO + MARGEN; verGeom++;
     if (conservar) { const y = tops[ancla] + frac * P[ancla].ph; if (Math.abs(cont.scrollTop - y) >= 1) cont.scrollTop = y; }
     // si cambió la escala, lo dibujado ya no vale (pero la imagen vieja se queda estirada hasta que llegue la nueva)
     P.forEach((p, i) => { if (p.vivo && (p.escDibujada !== e || p.anchoDibujado !== p.pw)) caducar(i); });
@@ -337,7 +373,7 @@ const Visor = (() => {
   }
 
   function bombear() {
-    while (!gesto && activos < 2 && cola.length) {
+    while (!gesto && activos < A_LA_VEZ && cola.length) {
       const i = cola.shift(), p = P[i];
       if (i < desde || i > hasta || (p.vivo && !p.refrescar)) continue;
       activos++;
@@ -365,6 +401,7 @@ const Visor = (() => {
 
   async function dibujar(i, refrescar, rehacer) {
     const p = P[i]; if (!refrescar) p.vivo = true;
+    if (p.diferida && modo === "pdf") rehacer = true;   // tenía vistas previas de un cambio aplazado: se quitan al poner lo nuevo
     p.refrescar = false;
     const mi = refrescar ? p.token : ++p.token, mg = ++p.gen, e = esc(); p.escDibujada = e; p.anchoDibujado = p.pw;
     if (modo === "imagen") {
@@ -405,6 +442,7 @@ const Visor = (() => {
     if (banda && (!baja || rehacer)) fondoBaja(i, page, mi);
     else if (!banda && baja) { baja.width = 0; baja.height = 0; baja.remove(); }   // ya cabe entera: no hace falta
     if (rehacer) {   // recargar(): el contenido de la página cambió; se quitan las capas viejas (texto, notas, enlaces y las vistas previas de lo recién puesto)
+      p.diferida = false;
       if (p.capa) { try { p.capa.cancel(); } catch (er) { /* ya terminada */ } p.capa = null; }
       p.el.querySelectorAll(":scope > .textLayer, :scope > .nota-pdf, :scope > .texto-anot, :scope > .enlace-pdf, :scope > .previa-edicion").forEach(x => x.remove());
       lienzo.querySelectorAll(`.previa-edicion[data-pag="${i}"]`).forEach(x => x.remove());   // formas y trazos de Anotar (viven en su capa, no en la página)
@@ -445,10 +483,11 @@ const Visor = (() => {
   }
 
   /** Las notas (anotaciones /Text) pdf.js no las pinta en el lienzo: se pone su icono encima y al tocarlo se lee el texto. */
-  async function pintarNotas(page, vp, p, mi) {
+  async function pintarNotas(page, vp, p, mi, quitarAntes) {
     let lista;
     try { lista = await page.getAnnotations({ intent: "display" }); } catch (er) { return; }
     if (!p.vivo || p.token !== mi) return;
+    if (quitarAntes) p.el.querySelectorAll(":scope > .nota-pdf, :scope > .texto-anot, :scope > .enlace-pdf").forEach(x => x.remove());   // se cambian de golpe, sin parpadeo
     lista.filter(a => a.annotationType === 1 && !(a.annotationFlags & 2)).forEach(a => {   // 1 = Text (nota); bandera 2 = oculta
       const [x0, y0, x1, y1] = vp.convertToViewportRectangle(a.rect);
       const lado = Math.max(14, Math.min(Math.abs(x1 - x0), Math.abs(y1 - y0)));
@@ -769,6 +808,20 @@ const Visor = (() => {
       } finally { p.miniEnCola = false; }
     });
   }
+  // Repintar una miniatura cuesta lo mismo que pintar la página (sus imágenes) aunque salga pequeña: tras un cambio no se rehace
+  // en el momento sino cuando se lleva 1,5 s sin cambiar nada (anotando seguido no se repinta cada trazo); con el panel cerrado,
+  // al volver a verla (minisVisibles).
+  let minisPend = new Set(), minisReloj = 0;
+  function miniCaducada(i) {
+    minisPend.add(i); clearTimeout(minisReloj);
+    minisReloj = setTimeout(() => {
+      const l = [...minisPend]; minisPend.clear();
+      l.forEach(j => {
+        const p = P[j]; if (!p || !p.mini || !p.mini.firstChild) return;
+        if (minis && minis.offsetParent) dibujarMini(j, true); else p.miniVieja = true;
+      });
+    }, 1500);
+  }
   /** Respaldo de IntersectionObserver (que en WebKitGTK a veces no avisa con un «root» con scroll propio): se miran a mano las
    *  miniaturas que caen dentro de la columna (y 300 px más) y se pintan las que falten. Se llama al crearlas y al desplazar la columna. */
   function minisVisibles() {
@@ -776,7 +829,7 @@ const Visor = (() => {
     const r = minis.getBoundingClientRect();
     Array.prototype.forEach.call(minis.children, (b, i) => {
       const q = b.getBoundingClientRect();
-      if (q.bottom >= r.top - 300 && q.top <= r.bottom + 300) dibujarMini(i);
+      if (q.bottom >= r.top - 300 && q.top <= r.bottom + 300) { if (P[i] && P[i].miniVieja) { P[i].miniVieja = false; dibujarMini(i, true); } else dibujarMini(i); }
     });
   }
   // La marca de la columna de miniaturas NO sigue al documento (quedaba feo que el panel fuese detrás del scroll):
@@ -807,7 +860,7 @@ const Visor = (() => {
     });
   }
   /** Marca (y centra en el panel) la página en la que estás; se llama al abrir el panel con «Páginas». */
-  function marcarActual() { crearMiniaturasSiHaceFalta(); marcarMiniatura(actual, true); }
+  function marcarActual() { crearMiniaturasSiHaceFalta(); marcarMiniatura(actual, true); setTimeout(minisVisibles, 60); }
 
   // ---------------------------------------------------------------- búsqueda de texto
   async function textoDe(i) {
@@ -912,12 +965,13 @@ const Visor = (() => {
 
   return {
     iniciar, abrir, recargar, cerrar, irA, marcarActual, ajustar, ponerLibro, enLibro, bytesPdf, miniatura, posicion, irAPosicion, tipoPorBytes,
-    zoomMas, zoomMenos, zoomA100, ponerZoomPct: pct => ponerZoom(pct / 100), relayout: () => { calcularBase(); recolocar(true); crearMiniaturasSiHaceFalta(); }, repintar,
+    zoomMas, zoomMenos, zoomA100, ponerZoomPct: pct => ponerZoom(pct / 100), relayout: () => { calcularBase(); recolocar(true); crearMiniaturasSiHaceFalta(); setTimeout(minisVisibles, 60); }, repintar,
     buscar, siguienteResultado, anteriorResultado, numResultados, indiceResultado, limpiarBusqueda,
     geomPagina: i => (P[i] ? { el: P[i].el, w: P[i].w, h: P[i].h } : null),   // marco en pantalla y tamaño en puntos (con giro) de la página i
     documento: () => (modo === "pdf" ? doc : null),   // el documento de pdf.js (índice, anotaciones, metadatos); null si es una imagen
     tamPagina: i => (P[i] ? { w: P[i].w, h: P[i].h, px: modo === "imagen" } : null),   // puntos PDF (o píxeles si es una imagen)
     indiceDePagina: el => P.findIndex(p => p.el === el),
+    versionGeom: () => verGeom,
     pagina: () => actual, total: () => P.length, zoomPct: () => Math.round(zoom * 100), abierto: () => P.length > 0
   };
   function crearMiniaturasSiHaceFalta() { if (minis && P.length && !minis.children.length) crearMiniaturas(); }

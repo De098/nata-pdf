@@ -17,7 +17,119 @@ function pdfLibRapido(L) {
   const cargar = L.PDFDocument.load.bind(L.PDFDocument), guardar = L.PDFDocument.prototype.save;
   L.PDFDocument.load = (b, o) => cargar(b, { parseSpeed: Infinity, ...(o || {}) });
   L.PDFDocument.prototype.save = function (o) { return guardar.call(this, { objectsPerTick: Infinity, ...(o || {}) }); };
+  vigilarCambiosPdfLib(L);
   return L;
+}
+
+// ---------------------------------------------------------------- guardado incremental
+// Un cambio suave (una anotación, una nota, un sello…) toca unos pocos objetos del PDF. Reescribir el documento entero con
+// pdf-lib en cada trazo costaba cientos de ms con la ventana parada (un PDF de 26 MB en un portátil en ahorro de energía).
+// En vez de eso se AÑADE al final solo lo que cambió: los objetos nuevos o modificados, una tabla xref con ellos y un trailer
+// con /Prev a la anterior (la «actualización incremental» de la norma PDF, la que usa Acrobat). pdf.js y pdf-lib lo leen igual
+// (gana la última definición de cada objeto). Al guardar en disco se escribe compactado (bytesCompactos): sin versiones viejas dentro.
+// Qué cambió se sabe vigilando a pdf-lib: cada set/delete de un diccionario, push/insert/set/remove de un array y cada assign
+// del contexto quedan apuntados; al guardar se escriben los objetos que se asignaron o que contienen algo tocado.
+const TOC = { tocados: new WeakSet(), asignados: new WeakMap() };
+function vigilarCambiosPdfLib(L) {
+  const envolver = (C, metodos) => metodos.forEach(m => {
+    const f = C.prototype[m];
+    C.prototype[m] = function (...a) { TOC.tocados.add(this); return f.apply(this, a); };
+  });
+  envolver(L.PDFDict, ["set", "delete"]);
+  envolver(L.PDFArray, ["push", "insert", "remove", "set"]);
+  const asignar = L.PDFContext.prototype.assign;
+  L.PDFContext.prototype.assign = function (ref, obj) {
+    const s = TOC.asignados.get(this); if (s) s.add(ref);
+    return asignar.call(this, ref, obj);
+  };
+}
+/** Empieza a apuntar los cambios de d (lo de antes ya está en sus bytes). */
+function empezarCambios(d) { TOC.tocados = new WeakSet(); TOC.asignados.set(d.context, new Set()); }
+
+const finXref = new WeakMap();   // bytes hechos aquí → dónde empieza su última xref (para no buscarla)
+/** Posición de la última xref de unos bytes (lo que dice el último «startxref»), o -1. */
+function ultimaXref(b) {
+  if (finXref.has(b)) return finXref.get(b);
+  const desde = Math.max(0, b.length - 2048);
+  const cola = new TextDecoder("latin1").decode(b.subarray(desde));
+  const k = cola.lastIndexOf("startxref"); if (k < 0) return -1;
+  const m = /^startxref\s+(\d+)/.exec(cola.slice(k));
+  const n = m ? +m[1] : -1;
+  return n > 0 && n < b.length ? n : -1;
+}
+
+/** Bytes de «antes» + lo que cambió en d desde empezarCambios(d). null si no se puede hacer así (se guarda entero). */
+async function guardarIncremental(d, L, antes) {
+  const ctx = d.context, asignados = TOC.asignados.get(ctx), ti = ctx.trailerInfo;
+  if (!asignados || !antes || ti.Encrypt || !ti.Root) return null;
+  if (d.formCache && d.formCache.getValue && d.formCache.getValue()) return null;   // con formularios pdf-lib rehace apariencias al guardar
+  const prev = ultimaXref(antes); if (prev < 0) return null;
+  await d.flush();   // fuentes e imágenes incrustadas: pdf-lib las escribe en el contexto ahora
+  const tocados = TOC.tocados;
+  const tiene = (o, prof) => {
+    if (!o || typeof o !== "object") return false;
+    if (tocados.has(o)) return true;
+    if (prof > 40) return false;
+    if (o instanceof L.PDFDict) { for (const v of o.dict.values()) if (tiene(v, prof + 1)) return true; }
+    else if (o instanceof L.PDFArray) { for (const v of o.array) if (tiene(v, prof + 1)) return true; }
+    else if (o instanceof L.PDFStream) return tiene(o.dict, prof + 1);
+    return false;
+  };
+  const objs = ctx.enumerateIndirectObjects().filter(([ref, o]) => asignados.has(ref) || tiene(o, 0));
+  if (!objs.length) return null;
+  objs.sort((a, b) => a[0].objectNumber - b[0].objectNumber);
+  const enc = s => { const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i) & 255; return u; };
+  const trozos = [], offs = [];
+  let pos = antes.length;
+  const poner = u => { trozos.push(u); pos += u.length; };
+  if (antes[antes.length - 1] !== 10 && antes[antes.length - 1] !== 13) poner(enc("\n"));
+  for (const [ref, o] of objs) {
+    offs.push(pos);
+    poner(enc(ref.objectNumber + " " + ref.generationNumber + " obj\n"));
+    const tam = o.sizeInBytes(), u = new Uint8Array(tam); o.copyBytesInto(u, 0); poner(u);
+    poner(enc("\nendobj\n"));
+  }
+  // tabla xref en subsecciones de números seguidos (cada entrada mide 20 bytes justos)
+  const xref = pos; let s = "xref\n";
+  for (let i = 0; i < objs.length;) {
+    let j = i; while (j + 1 < objs.length && objs[j + 1][0].objectNumber === objs[j][0].objectNumber + 1) j++;
+    s += objs[i][0].objectNumber + " " + (j - i + 1) + "\n";
+    for (let k = i; k <= j; k++) s += String(offs[k]).padStart(10, "0") + " " + String(objs[k][0].generationNumber).padStart(5, "0") + " n\r\n";
+    i = j + 1;
+  }
+  const tr = [`/Size ${ctx.largestObjectNumber + 1}`, `/Root ${ti.Root}`];
+  if (ti.Info) tr.push(`/Info ${ti.Info}`);
+  if (ti.ID) tr.push(`/ID ${ti.ID}`);
+  tr.push(`/Prev ${prev}`);
+  s += `trailer\n<< ${tr.join(" ")} >>\nstartxref\n${xref}\n%%EOF\n`;
+  poner(enc(s));
+  // Se escribe a continuación en el MISMO búfer si «antes» es lo último que hay en él y cabe (sin copiar los 26 MB ni pedir
+  // memoria nueva en cada trazo); si no, búfer nuevo con holgura para los siguientes. Las versiones anteriores son vistas más
+  // cortas del mismo búfer y no cambian: solo se escribe detrás de lo usado.
+  let out;
+  const buf = antes.buffer;
+  if (antes.byteOffset === 0 && usadoBufer.get(buf) === antes.length && buf.byteLength >= pos) out = new Uint8Array(buf, 0, pos);
+  else {
+    const holgura = Math.min(8e6, Math.max(1e6, pos >> 4));
+    out = new Uint8Array(new ArrayBuffer(pos + holgura), 0, pos);
+    out.set(antes, 0);
+  }
+  let k = antes.length; for (const u of trozos) { out.set(u, k); k += u.length; }
+  usadoBufer.set(out.buffer, pos);
+  finXref.set(out, xref);
+  incrementales.add(out);
+  return out;
+}
+const usadoBufer = new WeakMap();   // búfer con holgura → hasta dónde está escrito (lo de más allá es libre)
+const incrementales = new WeakSet();   // bytes con actualizaciones incrementales nuestras (se compactan al guardar en disco)
+/** Lo que se escribe en disco: si lleva actualizaciones incrementales, reescrito entero (sin las versiones viejas de lo cambiado). */
+async function bytesCompactos(b) {
+  if (!b || !incrementales.has(b)) return b;
+  try {
+    const L = await cargarPdfLib();
+    const c = docListo && docListo.bytes === b ? docListo.d : await L.PDFDocument.load(b, { updateMetadata: false });
+    return await c.save();
+  } catch (e) { return b; }
 }
 function cargarPdfLib() {
   if (window.PDFLib) return Promise.resolve(pdfLibRapido(window.PDFLib));
@@ -288,6 +400,25 @@ function apuntarCambio(suave) {
   hist.atras.push({ ...fotoDoc(), suave: suave || null }); if (hist.atras.length > HIST_MAX) hist.atras.shift();
   hist.adelante = [];
 }
+/** Tras un guardado incremental «nuevo» empieza por «viejo» entero: las versiones del historial que eran «viejo» (o un trozo
+ *  del principio de su mismo búfer, de cambios incrementales anteriores) pasan a ser vistas de «nuevo». Así deshacer no
+ *  guarda una copia ENTERA del PDF por cada trazo (30 pasos de un PDF de 26 MB eran ~800 MB de memoria): todas comparten búfer. */
+function rebasarHistorial(viejo, nuevo) {
+  const m = new Map();
+  const v = b => {
+    if (!b || b.buffer !== viejo.buffer || b.byteOffset !== viejo.byteOffset || b.length > viejo.length) return b;
+    if (!m.has(b)) {
+      const nv = nuevo.subarray(0, b.length); m.set(b, nv);
+      if (incrementales.has(b)) incrementales.add(nv);
+      if (finXref.has(b)) finXref.set(nv, finXref.get(b));
+    }
+    return m.get(b);
+  };
+  hist.atras.forEach(e => { e.bytes = v(e.bytes); });
+  hist.adelante.forEach(e => { e.bytes = v(e.bytes); });
+  hist.guardado = v(hist.guardado);
+  if (typeof doc !== "undefined" && doc && doc.bates) doc.bates.bytes = v(doc.bates.bytes);
+}
 function reiniciarHistorial() { hist.atras = []; hist.adelante = []; hist.guardado = bytesDoc; }
 const hayDeshacer = () => hist.atras.length > 0, hayRehacer = () => hist.adelante.length > 0;
 let ocupadoHist = false;
@@ -326,34 +457,71 @@ const rehacerDoc = () => moverHistorial(hist.adelante, hist.atras, "nadaRehacer"
 /** Aplica un cambio al PDF con pdf-lib y lo vuelve a mostrar. Devuelve true si el documento cambió.
  *  opc.suave: el cambio solo añade o cambia CONTENIDO de páginas (forma, sello, texto, anotación…), sin tocar su número, orden ni tamaño.
  *  Entonces no se tapa la pantalla con «Trabajando…» y el visor solo repinta en
- *  segundo plano las páginas de opc.paginas (índices; sin ellas, todas), sin volver a abrir el documento ni mover el zoom o el scroll. */
-let docListo = null;   // {bytes, d}: el PDFDocument de pdf-lib que corresponde a esos bytes (tras el último editarDoc)
+ *  segundo plano las páginas de opc.paginas (índices; sin ellas, todas), sin volver a abrir el documento ni mover el zoom o el scroll.
+ *  opc.sitio: si hay que volver a abrirlo, se queda donde se está mirando (zoom y scroll).
+ *  opc.diferir: solo se AÑADIÓ algo que ya se ve con su vista previa: el visor no repinta esas páginas todavía (Visor.recargar). */
+let docListo = null;   // {bytes, d}: el PDFDocument de pdf-lib que corresponde a esos bytes (tras el último editarDoc o ya leído)
+let leyendoDoc = null;   // {bytes, p}: lectura en marcha
+/** El PDFDocument de pdf-lib de «bytes» (por defecto, el documento abierto). Leer un PDF grande con pdf-lib cuesta (163 ms de
+ *  ventana parada con 26 MB en un portátil flojo): si son los bytes de ahora se lee UNA vez y lo comparten Anotar, Enlaces,
+ *  Medir y editarDoc (que lo sigue usando para el siguiente cambio). Quien lo use solo para leer no debe cambiar nada.
+ *  «poco a poco»: lectura en segundo plano a trocitos (sin tareas largas), para adelantarla sin que se note. */
+async function docDe(bytes, pocoAPoco) {
+  const b = bytes || bytesDoc; if (!b) return null;
+  if (docListo && docListo.bytes === b) return docListo.d;
+  if (leyendoDoc && leyendoDoc.bytes === b) return leyendoDoc.p;
+  const L = await cargarPdfLib();
+  if (docListo && docListo.bytes === b) return docListo.d;
+  if (leyendoDoc && leyendoDoc.bytes === b) return leyendoDoc.p;
+  const p = L.PDFDocument.load(b, { updateMetadata: false, ...(pocoAPoco ? { parseSpeed: 400 } : {}) });   // no reescribe Producer/ModDate (si no, «Borrar todos los datos» no duraría)
+  if (b !== bytesDoc) return p;   // otros bytes (historial, otra pestaña): no se guardan
+  leyendoDoc = { bytes: b, p };
+  try {
+    const d = await p;
+    if (bytesDoc === b && !(docListo && docListo.bytes === b)) docListo = { bytes: b, d };
+    return d;
+  } finally { if (leyendoDoc && leyendoDoc.p === p) leyendoDoc = null; }
+}
+/** Adelanta la lectura con pdf-lib del documento abierto (al elegir Anotar): el primer trazo ya no espera a leer el PDF entero. */
+function precargarDoc() { if (esPdf && bytesDoc) setTimeout(() => { docDe(bytesDoc, true).catch(() => {}); }, 50); }
 async function editarDoc(fn, opc) {
   if (ocupadoOrg) return false;
   const suave = !!(opc && opc.suave);
   if (suave) ocupadoOrg = true; else ocupado(true);
+  let d = null, guardado = false;
+  // d a medio cambiar (fn dijo que no o falló antes de guardar) no puede quedar como «ya leído» para el próximo cambio
+  const tirar = () => { if (d && !guardado && docListo && docListo.d === d) docListo = null; };
   try {
     const L = await cargarPdfLib();
     // el documento ya leído del cambio anterior se aprovecha si nada ha tocado bytesDoc desde entonces (ahorra leer el PDF entero)
-    const c = docListo; docListo = null;
-    const d = c && c.bytes === bytesDoc ? c.d : await L.PDFDocument.load(bytesDoc, { updateMetadata: false });   // no reescribe Producer/ModDate (si no, «Borrar todos los datos» no duraría)
+    d = await docDe(bytesDoc);
+    docListo = null;   // se va a cambiar: ya no corresponde a bytesDoc (se vuelve a poner al acabar)
+    empezarCambios(d);
     const nueva = await fn(d, L);
-    if (nueva === false) return false;   // no había nada que hacer (d puede estar a medias: no se guarda para la próxima)
-    const salida = await d.save();
-    docListo = { bytes: salida, d };
+    if (nueva === false) { tirar(); return false; }   // no había nada que hacer (d puede estar a medias: no se guarda para la próxima)
+    // cambio suave: se añade al final solo lo que cambió (ver guardarIncremental); si no se puede, entero como siempre
+    let salida = null;
+    if (suave) { try { salida = await guardarIncremental(d, L, bytesDoc); } catch (e) { salida = null; } }
+    const incremental = !!salida;
+    if (!salida) salida = await d.save();
+    docListo = { bytes: salida, d }; guardado = true;
     const pag = Visor.pagina(), cuadricula = $("org-grid"), scroll = cuadricula ? cuadricula.scrollTop : 0;
     apuntarCambio(suave ? { paginas: opc.paginas } : null);
+    if (incremental && salida.buffer !== bytesDoc.buffer) rebasarHistorial(bytesDoc, salida);   // en el mismo búfer ya lo comparten
     bytesDoc = salida; sucio = true; refrescarSucio();
     if (nueva) selOrg = new Set(nueva);
     if (window.olvidarCensura) window.olvidarCensura();
-    if (suave && await Visor.recargar(salida.slice(), { paginas: opc.paginas })) { textoCabecera(); return true; }
+    if (suave && await Visor.recargar(salida.slice(), { paginas: opc.paginas, diferir: !!opc.diferir })) { textoCabecera(); return true; }
+    // hay que volver a abrirlo: un cambio suave (o con opc.sitio) se queda donde está la vista AHORA (no donde estaba al empezar
+    // a guardar: entretanto se ha podido seguir bajando); los demás, al principio de la página
+    const sitio = suave || (opc && opc.sitio) ? Visor.posicion() : null;
     await Visor.abrir(salida.slice(), { tamAbrir: AJ.tamAbrir });
     Visor.limpiarBusqueda(); cerrarBusqueda();
-    Visor.irA(Math.min(pag, Visor.total() - 1));
+    if (sitio && sitio.n === Visor.total()) Visor.irAPosicion(sitio); else Visor.irA(Math.min(pag, Visor.total() - 1));
     textoCabecera();
     if (grupoAbierto === "organizar") { abrirGrupo("organizar"); const g = $("org-grid"); if (g) g.scrollTop = scroll; }
     return true;
-  } catch (e) { aviso(t("orgError")); return false; }
+  } catch (e) { tirar(); aviso(t("orgError")); return false; }
   finally { if (suave) ocupadoOrg = false; else ocupado(false); }
 }
 

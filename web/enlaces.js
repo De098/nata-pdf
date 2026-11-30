@@ -71,7 +71,7 @@ async function leerEnlaces() {
   const p = (async () => {
     const out = [];
     try {
-      const L = await cargarPdfLib(), d = await L.PDFDocument.load(bytes, { updateMetadata: false });
+      const L = await cargarPdfLib(), d = await docDe(bytes);   // solo se lee (organizar.js: compartido con editarDoc)
       const paginas = d.getPages(), refsPag = paginas.map(pg => String(pg.ref));
       paginas.forEach((pagina, pag) => {
         const arr = pagina.node.lookupMaybe(L.PDFName.of("Annots"), L.PDFArray); if (!arr) return;
@@ -89,7 +89,7 @@ async function leerEnlaces() {
         }
       });
     } catch (e) { /* sin enlaces */ }
-    if (bytes === bytesDoc) { enlaces = out; leidoDe = bytes; }
+    if (bytes === bytesDoc && !ocupadoOrg) { enlaces = out; leidoDe = bytes; }   // con un cambio a medias (PDFDocument compartido) no vale: se relee
     return out;
   })();
   leyendo = { bytes, p };
@@ -274,16 +274,13 @@ function buscar(d, L, l) {
   return null;
 }
 
-/** editarDoc conservando el zoom y el sitio (editarDoc salta al principio de la página). */
+/** editarDoc como cambio suave (solo contenido de páginas: el visor repinta sin reabrir ni mover zoom ni scroll). */
 async function cambiar(fn) {
   if (ocupadoEn) return false;
   ocupadoEn = true;
-  const area = $("area"), st = area.scrollTop, sl = area.scrollLeft, pct = Visor.zoomPct();
   try {
-    const ok = await editarDoc(fn);
+    const ok = await editarDoc(fn, { suave: true, sitio: true });
     if (ok) {
-      if (Visor.zoomPct() !== pct && Visor.ponerZoomPct) Visor.ponerZoomPct(pct);
-      area.scrollTop = st; area.scrollLeft = sl;
       leidoDe = null; refrescar();
     }
     return ok;

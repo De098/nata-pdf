@@ -190,6 +190,7 @@ function activar() {
   barra.addEventListener("mousedown", e => e.preventDefault());   // que pulsar un botón no deseleccione el texto
   $("vcuerpo").appendChild(barra);
   vigilar();
+  precargarDoc();   // organizar.js: el PDF ya leído con pdf-lib para el primer trazo
 }
 
 /** Se llama desde app.js al abrir otro grupo: se suelta todo (lo ya escrito en el PDF se queda). */
@@ -260,9 +261,14 @@ function vigilar() {
       if (!ocupadoAn && !ocupadoHist && !(window.enlacesOcupado && window.enlacesOcupado()) && !(window.medirOcupado && window.medirOcupado())) { salirAnotar(); return; }   // enlaces.js también escribe en el PDF   // ocupadoHist: deshacer/rehacer (organizar.js)
       rafVigia = requestAnimationFrame(paso); return;
     }
-    document.querySelectorAll("#lienzo .an-capa, #lienzo .cen-capa, #lienzo .enl-capa, #lienzo .med-capa").forEach(cp => {
+    // solo se miden (offsetLeft… obliga a recalcular la maquetación) las capas nuevas y cuando el visor ha cambiado la
+    // geometría de las páginas (zoom, ventana, libro); con la vista quieta o desplazándose no se toca nada en cada fotograma
+    const v = Visor.versionGeom();
+    $("lienzo").querySelectorAll(":scope > .an-capa, :scope > .cen-capa, :scope > .enl-capa, :scope > .med-capa").forEach(cp => {
+      if (cp.__v === v) return;
       const g = Visor.geomPagina(+cp.dataset.pag);
       if (!g || !g.el.isConnected) { cp.remove(); return; }
+      cp.__v = v;
       const s = cp.style, l = g.el.offsetLeft + "px", tp = g.el.offsetTop + "px", w = g.el.offsetWidth + "px", h = g.el.offsetHeight + "px";
       if (s.left !== l) s.left = l; if (s.top !== tp) s.top = tp; if (s.width !== w) s.width = w; if (s.height !== h) s.height = h;
     });
@@ -742,7 +748,7 @@ function moverConRaton(it, fx0, fy0) {
 // ---------------------------------------------------------------- deshacer y borrar
 // Deshacer y rehacer son los comunes (organizar.js); aquí solo se guarda y se repone la lista de anotaciones de
 // esta sesión, para que mover y borrar sigan funcionando con lo que haya en cada versión.
-async function deshacer() { if (!ocupadoAn) await deshacerDoc(); }
+async function deshacer() { await colaCambios; await deshacerDoc(); }   // lo que esté en cola se escribe antes
 window.borrarAnotSel = () => { if (activo) borrarSeleccion(); };   // botón borrar de la fila de arriba (PC)
 window.anotSel = () => (activo ? sel : null);
 window.fotoAnotar = () => (activo ? items.map(x => ({ ...x })) : null);
@@ -757,17 +763,23 @@ async function borrarSeleccion() {
 
 // ---------------------------------------------------------------- cambios en el documento (siempre por aquí)
 /** Quita las anotaciones «antes» y escribe las «despues» (mismos /NM para mover). El historial común lo apunta editarDoc(). */
-async function cambiar(antes, despues) {
-  if (ocupadoAn) return false;
-  if (!esPdf) return await cambiarImagen(despues);
-  ocupadoAn = true;
-  const area = $("area"), st = area.scrollTop, sl = area.scrollLeft, pct = Visor.zoomPct();
+// Los cambios van EN COLA: si se confirma un trazo mientras el anterior aún se escribe, espera su turno (antes se perdía) y se
+// puede seguir dibujando mientras tanto. ocupadoAn está puesto mientras quede alguno en la cola.
+let colaCambios = Promise.resolve(), enCola = 0;
+function cambiar(antes, despues) {
+  if (!esPdf) return ocupadoAn ? Promise.resolve(false) : cambiarImagen(despues);
   // se ve YA (antes de escribir el PDF): el visor la quita al repintar la página con la de verdad dentro
   const previas = [];
   despues.forEach(b => {
     if (b.tipo === "ext" || (["tinta", "rect", "circulo", "flecha"].includes(b.tipo) && !antes.length)) return;   // trazos y formas nuevas ya dejan la suya
     previas.push(...ponerPrevia(b));
   });
+  enCola++; ocupadoAn = true;
+  const p = colaCambios.then(() => cambiarYa(antes, despues, previas)).finally(() => { if (--enCola === 0) ocupadoAn = false; });
+  colaCambios = p.catch(() => {});
+  return p;
+}
+async function cambiarYa(antes, despues, previas) {
   try {
     const hecho = await editarDoc(async (d, L) => {
       for (const a of antes) {
@@ -776,10 +788,10 @@ async function cambiar(antes, despues) {
         if (b) moverExt(d, L, a, b); else borrarExt(d, L, a);
       }
       for (const b of despues) if (b.tipo !== "ext") await escribirAnot(d, L, b);
-    }, { suave: true, paginas: antes.concat(despues).map(x => x.pag) });   // solo cambia el contenido de esas páginas: el visor las repinta en segundo plano
+    }, { suave: true, paginas: antes.concat(despues).map(x => x.pag),   // solo cambia el contenido de esas páginas: el visor las repinta en segundo plano
+      diferir: !antes.length && despues.every(b => b.tipo !== "ext") });   // algo NUEVO que ya se ve con su vista previa: sin repintar la página entera
     if (!hecho) { previas.forEach(x => x.remove()); return false; }
-    if (Visor.zoomPct() !== pct && Visor.ponerZoomPct) Visor.ponerZoomPct(pct);
-    area.scrollTop = st; area.scrollLeft = sl;   // editarDoc salta al principio de la página: se vuelve a donde estaba
+    // la vista NO se toca: el cambio es suave (editarDoc no mueve nada) y, mientras se guardaba, se ha podido seguir desplazando
     if (activo) {
       const quitar = new Set(antes.map(x => x.id));
       items = items.filter(x => !quitar.has(x.id)).concat(despues.filter(x => x.tipo !== "ext"));
@@ -789,7 +801,6 @@ async function cambiar(antes, despues) {
     }
     return true;
   } catch (er) { previas.forEach(x => x.remove()); throw er; }
-  finally { ocupadoAn = false; }
 }
 
 /** Grosor del trazo en píxeles de una imagen: relativo a su tamaño (a 800 px de lado mayor valen los puntos tal cual). */
@@ -875,7 +886,8 @@ function nuevoId() { return "nata-" + Date.now().toString(36) + Math.random().to
 
 // ---------------------------------------------------------------- 2-4. dibujar, texto, nota y formas con el puntero
 function alPulsar(e) {
-  if (!activo || ocupadoAn) return;
+  if (!activo) return;
+  if (ocupadoAn && !(herr && HERR[herr])) return;   // mientras se escribe se puede seguir dibujando (va en cola), no seleccionar ni mover
   if (e.target.closest && e.target.closest(".cen-x, .enl-caja, .med-etq")) return;   // la ✕ de un recuadro pendiente de censurar o un enlace (enlaces.js)
   const h = herr && HERR[herr];
   if (!h) { if (!(e.target.closest && e.target.closest(".an-hit")) && sel) { sel = null; refrescar(); } return; }
@@ -898,7 +910,8 @@ function alPulsar(e) {
   gesto = { pag, id: e.pointerId, x0: e.clientX, y0: e.clientY, p0: [fx(e.clientX), fy(e.clientY)], pts: [[fx(e.clientX), fy(e.clientY)]], movido: 0 };
   let prev = null;
   if (h.tinta) {
-    prev = ns("polyline", { fill: "none", stroke: col, "stroke-width": px, "stroke-linecap": "round", "stroke-linejoin": "round" });
+    prev = ns("polyline", { fill: "none", stroke: col, "stroke-width": px, "stroke-linecap": "round", "stroke-linejoin": "round",
+      points: `${gesto.pts[0][0] * r.width},${gesto.pts[0][1] * r.height}` });   // el primer punto; los demás se van añadiendo
     svg.appendChild(prev);
   } else if (h.arrastra) {
     prev = ns(herr === "rect" || herr === "censurar" || herr === "enlace" ? "rect" : herr === "circulo" ? "ellipse" : "line", { fill: "none", stroke: col, "stroke-width": px, "stroke-linecap": "round" });
@@ -922,7 +935,9 @@ function alPulsar(e) {
       const u = gesto.pts[gesto.pts.length - 1];
       if (Math.hypot((x - u[0]) * r.width, (y - u[1]) * r.height) >= 2) {
         gesto.pts.push([x, y]);
-        prev.setAttribute("points", gesto.pts.map(p => `${p[0] * r.width},${p[1] * r.height}`).join(" "));
+        // se añade solo el punto nuevo (reescribir todos en cada movimiento iba a peor cuanto más largo era el trazo)
+        try { const sp = svg.createSVGPoint(); sp.x = x * r.width; sp.y = y * r.height; prev.points.appendItem(sp); }
+        catch (er) { prev.setAttribute("points", gesto.pts.map(p => `${p[0] * r.width},${p[1] * r.height}`).join(" ")); }
       }
     } else if (h.arrastra) {
       const a = gesto.p0, ax = a[0] * r.width, ay = a[1] * r.height, bx = x * r.width, by = y * r.height;
@@ -1030,7 +1045,7 @@ async function escanear() {
   const bytes = bytesDoc; escBytes = bytes;
   if (!bytes || !esPdf) { externas = []; return; }
   try {
-    const L = await cargarPdfLib(), d = await L.PDFDocument.load(bytes, { updateMetadata: false });
+    const L = await cargarPdfLib(), d = await docDe(bytes);   // solo se lee: el mismo que usará editarDoc
     const mios = new Set(items.map(x => x.id)), out = [];
     d.getPages().forEach((pagina, pag) => {
       const arr = pagina.node.lookupMaybe(L.PDFName.of("Annots"), L.PDFArray);
@@ -1059,7 +1074,7 @@ async function escanear() {
         } catch (er) { /* anotación rara: se ignora */ }
       }
     });
-    if (bytes !== bytesDoc) { escBytes = null; return; }   // mientras se leía cambió el documento: se repetirá
+    if (bytes !== bytesDoc || ocupadoOrg) { escBytes = null; return; }   // mientras se leía cambió (o se está cambiando: el PDFDocument es compartido) el documento: se repetirá
     externas = out;
     if (sel && String(sel).startsWith("ext:") && !out.some(x => x.id === sel)) sel = null;
   } catch (er) { externas = []; }
@@ -1248,7 +1263,7 @@ window.repartirFilaAnotar = () => { anchos = null; repartirFila(); };
 window.olvidarAnotaciones = () => { items = []; sel = null; if (activo) refrescar(); };   // tras quitar todas las anotaciones (paginas.js): no deben quedar cajas de las borradas
 window.salirAnotar = salirAnotar;
 window.refrescarAnotar = refrescar;                         // censurar.js: tras cambiar los recuadros pendientes
-window.vaciarAnotar = vaciarTinta;
+window.vaciarAnotar = async () => { await vaciarTinta(); await colaCambios; };   // trazo a medias + lo que quede en cola
 window.elegirHerrAnotar = elegirHerr;                       // barrita flotante del visor de PC
 window.seleccionAnotar = seleccionPorPagina;                  // enlaces.js: enlazar el texto seleccionado
 window.herrAnotarActual = () => (activo && herr ? herr : null);

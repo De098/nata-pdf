@@ -60,7 +60,15 @@ const VisorPc = (() => {
     if (panel) abrirPanel(panel, true);
   }
   /** Lo llama el visor cada vez que abre un documento (también tras editarlo o deshacer): se rehace el panel abierto. */
-  function alAbrir() { if (panel) abrirPanel(panel, true); if (propsAbierta()) pintarPropsDlg(); alCambiar(); }
+  // recarga: el documento solo ha cambiado de contenido (Visor.recargar, tras cada trazo o nota): el panel abierto (comentarios
+  // de todas las páginas…) se rehace cuando se lleva un momento sin cambiar nada, no en cada trazo
+  let relojPanel = 0;
+  function alAbrir(recarga) {
+    clearTimeout(relojPanel);
+    const rehacer = () => { if (panel) abrirPanel(panel, true); if (propsAbierta()) pintarPropsDlg(); };
+    if (recarga) relojPanel = setTimeout(rehacer, 700); else rehacer();
+    alCambiar();
+  }
 
   // ---------------------------------------------------------------- A. columna de iconos y paneles
   function pintarColumna() {

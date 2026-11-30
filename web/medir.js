@@ -58,7 +58,7 @@ function leerInfo() {
   const p = (async () => {
     const out = new Map();
     try {
-      const L = await cargarPdfLib(), d = await L.PDFDocument.load(bytes, { updateMetadata: false }), N = n => L.PDFName.of(n);
+      const L = await cargarPdfLib(), d = await docDe(bytes), N = n => L.PDFName.of(n);   // solo se lee (compartido con editarDoc)
       d.getPages().forEach((pagina, pag) => {
         const arr = pagina.node.lookupMaybe(N("VP"), L.PDFArray); if (!arr) return;
         const vps = [];
@@ -81,7 +81,7 @@ function leerInfo() {
         if (vps.length) { const { aPdf, vw, vh } = conversorPagina(pagina); out.set(pag, { aPdf, vw, vh, vps }); }   // firmar.js
       });
     } catch (e) { /* sin escala propia */ }
-    if (bytes === bytesDoc) { info = out; infoDe = bytes; }
+    if (bytes === bytesDoc && !ocupadoOrg) { info = out; infoDe = bytes; }   // con un cambio a medias (PDFDocument compartido) no vale: se relee
   })();
   leyendo = { bytes, p };
   return p.finally(() => { if (leyendo && leyendo.p === p) leyendo = null; });
@@ -484,16 +484,13 @@ async function dejar(ids) {
   if (ocupado || bloqueaSoloLectura()) return;
   const lista = medidas.filter(m => ids.includes(m.id)); if (!lista.length) return;
   ocupado = true;
-  const area = $("area"), st = area.scrollTop, sl = area.scrollLeft, pct = Visor.zoomPct();
   let ok = false;
   try {
     ok = await editarDoc(async (d, L) => {
       const font = await d.embedFont(L.StandardFonts.Helvetica);
       lista.forEach(m => escribir(d, L, font, m));
-    });
+    }, { suave: true, paginas: lista.map(m => m.pag), sitio: true });   // solo añade anotaciones: sin reabrir ni mover la vista
     if (ok) {
-      if (Visor.zoomPct() !== pct && Visor.ponerZoomPct) Visor.ponerZoomPct(pct);
-      area.scrollTop = st; area.scrollLeft = sl;
       medidas = medidas.filter(m => !ids.includes(m.id));
       vistoBytes = bytesDoc;
     }

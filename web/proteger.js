@@ -88,6 +88,7 @@ async function bytesSinClave(bytes, nombre) {
 /** Bytes que se escriben al guardar, compartir o hacer copia: el documento entero vuelve a cifrarse con su contraseña y permisos.
  *  Los bytes en memoria (bytesDoc, historial) siguen sin cifrar. Las salidas nuevas (extraer, dividir…) NO pasan por aquí. */
 async function bytesParaGuardar(bytes) {
+  if (esPdf && bytes) bytes = await bytesCompactos(bytes);   // sin las actualizaciones incrementales de los cambios suaves (organizar.js)
   if (!proteccion || !esPdf || !bytes) return bytes;
   return await Plataforma.cifrarPdf(bytes, opcionesCifrado(proteccion));
 }

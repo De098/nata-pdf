@@ -154,12 +154,15 @@ function dialogo(o) {
 }
 
 // ---------------------------------------------------------------- menú desplegable
-let cierraMenu = null;
+let cierraMenu = null, menuBoton = null;   // menuBoton: el botón que abrió el menú que está a la vista
 let enCompleta = false, tCompletaX = 0;   // pantalla completa del visor (más abajo)
 /** Menú junto a un botón. items: [{texto, icono, accion, desactivado, clase}] o "sep".
  *  enPunto: el menú sale con la esquina de arriba a la izquierda en el «botón» (clic derecho: un rectángulo de 0×0 en el ratón). */
 function menu(boton, items, enPunto) {
+  const mismo = !!cierraMenu && menuBoton === boton;   // volver a pulsar el botón del menú abierto lo cierra (no lo abre otra vez)
   cerrarMenu();
+  if (mismo) return;
+  menuBoton = boton;
   const m = $("menu");
   m.innerHTML = "";
   items.forEach(it => {
@@ -177,10 +180,12 @@ function menu(boton, items, enPunto) {
   let x = enPunto ? r.left / z : r.right / z - w, y = enPunto ? r.top / z : r.bottom / z + 4;
   if (y + h > H - 8) y = Math.max(8, r.top / z - h - (enPunto ? 0 : 4));
   m.style.left = Math.max(8, Math.min(x, W - w - 8)) + "px"; m.style.top = y + "px";
-  cierraMenu = () => { m.hidden = true; cierraMenu = null; };
+  if (boton.classList) boton.classList.add("menu-abierto");
+  cierraMenu = () => { m.hidden = true; cierraMenu = null; menuBoton = null; if (boton.classList) { boton.classList.remove("menu-abierto"); if (boton.blur) boton.blur(); } };
   setTimeout(() => document.addEventListener("pointerdown", fueraMenu, true), 0);
 }
-function fueraMenu(e) { if (!$("menu").contains(e.target)) cerrarMenu(); }
+// pulsar fuera lo cierra; pulsar su propio botón lo deja para que el clic del botón lo cierre (si no, se cerraba y se volvía a abrir)
+function fueraMenu(e) { if (!$("menu").contains(e.target) && !(menuBoton && menuBoton.contains && menuBoton.contains(e.target))) cerrarMenu(); }
 function cerrarMenu() { document.removeEventListener("pointerdown", fueraMenu, true); if (cierraMenu) cierraMenu(); }
 
 // ---------------------------------------------------------------- pantallas y botón atrás

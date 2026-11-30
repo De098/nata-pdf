@@ -338,9 +338,7 @@ const soloImagen = () => Visor.abierto() && !esPdf;
 function marcarFila() {
   const fila = $("an-fila"); if (!fila) return;
   const h = activo ? herr : null;
-  let enMas = false;
-  fila.querySelectorAll("[data-fh]").forEach(b => { const si = b.dataset.fh === h; b.classList.toggle("este", si); if (si && b.hidden) enMas = true; });
-  $("an-fmas").classList.toggle("este", enMas);
+  fila.querySelectorAll("[data-fh]").forEach(b => b.classList.toggle("este", b.dataset.fh === h));   // «Más» nunca queda marcado: con el menú cerrado ningún botón se queda pulsado
 }
 /** Elegir una herramienta desde la fila (o desde las del inicio en el PC). Pulsar la que ya está puesta la quita. */
 function usarDeFila(id, sinContar) {

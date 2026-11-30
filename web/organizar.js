@@ -301,9 +301,14 @@ async function moverHistorial(desde, hacia, nada) {
 const deshacerDoc = () => moverHistorial(hist.atras, hist.adelante, "nadaDeshacer");
 const rehacerDoc = () => moverHistorial(hist.adelante, hist.atras, "nadaRehacer");
 
-async function editarDoc(fn) {   // devuelve true si el documento cambió
+/** Aplica un cambio al PDF con pdf-lib y lo vuelve a mostrar. Devuelve true si el documento cambió.
+ *  opc.suave: el cambio solo añade o cambia CONTENIDO de páginas (forma, sello, texto, anotación…), sin tocar su número, orden ni tamaño.
+ *  Entonces no se tapa la pantalla con «Trabajando…» y el visor solo repinta en
+ *  segundo plano las páginas de opc.paginas (índices; sin ellas, todas), sin volver a abrir el documento ni mover el zoom o el scroll. */
+async function editarDoc(fn, opc) {
   if (ocupadoOrg) return false;
-  ocupado(true);
+  const suave = !!(opc && opc.suave);
+  if (suave) ocupadoOrg = true; else ocupado(true);
   try {
     const L = await cargarPdfLib();
     const d = await L.PDFDocument.load(bytesDoc, { updateMetadata: false });   // no reescribe Producer/ModDate (si no, «Borrar todos los datos» no duraría)
@@ -315,6 +320,7 @@ async function editarDoc(fn) {   // devuelve true si el documento cambió
     bytesDoc = salida; sucio = true; refrescarSucio();
     if (nueva) selOrg = new Set(nueva);
     if (window.olvidarCensura) window.olvidarCensura();
+    if (suave && await Visor.recargar(salida.slice(), { paginas: opc.paginas })) { textoCabecera(); return true; }
     await Visor.abrir(salida.slice(), { tamAbrir: AJ.tamAbrir });
     Visor.limpiarBusqueda(); cerrarBusqueda();
     Visor.irA(Math.min(pag, Visor.total() - 1));
@@ -322,7 +328,7 @@ async function editarDoc(fn) {   // devuelve true si el documento cambió
     if (grupoAbierto === "organizar") { abrirGrupo("organizar"); const g = $("org-grid"); if (g) g.scrollTop = scroll; }
     return true;
   } catch (e) { aviso(t("orgError")); return false; }
-  finally { ocupado(false); }
+  finally { if (suave) ocupadoOrg = false; else ocupado(false); }
 }
 
 function hayMarcadas() { if (selOrg.size) return true; aviso(t("orgNadaSel")); return false; }

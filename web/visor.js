@@ -46,6 +46,11 @@ const Visor = (() => {
     return pdfjs;
   }
   const esc = () => baseEsc * zoom;
+  const opcionesDoc = (bytes, clave) => ({
+    data: bytes, isEvalSupported: false, password: clave || undefined,
+    cMapUrl: new URL("vendor/pdfjs/cmaps/", document.baseURI).href, cMapPacked: true,
+    standardFontDataUrl: new URL("vendor/pdfjs/standard_fonts/", document.baseURI).href
+  });
 
   // ---------------------------------------------------------------- inicio y apertura
   /** Enlaza el visor con la página: contenedor con scroll, lienzo (donde van las páginas) y columna de miniaturas. */
@@ -90,11 +95,7 @@ const Visor = (() => {
     if (tipo === "pdf") {
       await cargarPdfjs();
       try {
-        doc = await pdfjs.getDocument({
-          data: bytes, isEvalSupported: false, password: ajustes.clave || undefined,
-          cMapUrl: new URL("vendor/pdfjs/cmaps/", document.baseURI).href, cMapPacked: true,
-          standardFontDataUrl: new URL("vendor/pdfjs/standard_fonts/", document.baseURI).href
-        }).promise;
+        doc = await pdfjs.getDocument(opcionesDoc(bytes, ajustes.clave)).promise;
       } catch (e) { throw new Error(e && e.name === "PasswordException" ? "pdfClave" : "formato"); }
       modo = "pdf";
       try { const md = await doc.getMetadata(); cifradoPdf = !!(md && md.info && md.info.EncryptFilterName); } catch (e) { cifradoPdf = false; }   // de verdad cifrado (no solo «/Encrypt» suelto)
@@ -119,6 +120,34 @@ const Visor = (() => {
     actualizar();
     cb.abierto && cb.abierto();
     return { paginas: P.length, tipo: modo === "pdf" ? "pdf" : "imagen", cifrado: modo === "pdf" && cifradoPdf };
+  }
+
+  /** Cambio de CONTENIDO de algunas páginas (una forma, un sello, texto, una anotación…) sin cambiar cuántas hay, su orden ni su tamaño.
+   *  En vez de rehacerlo todo (cerrar, volver a abrir y pintar de cero, con parpadeo), se cambia el documento de pdf.js por el nuevo y
+   *  solo se repintan, en segundo plano, las páginas indicadas: la imagen vieja se queda hasta que la nueva está lista y entonces se
+   *  cambia el lienzo de golpe. Zoom, desplazamiento, búsqueda y el resto de páginas y miniaturas no se tocan.
+   *  ajustes.paginas: índices que cambiaron (sin ellos, todas). Devuelve false si no se pudo (entonces hay que usar abrir). */
+  async function recargar(bytes, ajustes = {}) {
+    if (modo !== "pdf" || !doc || !P.length) return false;
+    let nuevo;
+    try { nuevo = await pdfjs.getDocument(opcionesDoc(bytes)).promise; } catch (e) { return false; }
+    if (nuevo.numPages !== P.length || modo !== "pdf") { try { nuevo.destroy(); } catch (e) { /* nada */ } return false; }
+    const viejo = doc; doc = nuevo;
+    const lista = ajustes.paginas && ajustes.paginas.length ? [...new Set(ajustes.paginas)].filter(i => P[i]) : P.map((_, i) => i);
+    lista.forEach(i => {
+      const p = P[i];
+      p.txt = null; p.items = null; p.offs = null;   // el texto de la búsqueda de esa página puede haber cambiado
+      if (p.mini && p.mini.firstChild) dibujarMini(i, true);   // la miniatura nueva sustituye a la vieja cuando está lista
+      if (!p.vivo) { if (p.viejo || p.tarea) liberar(i); return; }
+      if (i < desde || i > hasta) { liberar(i); return; }   // fuera de la zona que se ve: se pintará al volver a ella
+      p.refrescar = true; p.rehacer = true;
+      if (!cola.includes(i)) cola.push(i);
+    });
+    P.forEach((p, i) => { if (!lista.includes(i) && p.tarea) { /* una página sin cambios que se estaba pintando con el documento viejo */ liberar(i); } });
+    actualizar();   // vuelve a poner en cola lo que se soltó y arranca el pintado
+    setTimeout(() => { try { viejo.destroy(); } catch (e) { /* ya destruido */ } }, 1500);   // las tareas que aún tuviera en marcha acaban solas
+    cb.abierto && cb.abierto();
+    return true;
   }
 
   /** Libera todo: se llama al volver al inicio. */
@@ -288,7 +317,8 @@ const Visor = (() => {
       const i = cola.shift(), p = P[i];
       if (i < desde || i > hasta || (p.vivo && !p.refrescar)) continue;
       activos++;
-      dibujar(i, p.vivo && p.refrescar).catch(() => {}).finally(() => { activos--; bombear(); });
+      const rehacer = p.rehacer; p.rehacer = false;
+      dibujar(i, p.vivo && p.refrescar, rehacer).catch(() => {}).finally(() => { activos--; bombear(); });
     }
   }
 
@@ -309,7 +339,7 @@ const Visor = (() => {
     return n.x >= r.x && n.y >= r.y && n.x + n.w <= r.x + r.w && n.y + n.h <= r.y + r.h;
   }
 
-  async function dibujar(i, refrescar) {
+  async function dibujar(i, refrescar, rehacer) {
     const p = P[i]; if (!refrescar) p.vivo = true;
     p.refrescar = false;
     const mi = refrescar ? p.token : ++p.token, mg = ++p.gen, e = esc(); p.escDibujada = e; p.anchoDibujado = p.pw;
@@ -346,8 +376,13 @@ const Visor = (() => {
     }
     p.el.querySelectorAll(":scope > canvas, :scope > img").forEach(c => { if (c.tagName === "CANVAS") { c.width = 0; c.height = 0; } c.remove(); });
     p.el.prepend(cv); p.viejo = false; p.banda = banda; p.region = banda ? r : null;
+    if (rehacer) {   // recargar(): el contenido de la página cambió; se quitan las capas viejas (texto, notas, enlaces y las vistas previas de lo recién puesto)
+      if (p.capa) { try { p.capa.cancel(); } catch (er) { /* ya terminada */ } p.capa = null; }
+      p.el.querySelectorAll(":scope > .textLayer, :scope > .nota-pdf, :scope > .enlace-pdf, :scope > .previa-edicion").forEach(x => x.remove());
+      lienzo.querySelectorAll(`.previa-edicion[data-pag="${i}"]`).forEach(x => x.remove());   // formas y trazos de Anotar (viven en su capa, no en la página)
+      capaTexto(i, page, vp, e, mi);
     // la capa de texto son cientos de elementos: se monta cuando se para el desplazamiento (sin ocupar el hueco de pintado)
-    if (!refrescar) capaTexto(i, page, vp, e, mi);
+    } else if (!refrescar) capaTexto(i, page, vp, e, mi);
   }
 
   async function capaTexto(i, page, vp, e, mi) {
@@ -433,7 +468,7 @@ const Visor = (() => {
   function vaciarCanvas(p) { p.el.querySelectorAll("canvas").forEach(c => { c.width = 0; c.height = 0; }); }
   /** Para lo que se esté pintando y quita la capa de texto y las notas (para volver a pintar o para liberar). */
   function parar(p) {
-    p.vivo = false; p.token++; p.refrescar = false; p.banda = false; p.region = null;
+    p.vivo = false; p.token++; p.refrescar = false; p.rehacer = false; p.banda = false; p.region = null;
     try { if (p.tarea) p.tarea.cancel(); } catch (e) { /* ya terminada */ }
     p.tarea = null;
     if (p.capa) { try { p.capa.cancel(); } catch (e) { /* ya terminada */ } p.capa = null; }
@@ -646,12 +681,12 @@ const Visor = (() => {
   // Las miniaturas se pintan con su propio «intent» (print): así no comparten la lista de dibujo de pdf.js con las
   // páginas grandes, que se cancelan y se liberan sin parar al desplazarse (las miniaturas salían en blanco en el i7).
   // Si una falla o se atasca (8 s), se vuelve a intentar al rato (hasta 3 veces); el resto de la cola no se para.
-  function dibujarMini(i) {
-    const p = P[i]; if (!p || !p.mini || p.mini.firstChild) return;
+  function dibujarMini(i, forzar) {
+    const p = P[i]; if (!p || !p.mini || (p.mini.firstChild && !forzar)) return;
     if (modo === "imagen") { const im = new Image(); im.src = urlImagen; im.alt = ""; p.mini.appendChild(im); return; }
     const d = doc, caja = p.mini;
     miniCola = miniCola.then(async () => {
-      if (doc !== d || p.mini !== caja || caja.firstChild) return;
+      if (doc !== d || p.mini !== caja || (caja.firstChild && !forzar)) return;
       let tarea = null, reloj = 0;
       try {
         const page = await d.getPage(i + 1), f = Math.min(window.devicePixelRatio || 1, 2);
@@ -668,7 +703,7 @@ const Visor = (() => {
       } catch (e) {
         clearTimeout(reloj);
         try { if (tarea) tarea.cancel(); } catch (er) { /* ya terminada */ }
-        if (doc === d && p.mini === caja && ++p.miniIntentos <= 3) setTimeout(() => dibujarMini(i), 800 * p.miniIntentos);
+        if (doc === d && p.mini === caja && ++p.miniIntentos <= 3) setTimeout(() => dibujarMini(i, forzar), 800 * p.miniIntentos);
       }
     });
   }
@@ -804,7 +839,7 @@ const Visor = (() => {
   async function bytesPdf() { return doc ? await doc.getData() : null; }
 
   return {
-    iniciar, abrir, cerrar, irA, marcarActual, ajustar, ponerLibro, enLibro, bytesPdf, miniatura, posicion, irAPosicion, tipoPorBytes,
+    iniciar, abrir, recargar, cerrar, irA, marcarActual, ajustar, ponerLibro, enLibro, bytesPdf, miniatura, posicion, irAPosicion, tipoPorBytes,
     zoomMas, zoomMenos, zoomA100, ponerZoomPct: pct => ponerZoom(pct / 100), relayout: () => { calcularBase(); recolocar(true); crearMiniaturasSiHaceFalta(); }, repintar,
     buscar, siguienteResultado, anteriorResultado, numResultados, indiceResultado, limpiarBusqueda,
     geomPagina: i => (P[i] ? { el: P[i].el, w: P[i].w, h: P[i].h } : null),   // marco en pantalla y tamaño en puntos (con giro) de la página i

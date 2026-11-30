@@ -162,7 +162,7 @@ async function cambiarNota(pag, ref, cambio) {
         f.dic.set(L.PDFName.of("C"), d.context.obj(col.map(num)));
         f.dic.set(L.PDFName.of("AP"), d.context.obj({ N: apNota(d, L, f, col) }));
       }
-    });
+    }, { suave: true, paginas: [pag] });
     if (ok) {
       if (Visor.zoomPct() !== pct && Visor.ponerZoomPct) Visor.ponerZoomPct(pct);
       area.scrollTop = st; area.scrollLeft = sl;

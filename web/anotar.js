@@ -484,14 +484,15 @@ async function cambiar(antes, despues) {
         if (b) moverExt(d, L, a, b); else borrarExt(d, L, a);
       }
       for (const b of despues) if (b.tipo !== "ext") await escribirAnot(d, L, b);
-    });
+    }, { suave: true, paginas: antes.concat(despues).map(x => x.pag) });   // solo cambia el contenido de esas páginas: el visor las repinta en segundo plano
     if (!hecho) return false;
     if (Visor.zoomPct() !== pct && Visor.ponerZoomPct) Visor.ponerZoomPct(pct);
     area.scrollTop = st; area.scrollLeft = sl;   // editarDoc salta al principio de la página: se vuelve a donde estaba
     if (activo) {
       const quitar = new Set(antes.map(x => x.id));
       items = items.filter(x => !quitar.has(x.id)).concat(despues.filter(x => x.tipo !== "ext"));
-      externas = externas.filter(x => !quitar.has(x.id)); escBytes = null;   // se vuelven a leer del PDF nuevo
+      externas = externas.filter(x => !quitar.has(x.id));
+      escBytes = antes.concat(despues).some(x => x.tipo === "ext") ? null : bytesDoc;   // solo si se tocó una anotación que ya traía el PDF se vuelven a leer (no hace falta abrir el PDF otra vez con pdf-lib)
       refrescar();
     }
     return true;
@@ -650,16 +651,16 @@ function alPulsar(e) {
       tinta.trazos.push(G.pts);
       temporizadorTinta = setTimeout(() => confirmarTinta(true), PAUSA_TINTA);   // el trazo (polilínea) queda a la vista hasta confirmar
     } else if (h.arrastra) {
-      if (prev) prev.remove();
       const fin = G.fin || G.p0, a = G.p0;
       const dxp = Math.abs(fin[0] - a[0]) * r.width, dyp = Math.abs(fin[1] - a[1]) * r.height;
-      if (herr === "flecha" ? Math.hypot(dxp, dyp) < 12 : (dxp < 6 || dyp < 6)) return;
-      if (herr === "censurar") { if (window.censurarAnadir) window.censurarAnadir(pag, a, fin); return; }
-      if (herr === "enlace") { if (window.enlaceNuevo) window.enlaceNuevo(pag, a, fin); return; }
+      if (herr === "flecha" ? Math.hypot(dxp, dyp) < 12 : (dxp < 6 || dyp < 6)) { if (prev) prev.remove(); return; }
+      if (herr === "censurar") { if (prev) prev.remove(); if (window.censurarAnadir) window.censurarAnadir(pag, a, fin); return; }
+      if (herr === "enlace") { if (prev) prev.remove(); if (window.enlaceNuevo) window.enlaceNuevo(pag, a, fin); return; }
+      if (prev) ponerPreviaAn(prev, pag);   // la forma dibujada se queda a la vista hasta que el visor repinte la página con ella dentro
       const base = { id: nuevoId(), pag, color, grosor, vw: g.w, vh: g.h };
       const it = herr === "flecha" ? { ...base, tipo: "flecha", x1: a[0], y1: a[1], x2: fin[0], y2: fin[1] }
         : { ...base, tipo: herr, x: Math.min(a[0], fin[0]), y: Math.min(a[1], fin[1]), w: Math.abs(fin[0] - a[0]), h: Math.abs(fin[1] - a[1]) };
-      await cambiar([], [it]);
+      if (!(await cambiar([], [it])) && prev) prev.remove();
     } else if (h.toca) {
       if (G.movido > 10) return;
       await pedirTexto(pag, G.p0, g);
@@ -668,6 +669,8 @@ function alPulsar(e) {
   lz.addEventListener("pointermove", mover); lz.addEventListener("pointerup", soltar); lz.addEventListener("pointercancel", soltar);
 }
 
+/** Deja un trazo o forma ya dibujado como vista previa de lo que se está escribiendo en el PDF: el visor la quita al repintar esa página. */
+function ponerPreviaAn(el, pag) { el.classList.add("previa-edicion"); el.dataset.pag = pag; el.removeAttribute("stroke-dasharray"); }
 function ns(tag, at) { const el = document.createElementNS("http://www.w3.org/2000/svg", tag); setA(el, at); return el; }
 function setA(el, at) { Object.keys(at).forEach(k => el.setAttribute(k, at[k])); }
 
@@ -680,8 +683,9 @@ async function confirmarTinta(registrar) {
   const g = Visor.geomPagina(tt.pag);
   if (!g) return;
   const it = { id: nuevoId(), tipo: "tinta", pag: tt.pag, color: tt.color, grosor: tt.grosor, vw: g.w, vh: g.h, trazos: tt.trazos };
+  if (cp && cp.isConnected) cp.querySelectorAll("polyline").forEach(p => ponerPreviaAn(p, tt.pag));   // se quedan a la vista hasta que el visor repinte la página
   const ok = await cambiar([], [it], registrar !== false);
-  if (cp && cp.isConnected) cp.querySelectorAll("polyline").forEach(p => p.remove());
+  if (!ok && cp && cp.isConnected) cp.querySelectorAll("polyline.previa-edicion").forEach(p => p.remove());
 }
 /** Confirma ya lo pendiente (antes de cambiar de herramienta, deshacer o guardar). */
 async function vaciarTinta() { if (tinta) await confirmarTinta(true); }

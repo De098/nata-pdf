@@ -386,10 +386,23 @@ function conversorPagina(pagina) {
   return { aPdf, vw, vh, giro };
 }
 
+/** Copia de lo que hay en el recuadro, pegada a la página (en %, así sigue a la página si cambia el zoom). La quita el visor al repintar. */
+function ponerPrevia(c) {
+  const g = Visor.geomPagina(c.pag); if (!g || !c.el.firstChild) return null;
+  const prev = c.el.firstChild.cloneNode(true);
+  prev.classList.add("previa-edicion"); prev.dataset.pag = c.pag;
+  Object.assign(prev.style, { position: "absolute", left: 100 * c.fx + "%", top: 100 * c.fy + "%", width: 100 * c.fw + "%", height: 100 * c.fh + "%", zIndex: 3 });
+  g.el.appendChild(prev);
+  return prev;
+}
+
 async function fijarCaja() {
   if (!caja) return;
   const { item, pag, fx, fy, fw, fh } = caja;
+  // lo recién puesto se queda a la vista, pegado a la página, hasta que el visor termine de repintarla (el visor lo quita): se ve al instante
+  const previa = item.tipo === "campo" ? null : ponerPrevia(caja);
   cancelarColocacion();
+  const suave = item.tipo !== "campo" ? { suave: true, paginas: item.tipo === "imagen" && item.paginas ? undefined : [pag] } : undefined;   // un campo de formulario sí rehace todo
   const ok = await editarDoc(async (d, L) => {
     const pagina = d.getPage(pag), { aPdf, vw, vh, giro } = conversorPagina(pagina);
     const u = fx * vw, v = fy * vh, w = fw * vw, h = fh * vh;
@@ -417,7 +430,8 @@ async function fijarCaja() {
       lineas.forEach(([a, b, c, e]) => pagina.drawLine({ start: P(a, b), end: P(c, e), thickness: grosor, color,
         lineCap: L.LineCapStyle ? L.LineCapStyle.Round : undefined }));
     }
-  });
+  }, suave);
+  if (!ok && previa) previa.remove();   // no se pudo: lo recién puesto no debe quedarse en la página
   if (ok && item.tipo === "imagen" && item.paginas) aviso(t("hdAplicadoN", item.hechas));
   if (ok && item.tipo === "campo") { aviso(t(item.mover ? "cfMovido" : "cfHecho")); abrirVista("firmar", "crearform"); }   // listo para el siguiente
 }

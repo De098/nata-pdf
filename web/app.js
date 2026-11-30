@@ -688,7 +688,9 @@ function pintarAjustes() {
       campo("barra", "aj_barra", [["sitio", t("o_barraSitio")], ["recordar", t("o_barraRecordar")]]).replace('class="campo"', 'class="campo solo-pc"') +   // solo en el PC
       campo("barraOri", "aj_barraOri", [["horizontal", t("o_horizontal")], ["vertical", t("o_vertical")]]).replace('class="campo"', 'class="campo solo-pc"') +
       interruptor("pantalla", "aj_pantalla") + interruptor("hojaOscura", "hojaOscura") +
-      interruptor("libro", "aj_libro") + interruptor("libroPortada", "aj_libroPortada") + interruptor("libroRtl", "aj_libroRtl") +
+      // «Portada sola» y «De derecha a izquierda» solo cambian algo con la vista de libro puesta: sin ella no salen
+      // (antes se podían tocar y no hacían nada, y parecía que no funcionaban)
+      interruptor("libro", "aj_libro") + (AJ.libro ? interruptor("libroPortada", "aj_libroPortada") + interruptor("libroRtl", "aj_libroRtl") : "") +
       interruptor("pestanas", "aj_pestanas", "solo-pc") +
     // «Acerca de» va aparte: aquí solo la fila; al tocarla se abre su propia ventana (30-nov, D)
     `</div><div class="grupo afila-acerca"><button class="campo" id="ajacerca"><span class="aacerca-nom">${AJ_IC.acerca}<span>${eh(t("aj_acerca"))}</span></span><span class="valor achev"></span></button></div>`;

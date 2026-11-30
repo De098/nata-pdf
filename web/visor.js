@@ -10,7 +10,7 @@
 // - pdf.js se carga con import() dinámico (así este archivo sigue siendo un script normal).
 const Visor = (() => {
   const MARGEN = 12, HUECO = 10;            // px alrededor de las páginas y entre ellas
-  const ZOOM_MIN = 0.1, ZOOM_MAX = 5;
+  const ZOOM_MIN = 0.1, ZOOM_MAX = 8;   // relativos a «página entera» (= 100 %)
   const MAX_PIXELES = 16e6;                  // tope de píxeles de un canvas (el móvil se quedaría sin memoria)
   const MINI_ANCHO = 120;                    // ancho de las miniaturas (PC)
   const BANDA_PX = 5e6;                      // por encima de estos píxeles de pantalla una página se pinta solo por TROZOS (lo visible y algo más)
@@ -136,10 +136,10 @@ const Visor = (() => {
     zoom = 1; actual = 0;
     crearMarcos();
     const anchoAntes = cont.clientWidth;
-    calcularBase(); recolocar(false);
+    calcularBase(); zoom = zoomInicial(); recolocar(false);
     // con las páginas puestas sale la barra de desplazamiento y el hueco encoge: se vuelve a encajar (si no, la hoja
     // quedaba unos px más ancha que el hueco, descentrada y con barra horizontal)
-    if (cont.clientWidth !== anchoAntes) { calcularBase(); recolocar(false); }
+    if (cont.clientWidth !== anchoAntes) { calcularBase(); zoom = zoomInicial(); recolocar(false); }
     cont.scrollTop = 0; cont.scrollLeft = 0;
     crearMiniaturas();
     actualizar();
@@ -276,8 +276,9 @@ const Visor = (() => {
     verGeom++;
   }
 
-  /** Escala base: 1 = «ajustar al ancho» o «página entera» según el ajuste. Se mide con el hueco de referencia,
-   *  que solo se renueva si cambió la ventana (o con «forzar», al elegir el ajuste a mano). */
+  /** Escala base (zoom 1 = 100 %): SIEMPRE «página entera», elija lo que elija la persona; «ajustar al ancho» es otro zoom
+   *  (escAncho / baseEsc, p. ej. 160 %). Así el 100 % es siempre el mismo y no cambia al pasar de un ajuste a otro.
+   *  Se mide con el hueco de referencia, que solo se renueva si cambió la ventana (o con «forzar», al elegir el ajuste a mano). */
   function calcularBase(forzar) {
     if (!P.length) return;
     const w = cont.offsetWidth, h = cont.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
@@ -286,9 +287,11 @@ const Visor = (() => {
     const aw = Math.max(100, (ref.w || w) - barraV - 2 * MARGEN), ah = Math.max(100, (ref.h || h) - barraH - 2 * MARGEN);
     const anchoMax = Math.max(...P.map(p => p.w));
     const porAncho = enLibro() ? (aw - HUECO - 2) / (2 * anchoMax) : aw / anchoMax;   // en libro, 2 px de holgura: al redondear las dos páginas no asoma la barra horizontal
-    baseEsc = tamAbrir === "pagina" ? Math.min(porAncho, ah / P[0].h) : porAncho;
-    escAncho = porAncho;   // para el doble toque: el zoom que deja las páginas a lo ancho
+    baseEsc = Math.min(porAncho, ah / P[0].h);
+    escAncho = porAncho;   // «ajustar al ancho» y el doble toque
   }
+  /** El zoom que toca según «Tamaño al abrir»: 1 (página entera) o el que deja las páginas a lo ancho. */
+  const zoomInicial = () => (tamAbrir === "pagina" ? 1 : limitar(escAncho / baseEsc));
 
   /** Pone el tamaño de cada marco y calcula las posiciones. Con «conservar» mantiene lo que se ve arriba. */
   function recolocar(conservar, sinActualizar) {
@@ -489,14 +492,19 @@ const Visor = (() => {
     if (!p.vivo || p.token !== mi) return;
     if (quitarAntes) p.el.querySelectorAll(":scope > .nota-pdf, :scope > .texto-anot, :scope > .enlace-pdf").forEach(x => x.remove());   // se cambian de golpe, sin parpadeo
     lista.filter(a => a.annotationType === 1 && !(a.annotationFlags & 2)).forEach(a => {   // 1 = Text (nota); bandera 2 = oculta
+      // El icono va en píxeles ENTEROS y un poco más grande que su sitio (tapa del todo el que pdf.js pinta en la hoja
+      // con la apariencia /AP; antes asomaba por un borde o se veían los dos a medio píxel, y según el zoom salía raro).
+      // El borde es de CSS (1 px siempre, nítido) y las rayas con grosor fijo de pantalla, no estiradas con el zoom.
       const [x0, y0, x1, y1] = vp.convertToViewportRectangle(a.rect);
-      const lado = Math.max(14, Math.min(Math.abs(x1 - x0), Math.abs(y1 - y0)));
+      const l = Math.floor(Math.min(x0, x1)) - 1, tp = Math.floor(Math.min(y0, y1)) - 1;
+      const lado = Math.max(16, Math.ceil(Math.min(Math.abs(x1 - x0), Math.abs(y1 - y0))) + 2);
       const c = a.color && a.color.length === 3 ? `rgb(${a.color[0]},${a.color[1]},${a.color[2]})` : "#ffdc1a";
       const b = document.createElement("button");
       b.className = "nota-pdf"; b.title = t("anNotaTitulo"); b.setAttribute("aria-label", t("anNotaTitulo"));
-      Object.assign(b.style, { left: Math.min(x0, x1) + "px", top: Math.min(y0, y1) + "px", width: lado + "px", height: lado + "px" });
-      b.innerHTML = `<svg viewBox="0 0 22 22" aria-hidden="true"><rect x=".5" y=".5" width="21" height="21" rx="2" fill="${c}" stroke="#333"/>` +
-        `<path d="M5 6.5H17M5 11H17M5 15.5H13" stroke="#333" stroke-width="1.4"/></svg>`;
+      Object.assign(b.style, { left: l + "px", top: tp + "px", width: lado + "px", height: lado + "px", backgroundColor: c });
+      const gr = lado < 26 ? 1.5 : lado < 48 ? 2 : 3;   // grosor de las rayas en px de pantalla
+      b.innerHTML = `<svg viewBox="0 0 20 20" preserveAspectRatio="none" aria-hidden="true">` +
+        `<path d="M4 5.5H16M4 10H16M4 14.5H12" fill="none" stroke="#333" stroke-width="${gr}" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
       const texto = (a.contentsObj && a.contentsObj.str) || "";
       b.onclick = e => {
         e.stopPropagation();
@@ -748,11 +756,11 @@ const Visor = (() => {
     if (!P.length || (!antes && !enLibro())) return;   // una imagen o una página sola: no cambia nada
     const pag = actual;
     if (gesto) { if (anim) { cancelAnimationFrame(anim.raf); anim = null; } clearTimeout(gesto.t); cancelAnimationFrame(gesto.raf); gesto = null; quitarPrevia(); }
-    montarMarcos(); zoom = 1; calcularBase(true); recolocar(false, true);
+    montarMarcos(); calcularBase(true); zoom = zoomInicial(); recolocar(false, true);
     cont.scrollLeft = 0; irA(pag); actualizar();
   }
   /** Cambia «ajustar al ancho / página entera» sin tocar el documento abierto. */
-  function ajustar(modoAjuste) { tamAbrir = modoAjuste; zoom = 1; calcularBase(true); recolocar(true); }
+  function ajustar(modoAjuste) { tamAbrir = modoAjuste; calcularBase(true); zoom = zoomInicial(); recolocar(true); }
 
   // ---------------------------------------------------------------- miniaturas (columna de PC)
   function crearMiniaturas() {
@@ -949,12 +957,13 @@ const Visor = (() => {
   function posicion() {
     if (!P.length || !tops.length) return null;
     const i = paginaEn(cont.scrollTop), p = P[i];
-    return { p: i, fy: Math.max(-MARGEN / p.ph, (cont.scrollTop - tops[i]) / p.ph), x: cont.scrollLeft / Math.max(1, lienzo.offsetWidth), z: zoom, n: P.length };
+    return { p: i, fy: Math.max(-MARGEN / p.ph, (cont.scrollTop - tops[i]) / p.ph), x: cont.scrollLeft / Math.max(1, lienzo.offsetWidth), z: zoom, zb: 2, n: P.length };   // zb 2: zoom contado desde «página entera»
   }
   /** Vuelve a una posición guardada con posicion() (si el documento sigue teniendo esas páginas). */
   function irAPosicion(o) {
     if (!o || !P.length || o.n !== P.length || !(o.p >= 0 && o.p < P.length)) return;
-    zoom = limitar(+o.z || 1); recolocar(false, true);
+    zoom = o.zb === 2 ? limitar(+o.z || 1) : zoomInicial();   // las guardadas antes contaban el 100 % de otra forma
+    recolocar(false, true);
     cont.scrollLeft = (+o.x || 0) * lienzo.offsetWidth;
     cont.scrollTop = Math.max(0, tops[o.p] + Math.min(1, +o.fy || 0) * P[o.p].ph);   // fy puede ser negativo: el margen de arriba de la primera página
     actualizar();

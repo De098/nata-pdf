@@ -93,21 +93,12 @@ const VisorPc = (() => {
       };
       c.appendChild(b);
     });
-    // al final de la misma columna: buscar en el documento y el menú ⋮ (en el PC ya no hay cabecera con la lupa y los tres puntos)
-    const sep2 = document.createElement("div"); sep2.className = "col-sep"; c.appendChild(sep2);
-    [["buscar", "lupa", "buscar", () => (typeof cerrarBusqueda === "function" && !$("vbuscar").hidden ? cerrarBusqueda() : abrirBusqueda())],
-     ["mas", null, "mas", e => menuVisor(e.currentTarget)]].forEach(([id, icono, txt, fn]) => {
-      const b = document.createElement("button");
-      b.type = "button"; b.dataset.x = id; b.title = t(txt); b.setAttribute("aria-label", t(txt));
-      if (id === "mas") { b.textContent = "⋮"; b.setAttribute("aria-haspopup", "menu"); b.className = "col-mas"; } else b.innerHTML = ic(icono);
-      b.onclick = fn;
-      c.appendChild(b);
-    });
+    // la lupa y el menú ⋮ ya no van aquí: están en la fila de arriba, a la derecha de «Más herramientas» (anotar.js)
     marcarColumna();
   }
   function marcarColumna() {
     $("colicon").querySelectorAll("button[data-p]").forEach(b => { b.classList.toggle("este", b.dataset.p === panel); b.setAttribute("aria-pressed", b.dataset.p === panel ? "true" : "false"); });
-    const lupa = $("colicon").querySelector("button[data-x=buscar]");
+    const lupa = $("an-lupa");
     if (lupa) { const si = !$("vbuscar").hidden; lupa.classList.toggle("este", si); lupa.setAttribute("aria-pressed", si ? "true" : "false"); }
     $("colicon").querySelectorAll("button[data-a]").forEach(b => { const si = atajoAbierto(b.dataset.a); b.classList.toggle("este", si); b.setAttribute("aria-pressed", si ? "true" : "false"); });
   }

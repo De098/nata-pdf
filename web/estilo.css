@@ -315,6 +315,7 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 /* 30-nov: Ajustes con el MISMO aspecto que los de Recordatorios: raya bajo el título, secciones pequeñas en mayúsculas
    con icono fino azul y «Acerca de» como una fila al final que abre su propia ventana */
 #ajustes .vcab { padding: 16px 20px 10px; border-bottom: 1px solid var(--linea); }
+#ajustes .vcab .titulo { padding: 0; }   /* «Ajustes» a la misma distancia del borde que en las demás apps */
 #ajustes .vcab .titulo b { font-weight: 800; }
 #ajustes h2.seccion { margin: 16px 8px 6px; padding: 0; font-size: .78rem; font-weight: 800; color: var(--suave);
   text-transform: uppercase; letter-spacing: .06em; border: 0; }
@@ -323,19 +324,23 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 #ajustes .campo { min-height: 56px; }
 #ajustes .afila-acerca { margin-top: 18px; }
 #ajustes .aacerca-nom { display: flex; align-items: center; gap: 10px; font-weight: 800; }
-#acercadlg { z-index: 20; align-items: center; padding: calc(16px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom)); }
-#acercadlg .acerca-caja { background: var(--fondo); width: 100%; max-width: 380px; max-height: 100%; overflow-y: auto; border-radius: 16px;
+/* filas-botón de Ajustes con la raya metida como las demás (no de borde a borde) y la misma flecha que los desplegables */
+#ajustes button.campo { width: 100%; margin: 0; padding: 0; }
+#ajustes .campo .achev { min-height: 15px; padding-right: 18px;
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 16'><path d='M2,2 l6,6 l-6,6' fill='none' stroke='%236f6a78' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg>") no-repeat right center / 9px 15px; }
+#acercadlg { z-index: 20; align-items: center; padding: calc(16px + env(safe-area-inset-top)) 20px calc(16px + env(safe-area-inset-bottom)); }
+#acercadlg .acerca-caja { background: var(--tarjeta); width: 100%; max-width: 380px; max-height: 100%; overflow-y: auto; border-radius: 16px;
   display: flex; flex-direction: column; align-items: center; text-align: center; padding: 26px 20px 18px; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
 #acercadlg .acerca-logo { width: 72px; height: 82px; margin-bottom: 10px; }
 #acercadlg .acerca-nom { font-size: 1.3rem; font-weight: 800; }
 #acercadlg .acerca-ver { color: var(--suave); font-size: .9rem; margin: 2px 0 14px; }
 #acercadlg p.acerca-txt { margin: 0 0 8px; font-size: .85rem; color: var(--suave); }
 #acercadlg .acerca-codigo { margin: 10px 0 4px; min-height: 44px; display: inline-flex; align-items: center; padding: 0 20px; border: 0;
-  border-radius: 22px; background: var(--tarjeta); color: var(--acento); font-weight: 700; }
+  border-radius: 22px; background: var(--fondo); color: var(--acento); font-weight: 700; }
 #acercadlg .acerca-firma { min-height: 36px; display: inline-flex; align-items: center; color: var(--suave); font-size: .75rem;
   border: 0; background: none; margin-bottom: 12px; }
-#acercadlg .acerca-firma b { color: var(--texto); font-weight: 800; }
-#acercadlg #acercacerrar { width: 100%; min-height: 44px; border-radius: 22px; border: 0; background: var(--acento); color: var(--hoy-texto); font-weight: 700; }
+#acercadlg .acerca-firma b { font-weight: 800; }
+#acercadlg #acercacerrar { width: 100%; min-height: 48px; border-radius: 24px; border: 0; background: var(--acento); color: var(--hoy-texto); font-weight: 700; }
 /* firma «Hecho por De098»: abajo del todo del inicio, en el medio, pequeña y discreta (como en las demás apps Nata) */
 .firma-app { display: block; margin: 18px auto 4px; min-height: 36px; padding: 0 12px; border: 0; background: none;
   color: var(--suave); font-size: .75rem; font-weight: 600; }

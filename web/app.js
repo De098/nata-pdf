@@ -51,6 +51,9 @@ const ICO = (() => {
     compartir: svg48(`<circle cx="36" cy="10" r="5.5" fill="${C}" stroke="${G}" stroke-width="3"/><circle cx="12" cy="24" r="5.5" fill="#FFFFFF" stroke="${G}" stroke-width="3"/><circle cx="36" cy="38" r="5.5" fill="${AC}" stroke="${G}" stroke-width="3"/><path d="M17,21.5 L31,12.5 M17,26.5 L31,35.5" stroke="${G}" stroke-width="3" stroke-linecap="round"/>`),
     // imagen (foto con sol y montañas): recientes que son imágenes y «PDF desde imágenes»
     imagen: svg48(`<rect x="6" y="10" width="36" height="28" rx="5" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><circle cx="16" cy="19" r="3.5" fill="${AC}"/><path d="M9,35 L19,25 L26,31 L31,26 L39,35" fill="${C}" stroke="${G}" stroke-width="2.6" stroke-linejoin="round"/>`),
+    // escanear: hoja con líneas dentro de las cuatro esquinas del encuadre (distinto del de «PDF desde imágenes»)
+    escanear: svg48(`<rect x="14" y="11" width="20" height="26" rx="3" fill="#FFFFFF" stroke="${G}" stroke-width="3.2"/>` + l(19, 18, 29) + l(19, 24, 29) + l(19, 30, 26, AC, 3) +
+      `<path d="M5,14 V9 a4,4 0 0 1 4,-4 h5 M34,5 h5 a4,4 0 0 1 4,4 v5 M43,34 v5 a4,4 0 0 1 -4,4 h-5 M14,43 h-5 a4,4 0 0 1 -4,-4 v-5" fill="none" stroke="${AC}" stroke-width="3.4" stroke-linecap="round"/>`),
     panel: svg48(`<rect x="5" y="8" width="38" height="32" rx="5" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><rect x="8" y="11" width="11" height="26" rx="2" fill="${C}"/>` +
       `<line x1="19" y1="9" x2="19" y2="39" stroke="${G}" stroke-width="3"/>` + l(24, 17, 37) + l(24, 24, 37) + l(24, 31, 32, AC, 3)),
     pagina: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(16, 14, 32) + l(16, 21, 32) + l(16, 28, 26, AC, 3)),
@@ -103,7 +106,7 @@ function aplicarAjustes() {
   $("blupa").innerHTML = ic("lupa"); $("brueda").innerHTML = ic("rueda"); $("vlupa").innerHTML = ic("lupa");
   $("bunir").innerHTML = ic("organizar") + `<span>${eh(t("unir"))}</span>`;
   $("bimagenes").innerHTML = ic("imagen") + `<span>${eh(t("deImagenes"))}</span>`;
-  $("bescanear").innerHTML = ic("imagen") + `<span>${eh(t("escanear"))}</span>`;
+  $("bescanear").innerHTML = ic("escanear") + `<span>${eh(t("escanear"))}</span>`;
   pintarGrupos();
   VisorPc.pintar();
   pintarRecientes();
@@ -604,7 +607,7 @@ function pintarAjustes() {
       interruptor("libro", "aj_libro") + interruptor("libroPortada", "aj_libroPortada") + interruptor("libroRtl", "aj_libroRtl") +
       interruptor("pestanas", "aj_pestanas", "solo-pc") +
     // «Acerca de» va aparte: aquí solo la fila; al tocarla se abre su propia ventana (30-nov, D)
-    `</div><div class="grupo afila-acerca"><button class="campo" id="ajacerca"><span class="aacerca-nom">${AJ_IC.acerca}<span>${eh(t("aj_acerca"))}</span></span><span class="valor">›</span></button></div>`;
+    `</div><div class="grupo afila-acerca"><button class="campo" id="ajacerca"><span class="aacerca-nom">${AJ_IC.acerca}<span>${eh(t("aj_acerca"))}</span></span><span class="valor achev"></span></button></div>`;
   $("acuerpo").querySelectorAll("[data-aj]").forEach(e => {
     e.onchange = () => { AJ[e.dataset.aj] = e.type === "checkbox" ? e.checked : e.value; guardarAjustes(); aplicarAjustes(); };
   });
@@ -677,7 +680,7 @@ const HERRAMIENTAS = {
   unir: { grupo: "crear", ic: "organizar", nom: "unir" },
   imponer: { grupo: "convertir", ic: "organizar", nom: "imTitulo", vista: "imponer" },
   imgs: { grupo: "crear", ic: "imagen", nom: "deImagenes" },
-  escanear: { grupo: "crear", ic: "imagen", nom: "escanear" }
+  escanear: { grupo: "crear", ic: "escanear", nom: "escanear" }
 };
 if (Plataforma.puedeCifrar) HERRAMIENTAS.proteger = { grupo: "firmar", ic: "candado", nom: "prTitulo", vista: "proteger" };   // solo el PC sabe cifrar
 const DEFECTO_USADAS = ["reordenar", "resaltar", "firma", "comprimir", "unir"];

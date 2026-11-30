@@ -295,9 +295,12 @@ class MainActivity : Activity() {
 
     override fun onDestroy() { try { salida?.close() } catch (_: Exception) {}; super.onDestroy() }
 
-    /** Atrás: la página cierra bandeja/menú/búsqueda → inicio; si ya no queda nada, se sale. */
+    /**
+     * Atrás: la página cierra bandeja/menú/búsqueda → inicio; en el inicio avisa y solo con otro «atrás» seguido dice
+     * false y se sale. Si la página fallara (error de JS), no se cierra nada: mejor quedarse que salir sin querer.
+     */
     private fun atras() {
-        web.evaluateJavascript("window.atras ? atras() : false") { r -> if (r != "true") finish() }
+        web.evaluateJavascript("(function(){try{return window.atras?atras():false}catch(e){return true}})()") { r -> if (r == "false") finish() }
     }
     @Deprecated("Android < 13")
     override fun onBackPressed() = atras()

@@ -710,9 +710,22 @@ async function guardarPartes(partes) {
 }
 
 // ---------------------------------------------------------------- guardar y avisar al salir
-async function guardarCambios() {
+/** Recuadros de Censurar dibujados pero sin aplicar: guardar o salir así dejaría lo tapado en el PDF, legible.
+ *  Se ofrece aplicarlos. true = se puede seguir (aplicados, o se ha elegido seguir sin censurar). */
+async function revisarCensura() {
+  const n = window.censurasPendientes ? window.censurasPendientes() : 0;
+  if (!n) return true;
+  const r = await dialogo({ titulo: t("cenPendTitulo"), texto: t("cenPendTexto", n),
+    botones: [{ texto: t("cancelar"), valor: null }, { texto: t("cenPendSeguir"), valor: "sin", clase: "peligro" }, { texto: t("cenAplicar"), valor: "aplicar", clase: "primario" }] });
+  if (r.boton === "aplicar") return await window.aplicarCensuraYa();
+  return r.boton === "sin";
+}
+
+/** yaRevisado: confirmarSalir ya ha preguntado por la censura sin aplicar. */
+async function guardarCambios(yaRevisado) {
   if (bloqueaSoloLectura()) return false;
   if (window.vaciarAnotar) await window.vaciarAnotar();   // dibujo a mano pendiente de Anotar
+  if (yaRevisado !== true && !(await revisarCensura())) return false;
   if (!doc || !bytesDoc) return false;
   // PDF que llegó de otra app (Brave…) y vive en una copia propia: se pregunta dónde guardarlo de verdad
   // (también un TIFF/HEIC convertido, doc.nuevo: el original no se toca)
@@ -734,6 +747,7 @@ async function guardarCambios() {
 async function guardarCopiaCambios() {
   if (bloqueaSoloLectura()) return;
   if (window.vaciarAnotar) await window.vaciarAnotar();
+  if (!(await revisarCensura())) return;
   if (!doc || !bytesDoc) return;
   try {
     const deFuera = Plataforma.esCopia(doc.ref) || doc.nuevo;   // de otra app o convertido: el guardado pasa a ser el documento
@@ -759,10 +773,11 @@ async function pasarDocA(ref) {
 /** true si se puede dejar el documento (sin cambios, guardados o descartados). */
 async function confirmarSalir() {
   if (window.vaciarAnotar) await window.vaciarAnotar();
+  if (!(await revisarCensura())) return false;
   if (!sucio) return true;
   const r = await dialogo({ titulo: t("salirTitulo"), texto: t("salirTexto"),
     botones: [{ texto: t("cancelar"), valor: null }, { texto: t("descartar"), valor: "descartar", clase: "peligro" }, { texto: t("guardar"), valor: "guardar", clase: "primario" }] });
   if (r.boton === "descartar") { sucio = false; refrescarSucio(); return true; }
-  if (r.boton === "guardar") return await guardarCambios();
+  if (r.boton === "guardar") return await guardarCambios(true);
   return false;
 }

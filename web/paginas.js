@@ -460,7 +460,7 @@ const infoDocumento = async () => { const d = Visor.documento(); if (!d) return 
 function formularioDatos(c, info, alTerminar) {
   const campo = (id, clave, v) => `<label class="cv-campo"><span>${eh(t(clave))}</span><input id="${id}" type="text" value="${eh(v || "")}"></label>`;
   c.insertAdjacentHTML("beforeend",
-    campo("dt-titulo", "prTitulo", info.Title) + campo("dt-autor", "prAutor", info.Author) +
+    campo("dt-titulo", "dtTitulo", info.Title) + campo("dt-autor", "prAutor", info.Author) +
     campo("dt-asunto", "dtAsunto", info.Subject) + campo("dt-claves", "dtClaves", info.Keywords) +
     `<div class="org-fila"><button id="dt-guardar" class="primario">${eh(t("dtGuardar"))}</button></div>` +
     `<div class="org-fila"><button id="dt-borrar" class="peligro">${eh(t("dtBorrar"))}</button></div>`);

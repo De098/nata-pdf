@@ -383,14 +383,17 @@ function barrer(d, L) {
   ctx.enumerateIndirectObjects().forEach(([ref]) => { if (!vistos.has(ref.tag)) ctx.delete(ref); });
 }
 
-async function aplicarCensura() {
-  if (ocupadoCen || ocupadoOrg || !Visor.abierto() || !esPdf) return;
+/** Devuelve true si se ha aplicado. sinPreguntar: ya se ha preguntado antes (al guardar o salir, organizar.js). */
+async function aplicarCensura(sinPreguntar) {
+  if (ocupadoCen || ocupadoOrg || !Visor.abierto() || !esPdf) return false;
   const todas = lista();
-  if (!todas.length) { aviso(t("cenNada")); return; }
+  if (!todas.length) { aviso(t("cenNada")); return false; }
   const npag = new Set(todas.map(c => c.pag)).size;
-  const r = await dialogo({ titulo: t("cenAplicarTitulo"), texto: t("cenAplicarTexto", npag),
-    botones: [{ texto: t("cancelar"), valor: null }, { texto: t("cenAplicar"), valor: "ok", clase: "peligro" }] });
-  if (r.boton !== "ok") return;
+  if (sinPreguntar !== true) {   // (desde un botón llega el evento del clic: se pregunta)
+    const r = await dialogo({ titulo: t("cenAplicarTitulo"), texto: t("cenAplicarTexto", npag),
+      botones: [{ texto: t("cancelar"), valor: null }, { texto: t("cenAplicar"), valor: "ok", clase: "peligro" }] });
+    if (r.boton !== "ok") return false;
+  }
   if (window.vaciarAnotar) await window.vaciarAnotar();   // un trazo a medias se escribe antes
   const cajas = lista().slice();   // por si cambió algo mientras tanto
   const porPag = new Map();
@@ -402,7 +405,7 @@ async function aplicarCensura() {
     d = await abrirParaConvertir();
     let k = 0;
     for (const [pag, cs] of porPag) { progreso(t("cvPagX", ++k, porPag.size)); prep.set(pag, await prepararPagina(d, pag, cs)); }
-  } catch (e) { aviso(t("cvError")); return; }
+  } catch (e) { aviso(t("cvError")); return false; }
   finally { ocupadoCen = false; ocupado(false); if (d) d.destroy(); }
 
   const guardados = lista().splice(0);   // se vacían ANTES, para que editarDoc no avise de que «se han quitado»
@@ -471,7 +474,11 @@ async function aplicarCensura() {
   });
   if (ok) { refrescar(); aviso(t("cenHecho", prep.size)); }
   else { lista().push(...guardados); refrescar(); }
+  return !!ok;
 }
+// organizar.js: recuadros sin aplicar al guardar o al dejar el documento (lo tapado seguiría en el PDF)
+window.censurasPendientes = () => (Visor.abierto() && esPdf ? lista().length : 0);
+window.aplicarCensuraYa = () => aplicarCensura(true);
 
 // organizar.js la llama tras cualquier cambio del documento o deshacer/rehacer: los pendientes van por número de página
 // y, si se mueven o borran páginas, caerían en otra. Más vale quitarlos y avisar.

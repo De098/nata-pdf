@@ -158,8 +158,12 @@ const Visor = (() => {
       const p = P[i];
       p.txt = null; p.items = null; p.offs = null;   // el texto de la búsqueda de esa página puede haber cambiado
       if (p.mini && p.mini.firstChild) dibujarMini(i, true);   // la miniatura nueva sustituye a la vieja cuando está lista
-      if (!p.vivo) { if (p.viejo || p.tarea) liberar(i); return; }
-      if (i < desde || i > hasta) { liberar(i); return; }   // fuera de la zona que se ve: se pintará al volver a ella
+      // fuera de la zona que se ve (o sin pintar): se pintará al volver a ella, ya con el contenido nuevo. Las vistas previas de
+      // Anotar viven en su capa (no en la página) y liberar() no las quita: se quitan aquí para que no queden duplicadas.
+      const quitarPrevias = () => lienzo.querySelectorAll(`.previa-edicion[data-pag="${i}"]`).forEach(x => x.remove());
+      const soltar = () => { liberar(i); quitarPrevias(); };
+      if (!p.vivo) { if (p.viejo || p.tarea) liberar(i); quitarPrevias(); return; }
+      if (i < desde || i > hasta) { soltar(); return; }
       p.refrescar = true; p.rehacer = true;
       if (!cola.includes(i)) cola.push(i);
     });

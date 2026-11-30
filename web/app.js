@@ -129,7 +129,7 @@ function aviso(texto) {
 }
 
 let cierraDialogo = null;
-/** Diálogo en caja de abajo. o: {titulo, texto, campo:{valor, tipo}, botones:[{texto, valor, clase}]}. Devuelve {boton, valor} (boton=null si se cierra). */
+/** Diálogo en caja en medio de la pantalla. o: {titulo, texto, campo:{valor, tipo}, botones:[{texto, valor, clase}]}. Devuelve {boton, valor} (boton=null si se cierra). */
 function dialogo(o) {
   return new Promise(res => {
     const caja = $("caja-dialogo");

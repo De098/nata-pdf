@@ -510,7 +510,7 @@ const Visor = (() => {
     if (rehacer) {   // recargar(): el contenido de la página cambió; se quitan las capas viejas (texto, notas, enlaces y las vistas previas de lo recién puesto)
       p.diferida = false;
       if (p.capa) { try { p.capa.cancel(); } catch (er) { /* ya terminada */ } p.capa = null; }
-      p.el.querySelectorAll(":scope > .textLayer, :scope > .nota-pdf, :scope > .texto-anot, :scope > .enlace-pdf, :scope > .previa-edicion").forEach(x => x.remove());
+      p.el.querySelectorAll(":scope > .textLayer, :scope > .sel-pintada, :scope > .nota-pdf, :scope > .texto-anot, :scope > .enlace-pdf, :scope > .previa-edicion").forEach(x => x.remove());
       lienzo.querySelectorAll(`.previa-edicion[data-pag="${i}"]`).forEach(x => x.remove());   // formas y trazos de Anotar (viven en su capa, no en la página)
       capaTexto(i, page, vp, e, mi);
     // la capa de texto son cientos de elementos: se monta cuando se para el desplazamiento (sin ocupar el hueco de pintado)
@@ -544,6 +544,8 @@ const Visor = (() => {
       const capa = new pdfjs.TextLayer({ textContentSource: page.streamTextContent(), container: div, viewport: vp });
       p.capa = capa; await capa.render();
       rellenarHuecosTexto(capa.textDivs);
+      // «fin de contenido» (como el visor de pdf.js): al arrastrar por zonas en blanco la selección no salta al final de la hoja
+      const fin = document.createElement("div"); fin.className = "endOfContent"; div.appendChild(fin);
       if (p.vivo && p.token === mi) resaltar(i);
     } catch (er) { /* sin texto: no pasa nada */ }
     if (p.vivo && p.token === mi) pintarNotas(page, vp, p, mi);
@@ -566,6 +568,105 @@ const Visor = (() => {
     }
     cambios.forEach(([s, f]) => { s.style.transform = (s.style.transform ? s.style.transform + " " : "") + `scaleX(${f.toFixed(4)})`; });
   }
+
+  /* ---- Selección de texto pintada por renglones ----
+   * El azul del navegador va span a span: cada trozo con su altura (negrita, otra letra), rayas más oscuras donde dos se pisan
+   * (es semitransparente) y huecos donde no llegan. Se esconde ese azul (CSS) y se pinta aquí: un rectángulo por renglón,
+   * todos de la misma altura, y los renglones seguidos se juntan sin raya ni hueco entre ellos (como un procesador de textos).
+   * Además, mientras se arrastra, el «fin de contenido» se mueve detrás del span donde está el extremo de la selección
+   * (el mismo truco del visor de pdf.js): así, al pasar por blanco entre renglones o al margen, no se marca media hoja de golpe. */
+  let rangoPrevio = null, pintaPend = 0;
+  const capasDe = () => (lienzo ? [...lienzo.querySelectorAll(".textLayer")] : []);
+  let arrastrando = false;
+  function soltarFin(capa) {
+    const fin = capa.querySelector(".endOfContent");
+    if (fin && fin !== capa.lastChild) capa.appendChild(fin);
+    capa.classList.remove("selecting");
+  }
+  function moverFin(sel) {
+    if (!arrastrando) return;   // solo con el ratón o el dedo apretados (con el teclado no hace falta)
+    const capas = capasDe();
+    if (!sel || !sel.rangeCount) { capas.forEach(soltarFin); rangoPrevio = null; return; }
+    const rg = sel.getRangeAt(0);
+    capas.forEach(c => { if (rg.intersectsNode(c)) c.classList.add("selecting"); else soltarFin(c); });
+    // ¿se está moviendo el principio o el final? (al arrastrar hacia atrás cambia el principio)
+    const alPrincipio = rangoPrevio && (rg.compareBoundaryPoints(Range.END_TO_END, rangoPrevio) === 0
+      || rg.compareBoundaryPoints(Range.START_TO_END, rangoPrevio) === 0);
+    let ancla = alPrincipio ? rg.startContainer : rg.endContainer;
+    if (ancla.nodeType === Node.TEXT_NODE) ancla = ancla.parentNode;
+    const capa = ancla && ancla.parentElement && ancla.parentElement.closest(".textLayer");
+    const fin = capa && capa.querySelector(".endOfContent");
+    if (fin && ancla !== fin && ancla.parentElement === capa) capa.insertBefore(fin, alPrincipio ? ancla : ancla.nextSibling);
+    rangoPrevio = rg.cloneRange();
+  }
+  function pintarSeleccion() {
+    pintaPend = 0;
+    if (!lienzo) return;
+    lienzo.querySelectorAll(".sel-pintada").forEach(x => x.remove());
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount || sel.isCollapsed) return;
+    const rg = sel.getRangeAt(0);
+    capasDe().forEach(capa => {
+      if (!rg.intersectsNode(capa) || /^(90|270)$/.test(capa.dataset.mainRotation || "")) return;   // girada: se queda el azul normal
+      const pag = capa.parentElement, rp = pag.getBoundingClientRect();
+      const k = rp.width / (pag.offsetWidth || rp.width) || 1;   // la hoja puede ir estirada (zoom con la imagen vieja)
+      const cajas = [];
+      capa.querySelectorAll(":scope > span").forEach(s => {
+        if (!s.textContent || !rg.intersectsNode(s)) return;
+        const ini = s.contains(rg.startContainer), fin = s.contains(rg.endContainer);
+        let lista;
+        if (!ini && !fin) lista = [s.getBoundingClientRect()];   // span entero (con el ensanche hasta el siguiente)
+        else {
+          const r2 = document.createRange(); r2.selectNodeContents(s);
+          if (ini) r2.setStart(rg.startContainer, rg.startOffset);
+          if (fin) r2.setEnd(rg.endContainer, rg.endOffset);
+          lista = [...r2.getClientRects()];
+        }
+        lista.forEach(b => { if (b.width > 0.5 && b.height > 0.5)
+          cajas.push({ l: (b.left - rp.left) / k, r: (b.right - rp.left) / k, t: (b.top - rp.top) / k, b: (b.bottom - rp.top) / k }); });
+      });
+      if (!cajas.length) return;
+      // 1) renglones: cajas que se solapan en vertical al menos la mitad de la más baja
+      cajas.sort((a, b) => a.t - b.t || a.l - b.l);
+      const lineas = [];
+      cajas.forEach(c => {
+        const h = c.b - c.t;
+        const L = lineas.find(L => Math.min(L.b, c.b) - Math.max(L.t, c.t) >= Math.min(h, L.b - L.t) * 0.5);
+        if (L) { L.t = Math.min(L.t, c.t); L.b = Math.max(L.b, c.b); L.c.push(c); } else lineas.push({ t: c.t, b: c.b, c: [c] });
+      });
+      // 2) dentro del renglón, trozos seguidos se juntan (huecos de palabra); un hueco grande (otra columna) los separa
+      lineas.forEach(L => {
+        const alto = L.b - L.t; L.c.sort((a, b) => a.l - b.l); L.seg = [];
+        L.c.forEach(c => { const u = L.seg[L.seg.length - 1]; if (u && c.l - u.r <= alto * 1.2) u.r = Math.max(u.r, c.r); else L.seg.push({ l: c.l, r: c.r }); });
+      });
+      // 3) renglones seguidos que se tocan casi: se encuentran a medio camino (sin hueco blanco ni franja doble)
+      lineas.sort((a, b) => a.t - b.t);
+      for (let n = 0; n < lineas.length - 1; n++) {
+        const A = lineas[n], B = lineas[n + 1], hueco = B.t - A.b, alto = Math.min(A.b - A.t, B.b - B.t);
+        const enfrente = A.seg.some(a => B.seg.some(b => Math.min(a.r, b.r) > Math.max(a.l, b.l)));
+        if (enfrente && hueco < alto * 0.8) { const m = (A.b + B.t) / 2; A.b = m; B.t = m; }
+      }
+      const capaSel = document.createElement("div"); capaSel.className = "sel-pintada";
+      lineas.forEach(L => L.seg.forEach(s => {
+        const d = document.createElement("div"), t = Math.round(L.t), l = Math.floor(s.l);
+        d.style.cssText = `left:${l}px;top:${t}px;width:${Math.ceil(s.r) - l}px;height:${Math.round(L.b) - t}px`;
+        capaSel.appendChild(d);
+      }));
+      capa.before(capaSel);   // debajo de la capa de texto, encima de la imagen de la hoja
+    });
+  }
+  document.addEventListener("selectionchange", () => {
+    const sel = window.getSelection();
+    moverFin(sel);
+    if (!pintaPend) pintaPend = requestAnimationFrame(pintarSeleccion);
+  });
+  document.addEventListener("pointerdown", e => {
+    const c = e.target.closest && e.target.closest(".textLayer");
+    if (c) { c.classList.add("selecting"); arrastrando = true; rangoPrevio = null; }
+  }, true);
+  const acabarArrastre = () => { if (!arrastrando) return; arrastrando = false; capasDe().forEach(soltarFin); rangoPrevio = null; };
+  document.addEventListener("pointerup", acabarArrastre, true);
+  window.addEventListener("blur", acabarArrastre);
 
   /** Las notas (anotaciones /Text) pdf.js no las pinta en el lienzo: se pone su icono encima y al tocarlo se lee el texto. */
   async function pintarNotas(page, vp, p, mi, quitarAntes) {
@@ -663,7 +764,7 @@ const Visor = (() => {
   /** La escala cambió: se queda solo la imagen vieja (se estira con el marco) hasta que se pinte la nueva. */
   function caducar(i) {
     const p = P[i]; parar(p);
-    p.el.querySelectorAll(".textLayer, .nota-pdf, .texto-anot, .enlace-pdf").forEach(e => e.remove());
+    p.el.querySelectorAll(".textLayer, .sel-pintada, .nota-pdf, .texto-anot, .enlace-pdf").forEach(e => e.remove());
     p.viejo = !!p.el.querySelector("canvas, img");
   }
   function liberar(i) {

@@ -170,9 +170,14 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 /* capa de texto de pdf.js: transparente pero seleccionable */
 .textLayer { position: absolute; top: 0; right: 0; bottom: 0; left: 0; overflow: clip; line-height: 1; transform-origin: 0 0; text-align: initial; opacity: 1; -webkit-text-size-adjust: none; text-size-adjust: none; }
 .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0 0; }
-.textLayer ::selection { background: color-mix(in srgb, var(--acento) 38%, transparent); }   /* el azul de acento de la app, suave para que el texto se lea */
-.textLayer span::selection { background: color-mix(in srgb, var(--acento) 38%, transparent); }
-.textLayer .endOfContent { display: block; position: absolute; top: 100%; right: 0; bottom: 0; left: 0; z-index: 0; cursor: default; user-select: none; }
+.textLayer :is(span, br) { z-index: 1; }
+/* el azul del navegador sale span a span (alturas distintas, rayas y huecos): se esconde y visor.js lo pinta por renglones */
+.textLayer ::selection, .textLayer span::selection { background: transparent; }
+.textLayer:is([data-main-rotation="90"], [data-main-rotation="270"]) ::selection { background: color-mix(in srgb, var(--acento) 38%, transparent); }
+.sel-pintada { position: absolute; inset: 0; pointer-events: none; user-select: none; -webkit-user-select: none; mix-blend-mode: multiply; }
+.sel-pintada > div { position: absolute; background: color-mix(in srgb, var(--acento) 32%, #fff); }   /* multiplicar: la letra sigue igual de negra */
+.textLayer .endOfContent { display: block; position: absolute; top: 100%; right: 0; bottom: 0; left: 0; z-index: 0; cursor: default; user-select: none; -webkit-user-select: none; }
+.textLayer.selecting .endOfContent { top: 0; }   /* mientras se arrastra tapa el blanco: la selección no salta (visor.js) */
 /* páginas giradas: la capa de texto gira con la página (reglas de pdf.js) */
 .textLayer[data-main-rotation="90"] { transform: rotate(90deg) translateY(-100%); }
 .textLayer[data-main-rotation="180"] { transform: rotate(180deg) translate(-100%, -100%); }

@@ -441,12 +441,12 @@ body.con-raton .an-hit { pointer-events: none; }
 #ajustes .seccion + .grupo { margin-top: -4px; }
 
 /* ---------- aviso corto ---------- */
-/* los avisos y los diálogos pequeños salen en el CENTRO de la pantalla (antes, abajo del todo) */
-#aviso { position: fixed; left: 0; right: 0; margin: 0 auto; width: max-content; top: 50%; transform: translateY(-50%); pointer-events: none; z-index: 40; background: var(--tarjeta);
-  border: 2px solid var(--borde); border-radius: 12px; padding: 8px 16px; box-shadow: 0 6px 24px rgba(0,0,0,.2); max-width: 90%; text-align: center; }
-/* PC: el aviso sale ARRIBA en medio, justo bajo las pestañas, con el borde de color para que se vea sin tapar la hoja */
+/* los avisos salen ARRIBA en medio, bajo la cabecera (y bajo la barra de estado del móvil), con borde de color: se ven sin tapar la hoja */
+#aviso { position: fixed; left: 0; right: 0; margin: 0 auto; width: max-content; top: calc(64px + env(safe-area-inset-top)); pointer-events: none; z-index: 40; background: var(--tarjeta);
+  font-weight: 600; border: 2px solid var(--acento); border-radius: 12px; padding: 8px 16px; box-shadow: 0 6px 24px rgba(0,0,0,.2); max-width: 90%; text-align: center; }
+/* PC: justo bajo las pestañas */
 @media (min-width: 900px) and (min-height: 500px), (min-width: 900px) and (not (pointer: coarse)) {
-  #aviso { top: 58px; transform: none; border-color: var(--acento); font-weight: 600; }
+  #aviso { top: 58px; }
 }
 #cargando { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; background: rgba(0,0,0,.25); display: flex; align-items: center; justify-content: center; }
 #cargando span { background: var(--tarjeta); border: 2px solid var(--borde); border-radius: 12px; padding: 10px 20px; font-weight: 700; }

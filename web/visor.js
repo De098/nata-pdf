@@ -543,9 +543,28 @@ const Visor = (() => {
     try {
       const capa = new pdfjs.TextLayer({ textContentSource: page.streamTextContent(), container: div, viewport: vp });
       p.capa = capa; await capa.render();
+      rellenarHuecosTexto(capa.textDivs);
       if (p.vivo && p.token === mi) resaltar(i);
     } catch (er) { /* sin texto: no pasa nada */ }
     if (p.vivo && p.token === mi) pintarNotas(page, vp, p, mi);
+  }
+
+  /** La selección de pdf.js sale a trozos (huecos entre palabras y entre negrita y normal) porque cada span pinta solo su texto.
+   *  El texto es transparente, así que se ensancha cada span hasta tocar al siguiente de su misma línea (solo se estira su escala
+   *  horizontal, no cambia la posición ni lo que se copia). Primero se mide todo y luego se escribe, para no forzar el diseño por span. */
+  function rellenarHuecosTexto(spans) {
+    if (!spans || spans.length < 2) return;
+    const r = spans.map(s => (s.isConnected && s.textContent ? s.getBoundingClientRect() : null));
+    const cambios = [];
+    for (let k = 0; k < spans.length - 1; k++) {
+      const a = r[k], b = r[k + 1];
+      if (!a || !b || a.width < 1 || a.height < 1) continue;
+      const solape = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (solape < Math.min(a.height, b.height) * 0.6) continue;   // otra línea
+      const hueco = b.left - a.right;
+      if (hueco > 0.2 && hueco < a.height * 1.5) cambios.push([spans[k], (a.width + hueco) / a.width]);
+    }
+    cambios.forEach(([s, f]) => { s.style.transform = (s.style.transform ? s.style.transform + " " : "") + `scaleX(${f.toFixed(4)})`; });
   }
 
   /** Las notas (anotaciones /Text) pdf.js no las pinta en el lienzo: se pone su icono encima y al tocarlo se lee el texto. */

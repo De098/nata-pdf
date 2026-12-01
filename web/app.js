@@ -500,6 +500,7 @@ function menuVisor(boton) {
       { texto: t("dtMenu"), icono: "props", desactivado: !esPdf, accion: abrirDatosCaja },
       { texto: t("adTitulo"), icono: "adjunto", desactivado: !esPdf, accion: abrirAdjuntosCaja }
     ]),
+    { texto: t("convertir"), icono: "convertir", desactivado: !doc, accion: () => abrirGrupo("convertir") },
     { texto: t("noLista"), icono: "notaan", desactivado: !esPdf, accion: () => Notas.abrirLista() },
     { texto: t(AJ.hojaOscura ? "hojaClara" : "hojaOscura"), icono: "ver", accion: () => { AJ.hojaOscura = !AJ.hojaOscura; guardarAjustes(); aplicarAjustes(); } },
     { texto: t(AJ.libro ? "vistaUna" : "vistaLibro"), icono: "libro", desactivado: !esPdf || Visor.total() < 2, accion: () => { AJ.libro = !AJ.libro; guardarAjustes(); aplicarAjustes(); } },
@@ -616,6 +617,7 @@ function pintarGrupos() {
   refrescarBotonesHist();
   ponerMinis(minisVisibles());
   Object.keys(GRUPOS).forEach(id => {
+    if (id === "convertir") return;   // 1-dic: «Convertir» no va en la fila, está en el menú ⋮ (pedido por D)
     const b = document.createElement("button");
     b.dataset.g = id; b.className = (id === grupoAbierto ? "este" : "") + (id === "anotar" ? " solo-movil" : "");   // PC: Anotar no tiene pestaña, sus herramientas van a la derecha de esta fila
     b.innerHTML = ic(GRUPOS[id].icono) + `<span>${eh(t(id))}</span>`;

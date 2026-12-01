@@ -18,6 +18,8 @@ permissions:
 
 jobs:
   compilar:
+    # Las pre-releases (la beta de Windows para el probador) no llevan instaladores automáticos
+    if: ${{ github.event_name != 'release' || !github.event.release.prerelease }}
     strategy:
       fail-fast: false
       matrix:

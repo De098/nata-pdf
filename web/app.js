@@ -217,6 +217,47 @@ function menu(boton, items, enPunto) {
 function fueraMenu(e) { if (!$("menu").contains(e.target) && !(menuBoton && menuBoton.contains && menuBoton.contains(e.target))) cerrarMenu(); }
 function cerrarMenu() { document.removeEventListener("pointerdown", fueraMenu, true); if (cierraMenu) cierraMenu(); }
 
+// ---------------------------------------------------------------- desplegables con el aspecto de la app
+// Los <select> abrían la lista del sistema (azul chillón, esquinas rectas, otra letra). Aquí se corta esa
+// lista y se saca la de menu(); al elegir se cambia el select y se lanzan «input» y «change» como antes,
+// así que cada herramienta sigue igual sin tocarla. Vale para todos, también los que se crean más tarde.
+function abrirSelect(s, conTeclado) {
+  const items = Array.from(s.options).filter(o => !o.hidden).map(o => ({
+    texto: o.textContent, desactivado: o.disabled, clase: o.selected ? "este" : "",
+    accion: () => {
+      if (s.selectedIndex === o.index) return;
+      s.selectedIndex = o.index;
+      s.dispatchEvent(new Event("input", { bubbles: true }));
+      s.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  }));
+  menu(s, items);
+  if (menuBoton !== s) return;   // era el mismo desplegable abierto: se ha cerrado
+  const este = $("menu").querySelector("button.este");
+  if (este) { este.scrollIntoView({ block: "nearest" }); if (conTeclado) este.focus(); }
+  else if (conTeclado) { const b = $("menu").querySelector("button:not(:disabled)"); if (b) b.focus(); }
+}
+document.addEventListener("mousedown", e => {
+  const s = e.target.closest && e.target.closest("select");
+  if (!s || e.button !== 0 || s.disabled || s.multiple || s.size > 1) return;
+  e.preventDefault();   // sin esto sale también la lista del sistema
+  abrirSelect(s, false);
+}, true);
+document.addEventListener("keydown", e => {
+  const s = e.target;
+  if (s.tagName === "SELECT" && !s.multiple && (e.key === "Enter" || e.key === " " || e.key === "F4" || (e.altKey && e.key === "ArrowDown"))) {
+    e.preventDefault(); e.stopPropagation(); abrirSelect(s, true); return;
+  }
+  // flechas dentro del menú abierto: pasar de una opción a otra
+  const m = $("menu");
+  if (!m.hidden && m.contains(document.activeElement) && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+    const bs = Array.from(m.querySelectorAll("button:not(:disabled)"));
+    const i = bs.indexOf(document.activeElement);
+    const b = bs[(i + (e.key === "ArrowDown" ? 1 : -1) + bs.length) % bs.length];
+    if (b) { e.preventDefault(); e.stopPropagation(); b.focus(); }
+  }
+}, true);
+
 // ---------------------------------------------------------------- pantallas y botón atrás
 // Ajustes es una ventana encima de la pantalla que hubiera (Inicio o Visor): mientras está abierta cuenta como la activa.
 const pantallaBase = () => ["inicio", "visor", "crear", "escanear"].find(p => !$(p).hidden);

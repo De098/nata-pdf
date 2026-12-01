@@ -38,10 +38,11 @@ function herramientasFirmar(c) {
     `<div class="org-fila"><input class="texto" id="fir-texto" type="text" placeholder="${eh(t("firTextoPH"))}">${b("fir-poner-texto", t("firPonerTexto"))}</div>` +
     `<div class="org-fila">${b("fir-fecha", t("firFecha", fechaHoy()))}</div>` +
     `<div class="org-fila">${b("fir-si", "✓", "fir-marca")}${b("fir-no", "✗", "fir-marca")}</div>` +
+    FirmaDigital.seccionBandeja() +   // firma con certificado (.p12), firmadigital.js
     `<h3 class="ap-tit">${eh(t("hdSellos"))}</h3>` +
     `<div class="org-fila">${b("fir-sellos", t("hdPonerSello"))}</div>` +
-    (Plataforma.puedeCifrar ? `<h3 class="ap-tit">${eh(t("prSeccion"))}</h3>` + (proteccion ? `<p class="nota">${eh(t("prProtegidoCorto"))}</p>` : "") +
-      `<div class="org-fila">${b("fir-proteger", t(proteccion ? "prCambiarCorto" : "prPonerCorto"))}</div>` : "") +
+    `<h3 class="ap-tit">${eh(t("prSeccion"))}</h3>` + (Plataforma.puedeCifrar && proteccion ? `<p class="nota">${eh(t("prProtegidoCorto"))}</p>` : "") +
+      `<div class="org-fila">${Plataforma.puedeCifrar ? b("fir-proteger", t(proteccion ? "prCambiarCorto" : "prPonerCorto")) : ""}${b("fir-limpiar", t("lpBotonBandeja"))}</div>` +   // limpiar.js
     `<h3 class="ap-tit">${eh(t("hdForms"))}</h3>` +
     (soloLectura ? "" : `<div class="org-fila">${b("fir-crearform", t("cfCrear"))}</div>`) +
     `<div id="fir-form"><p class="nota">${eh(t("firBuscando"))}</p></div>`);
@@ -58,6 +59,8 @@ function herramientasFirmar(c) {
   $("fir-fecha").onclick = () => contarUso("fecha") || empezarColocar({ tipo: "texto", texto: fechaHoy() });
   if ($("fir-crearform")) $("fir-crearform").onclick = () => { contarUso("crearform"); abrirVista("firmar", "crearform"); };
   $("fir-sellos").onclick = () => abrirVista("firmar", "sellos");
+  FirmaDigital.enlazarBandeja();
+  $("fir-limpiar").onclick = () => abrirVista("firmar", "limpiar");
   if ($("fir-proteger")) $("fir-proteger").onclick = () => { contarUso("proteger"); abrirVista("firmar", "proteger"); };
   $("fir-si").onclick = () => contarUso("marcas") || empezarColocar({ tipo: "si" });
   $("fir-no").onclick = () => contarUso("marcas") || empezarColocar({ tipo: "no" });
@@ -399,6 +402,7 @@ function ponerPrevia(c) {
 async function fijarCaja() {
   if (!caja) return;
   const { item, pag, fx, fy, fw, fh } = caja;
+  if (item.alFijar) { cancelarColocacion(); await item.alFijar({ pag, fx, fy, fw, fh }); return; }   // firma digital: el recuadro solo dice dónde va
   // lo recién puesto se queda a la vista, pegado a la página, hasta que el visor termine de repintarla (el visor lo quita): se ve al instante
   const previa = item.tipo === "campo" ? null : ponerPrevia(caja);
   cancelarColocacion();

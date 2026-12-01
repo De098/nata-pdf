@@ -821,3 +821,23 @@ body.completa #cpsalir { display: block; position: absolute; z-index: 30; top: c
 body.completa #cpsalir.ver { opacity: 1; pointer-events: auto; }
 /* sin estado «pulsado» pegado en el botón que abrió un menú: solo se ve el menú */
 button.menu-abierto { background: var(--sel); }
+
+/* ---------- 1-dic: firmas digitales (panel «Firmas») y recetas de pasos ---------- */
+.fd-item, .rc-item { display: grid; gap: 3px; padding: 8px 10px; margin-bottom: 8px; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 10px; }
+.fd-item span, .fd-item small, .rc-item small { overflow-wrap: anywhere; }
+.fd-item small, .rc-item small { color: var(--suave); }
+.fd-item b { display: flex; align-items: center; gap: 6px; }
+.fd-ic { display: inline-grid; place-items: center; width: 1.4em; height: 1.4em; border-radius: 50%; color: #fff; font-size: .85em; flex: none; }
+.fd-ok .fd-ic { background: var(--verde); }
+.fd-cambiado .fd-ic { background: var(--rojo); }
+.fd-nose .fd-ic { background: var(--suave); }
+.fd-cambiado b { color: var(--rojo); }
+.fd-item .fd-mal { color: var(--rojo); }
+.rc-item .org-fila { margin-top: 4px; }
+.rc-pasos { margin: 4px 0 8px; padding-left: 1.6em; display: grid; gap: 6px; }
+.rc-pasos li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rc-pasos li > span:first-child { flex: 1 1 8em; font-weight: 600; }
+.rc-pasos select, .rc-pasos input.texto { flex: 1 1 8em; min-width: 0; }
+.rc-botones { display: flex; gap: 4px; }
+.rc-botones button { min-width: 2.2em; padding: 2px 6px; }
+.rc-botones button:disabled { opacity: .35; }

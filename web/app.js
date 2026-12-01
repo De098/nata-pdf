@@ -86,13 +86,31 @@ const ICO = (() => {
     encabezado: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(15, 12, 33, AC, 3.4) + l(16, 24, 32) + l(16, 29, 28) + l(15, 37, 33, AC, 3.4)),
     sello: svg48(`<rect x="6" y="12" width="36" height="24" rx="7" fill="#FFFFFF" stroke="${AC}" stroke-width="3.6"/><rect x="11" y="17" width="26" height="14" rx="4" fill="none" stroke="${C}" stroke-width="2.4"/>` + l(16, 24, 32, G, 3.2)),
     candado: svg48(`<path d="M15,21 V15 A9,9 0 0 1 33,15 V21" fill="none" stroke="${G}" stroke-width="4" stroke-linecap="round"/><rect x="9" y="21" width="30" height="21" rx="5" fill="#FFFFFF" stroke="${AC}" stroke-width="3.6"/><circle cx="24" cy="30.5" r="3" fill="${C}"/><path d="M24,33 V37" stroke="${C}" stroke-width="3" stroke-linecap="round"/>`),
+    // firma digital con certificado: hoja con un sello redondo y sus dos cintas
+    certificado: svg48(`<rect x="7" y="5" width="28" height="36" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(13, 13, 29) + l(13, 20, 25) +
+      `<path d="M30,34 L27,45 L32,42 L36,46 L37,35" fill="${C}" stroke="${G}" stroke-width="2.4" stroke-linejoin="round"/><circle cx="33" cy="31" r="8" fill="${AC}" stroke="${G}" stroke-width="3"/><path d="M29.5,31 L32,33.5 L36.5,28.5" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`),
+    // limpiar: hoja con una escoba que barre
+    limpiar: svg48(`<rect x="6" y="5" width="26" height="34" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(12, 13, 26) + l(12, 20, 22) +
+      `<path d="M42,8 L30,30" stroke="${G}" stroke-width="3.4" stroke-linecap="round"/><path d="M24,28 L34,33 L30,43 C25,43 20,40 18,37 Z" fill="${C}" stroke="${G}" stroke-width="2.8" stroke-linejoin="round"/><path d="M23,38 L27,33 M27,41 L30,35" stroke="${AC}" stroke-width="2.2" stroke-linecap="round"/>`),
+    // PDF/A: hoja con una «A» grande
+    pdfa: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(16, 12, 32) +
+      `<path d="M17,36 L24,18 L31,36 M19.5,30 H28.5" fill="none" stroke="${AC}" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>`),
+    // tablas a hoja de cálculo: cuadrícula con la fila de arriba marcada
+    tabla: svg48(`<rect x="6" y="8" width="36" height="32" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><rect x="7.7" y="9.7" width="32.6" height="7.3" fill="${C}"/>` +
+      `<path d="M7,17 H41 M7,25 H41 M7,33 H41 M19,9 V39 M30,9 V39" stroke="${G}" stroke-width="2.4"/>`),
+    // póster: una hoja grande partida en cuatro
+    poster: svg48(`<rect x="5" y="5" width="38" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><path d="M24,6 V42 M6,24 H42" stroke="${AC}" stroke-width="2.6" stroke-dasharray="3.5 3"/>` +
+      `<path d="M12,34 L19,26 L25,31 L30,25 L37,34" fill="${C}" stroke="${G}" stroke-width="2.4" stroke-linejoin="round"/><circle cx="16" cy="15" r="3.2" fill="${AC}"/>`),
+    // recetas: tres pasos seguidos con flechas
+    recetas: svg48(`<rect x="5" y="6" width="12" height="12" rx="3" fill="#FFFFFF" stroke="${G}" stroke-width="3"/><rect x="31" y="6" width="12" height="12" rx="3" fill="${C}" stroke="${G}" stroke-width="3"/>` +
+      `<rect x="18" y="30" width="12" height="12" rx="3" fill="${AC}" stroke="${G}" stroke-width="3"/><path d="M19,12 H28 M25,9 L28,12 L25,15 M37,20 L28,30 M28,25 V30 H33" fill="none" stroke="${G}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`),
     quitaranot: svg48(`<g transform="rotate(-45 24 24)"><rect x="9" y="15" width="30" height="18" rx="4" fill="${C}" stroke="${G}" stroke-width="3.2"/><path d="M22,15 V33" stroke="${G}" stroke-width="3"/></g>` + l(8, 42, 40, AC, 3.4))
   };
 })();
 const ic = (nombre, clase = "") => `<span class="ico ${clase}">${ICO[nombre]}</span>`;
 
 // ---------------------------------------------------------------- ajustes (localStorage)
-const AJ_DEF = { idioma: "sistema", tema: "claro", letra: "normal", alAbrir: "inicio", nRecientes: "10", tamAbrir: "ancho", pantalla: false, barra: "recordar", barraOri: "horizontal", pestanas: true, hojaOscura: false, libro: false, libroPortada: true, libroRtl: false, equipoLento: null };
+const AJ_DEF = { idioma: "sistema", tema: "claro", letra: "normal", alAbrir: "inicio", nRecientes: "10", tamAbrir: "ancho", pantalla: false, barra: "recordar", barraOri: "horizontal", pestanas: true, hojaOscura: false, libro: false, libroPortada: true, libroRtl: false, equipoLento: null, recordarCert: false };
 let AJ = { ...AJ_DEF };
 function cargarAjustes() { try { AJ = { ...AJ_DEF, ...JSON.parse(localStorage.getItem("nata.ajustes") || "{}") }; } catch (e) { AJ = { ...AJ_DEF }; } }
 function guardarAjustes() { try { localStorage.setItem("nata.ajustes", JSON.stringify(AJ)); } catch (e) { /* sin almacenamiento */ } }
@@ -498,7 +516,9 @@ function menuVisor(boton) {
       { texto: t("pcIndice"), icono: "indice", desactivado: !esPdf, accion: () => { contarUso("indice"); abrirIndiceCaja(); } },
       { texto: t("pcComentarios"), icono: "comentarios", desactivado: !esPdf, accion: abrirComentariosCaja },
       { texto: t("dtMenu"), icono: "props", desactivado: !esPdf, accion: abrirDatosCaja },
-      { texto: t("adTitulo"), icono: "adjunto", desactivado: !esPdf, accion: abrirAdjuntosCaja }
+      { texto: t("adTitulo"), icono: "adjunto", desactivado: !esPdf, accion: abrirAdjuntosCaja },
+      { texto: t("fdFirmas"), icono: "certificado", desactivado: !esPdf, accion: () => FirmaDigital.abrirCajaMovil() },   // en el PC: paneles de la columna derecha
+      { texto: t("rcTitulo"), icono: "recetas", desactivado: !esPdf, accion: () => Recetas.abrirCajaMovil() }
     ]),
     { texto: t("convertir"), icono: "convertir", desactivado: !doc, accion: () => abrirGrupo("convertir") },
     { texto: t("noLista"), icono: "notaan", desactivado: !esPdf, accion: () => Notas.abrirLista() },
@@ -687,6 +707,7 @@ const AJ_IC = {
   inicio: AJ_T('<path d="M4 11l8-7 8 7M6 9.5V20h12V9.5"/>'),
   visor: AJ_T('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
   acerca: AJ_T('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>'),
+  firma: AJ_T('<path d="M6 3h9l4 4v6M6 3v18h7"/><circle cx="17" cy="17" r="3"/><path d="M15.5 19.6L15 23l2-1 2 1-.5-3.4"/>'),
 };
 // 1-dic (D): Tema y Tamaño de letra con botones en vez de desplegables, copiados de los Ajustes de Recordatorios
 // (sol y luna con el estilo de los logos, cuatro «A» de tamaño creciente, nota debajo)
@@ -730,6 +751,10 @@ function pintarAjustes() {
       interruptor("pestanas", "aj_pestanas", "solo-pc") +
       // «Equipo lento»: marcado según lo detectado mientras no se toque; debajo, qué hace y si se puso solo
       `<div class="campo"><label class="calarma"><span>${eh(t("aj_equipoLento"))}<small class="aj-nota">${eh(t(AJ.equipoLento == null && LENTO_AUTO ? "aj_equipoLentoAuto" : "aj_equipoLentoNota"))}</small></span><input type="checkbox" role="switch" data-aj="equipoLento"${equipoLento() ? " checked" : ""}></label></div>` +
+    // firma digital: recordar el certificado (.p12) para no elegirlo cada vez; la contraseña se pide siempre
+    `</div>` + seccion("firma", "aj_firma") + interruptor("recordarCert", "aj_recordarCert") +
+      `<p class="aj-notaseg">${eh(t("aj_recordarCertNota"))}</p>` +
+      (FirmaDigital.recordado() ? `<button class="campo rojo" id="aolvidarcert"><span>${eh(t("aj_olvidarCert", FirmaDigital.recordado()))}</span></button>` : "") +
     // «Acerca de» va aparte: aquí solo la fila; al tocarla se abre su propia ventana (30-nov, D)
     `</div><div class="grupo afila-acerca"><button class="campo" id="ajacerca"><span class="aacerca-nom">${AJ_IC.acerca}<span>${eh(t("aj_acerca"))}</span></span><span class="valor achev"></span></button></div>`;
   $("acuerpo").querySelectorAll("[data-ajseg] button").forEach(b => {
@@ -744,6 +769,9 @@ function pintarAjustes() {
     if (r.boton === "ok") { await Plataforma.borrarRecientes(); pintarRecientes(); aviso(t("borrada")); }
   };
   $("ajacerca").onclick = abrirAcerca;
+  if ($("aolvidarcert")) $("aolvidarcert").onclick = () => { FirmaDigital.olvidar(); aviso(t("aj_certOlvidado")); pintarAjustes(); };
+  const rc = $("acuerpo").querySelector('[data-aj="recordarCert"]');
+  if (rc) rc.addEventListener("change", () => { if (!rc.checked && FirmaDigital.recordado()) { FirmaDigital.olvidar(); pintarAjustes(); } });   // al quitarlo se olvida el que hubiera
 }
 // «Acerca de»: su propia ventana encima de Ajustes; «Cerrar», tocar fuera, Escape o atrás la cierran (solo a ella)
 function abrirAcerca() { $("acercaver").textContent = t("aj_version") + " " + VERSION; $("acercadlg").hidden = false; }
@@ -791,6 +819,8 @@ const HERRAMIENTAS = {
   encabezado: { grupo: "anotar", ic: "encabezado", nom: "hdEncab", vista: "encabezado" },
   quitaranot: { grupo: "anotar", ic: "quitaranot", nom: "hdQuitarAnot", el: "an-limpiar" },
   formulario: { grupo: "firmar", ic: "editar", nom: "h_formulario", el: "fir-form" },
+  firmadigital: { grupo: "firmar", ic: "certificado", nom: "fdSeccion", el: "fir-digital" },
+  limpiar: { grupo: "firmar", ic: "limpiar", nom: "lpTitulo", vista: "limpiar" },
   firma: { grupo: "firmar", ic: "firmar", nom: "h_firma", el: "fir-lienzo" },
   ponertexto: { grupo: "firmar", ic: "textoan", nom: "firPonerTexto", el: "fir-poner-texto" },
   fecha: { grupo: "firmar", ic: "pagina", nom: "h_fecha", el: "fir-fecha" },
@@ -802,10 +832,13 @@ const HERRAMIENTAS = {
   reparar: { grupo: "convertir", ic: "reparar", nom: "rpHerr", vista: "reparar" },
   epub: { grupo: "convertir", ic: "epub", nom: "epHerr", vista: "epub" },
   extraertexto: { grupo: "convertir", ic: "doc", nom: "cvTexto", el: "cv-texto" },
+  tablas: { grupo: "convertir", ic: "tabla", nom: "tbTitulo", vista: "tablas" },
+  pdfa: { grupo: "convertir", ic: "pdfa", nom: "paTitulo", vista: "pdfa" },
   gris: { grupo: "convertir", ic: "ver", nom: "cvGris", el: "cv-gris" },
   comprimir: { grupo: "convertir", ic: "convertir", nom: "cvComprimir", vista: "comprimir" },
   unir: { grupo: "crear", ic: "organizar", nom: "unir" },
   imponer: { grupo: "convertir", ic: "organizar", nom: "imTitulo", vista: "imponer" },
+  poster: { grupo: "convertir", ic: "poster", nom: "poTitulo", vista: "poster" },
   imgs: { grupo: "crear", ic: "imagen", nom: "deImagenes" },
   escanear: { grupo: "crear", ic: "escanear", nom: "escanear" }
 };

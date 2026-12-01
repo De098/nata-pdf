@@ -14,6 +14,7 @@ Las herramientas (organizar, anotar, firmar y rellenar, convertir) llegarán en 
   - `web/vendor/pdfjs/`: [pdf.js](https://github.com/mozilla/pdf.js) 4.10.38 (build *legacy*), Apache-2.0, con su `LICENSE`.
   - `web/vendor/pdf-lib/`: [pdf-lib](https://github.com/Hopding/pdf-lib), MIT, con su `LICENSE.md`.
   - `web/vendor/utif/`: [UTIF.js](https://github.com/photopea/UTIF.js) (lectura de TIFF), MIT, con su `LICENSE.txt`.
+  - `web/vendor/forge/`: [node-forge](https://github.com/digitalbazaar/forge) 1.4.4 (certificados .p12 y firma digital), BSD-3-Clause, con su `LICENSE`.
   - `web/vendor/pako/`: [pako](https://github.com/nodeca/pako) 2.1.0, solo `pako_inflate` (TIFF con Deflate), MIT y Zlib, con su `LICENSE.txt`.
   - Fuente Nunito (SIL OFL 1.1): `web/nunito-LICENCIA.txt`.
 - `android/`: proyecto Gradle (Kotlin, WebView, sin AndroidX ni permiso de internet). Los assets salen de `../web`.
@@ -33,4 +34,4 @@ Sirve `web/` con cualquier servidor estático (los módulos de pdf.js no funcion
 
 ## Licencia
 
-GPL-3.0-or-later (ver `LICENSE`). Librerías incluidas: pdf.js (Apache-2.0), pdf-lib, UTIF.js y pako (MIT; pako también Zlib), todas compatibles con la GPL-3.0.
+GPL-3.0-or-later (ver `LICENSE`). Librerías incluidas: pdf.js (Apache-2.0), pdf-lib, UTIF.js y pako (MIT; pako también Zlib), node-forge (BSD-3-Clause), todas compatibles con la GPL-3.0.

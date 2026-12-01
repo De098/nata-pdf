@@ -165,6 +165,7 @@ const incrementales = new WeakSet();   // bytes con actualizaciones incrementale
 /** Lo que se escribe en disco: si lleva actualizaciones incrementales, reescrito entero (sin las versiones viejas de lo cambiado). */
 async function bytesCompactos(b) {
   if (!b || !incrementales.has(b)) return b;
+  if (typeof FirmaDigital !== "undefined" && FirmaDigital.tieneByteRange(b)) return b;   // PDF firmado: reescribirlo rompería sus firmas
   try {
     const L = await cargarPdfLib();
     const c = docListo && docListo.bytes === b ? docListo.d : await L.PDFDocument.load(b, { updateMetadata: false });

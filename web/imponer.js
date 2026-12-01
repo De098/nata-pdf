@@ -106,3 +106,82 @@ async function crearImpuesto() {
   } catch (e) { aviso(t("cvError")); }
   finally { ocupadoCv = false; ocupado(false); }
 }
+
+// ---------------------------------------------------------------- póster: una página repartida en varias hojas (vista «poster» de Convertir)
+// La página se agranda hasta ocupar cols × filas hojas y cada hoja lleva su trozo (recortado, sin rasterizar). Cada hoja deja un margen
+// que las impresoras no pueden imprimir; con «solape» los trozos se repiten un poco por el borde para pegarlos encima. En el margen
+// va una raya fina por donde cortar y «fila, columna» para saber dónde va cada una.
+const MARGEN_PO = 28.35;   // 1 cm
+/** Medidas del póster: escala, hoja (horizontal o vertical, la que deje la página más grande) y paso de cada trozo. */
+function medidasPoster(vw, vh, cols, filas, hoja, solape) {
+  const [a, b] = HOJAS_IM[hoja] || HOJAS_IM.a4;
+  let mejor = null;
+  for (const [W, H] of [[a, b], [b, a]]) {
+    const pw = W - 2 * MARGEN_PO, ph = H - 2 * MARGEN_PO, sw = pw - solape, sh = ph - solape;
+    const s = Math.min((cols * sw + solape) / vw, (filas * sh + solape) / vh);
+    if (!mejor || s > mejor.s) mejor = { W, H, pw, ph, sw, sh, s };
+  }
+  return mejor;
+}
+async function posterPdf(L, bytes, i, o) {
+  const src = await L.PDFDocument.load(bytes), out = await L.PDFDocument.create();
+  const p = src.getPage(i), cb = p.getCropBox(), giro = ((p.getRotation().angle % 360) + 360) % 360;
+  const vw = giro % 180 ? cb.height : cb.width, vh = giro % 180 ? cb.width : cb.height;
+  const [emb] = await out.embedPages([p], [{ left: cb.x, bottom: cb.y, right: cb.x + cb.width, top: cb.y + cb.height }]);
+  const m = medidasPoster(vw, vh, o.cols, o.filas, o.hoja, o.solape);
+  const fuente = await out.embedFont(L.StandardFonts.Helvetica), gris = L.rgb(0.6, 0.6, 0.6);
+  // el póster entero queda centrado en el conjunto de hojas
+  const totW = o.cols * m.sw + o.solape, totH = o.filas * m.sh + o.solape;
+  const offX = (totW - vw * m.s) / 2, offY = (totH - vh * m.s) / 2;
+  for (let r = 0; r < o.filas; r++) for (let c = 0; c < o.cols; c++) {
+    const hoja = out.addPage([m.W, m.H]);
+    const X0 = c * m.sw - offX, Y0 = r * m.sh - offY;          // esquina del trozo dentro del póster (desde arriba a la izquierda)
+    const X = MARGEN_PO - X0, Y = m.H - MARGEN_PO + Y0 - vh * m.s;   // esquina inferior izquierda del póster en esta hoja
+    const s = m.s, w = vw * s, h = vh * s;
+    const org = giro === 90 ? [X, Y + h] : giro === 180 ? [X + w, Y + h] : giro === 270 ? [X + w, Y] : [X, Y];
+    hoja.pushOperators(L.pushGraphicsState(), L.rectangle(MARGEN_PO, MARGEN_PO, m.pw, m.ph), L.clip(), L.endPath());
+    hoja.drawPage(emb, { x: org[0], y: org[1], xScale: s, yScale: s, rotate: L.degrees(-giro) });
+    hoja.pushOperators(L.popGraphicsState());
+    hoja.drawRectangle({ x: MARGEN_PO, y: MARGEN_PO, width: m.pw, height: m.ph, borderColor: gris, borderWidth: 0.4, borderDashArray: [3, 3] });
+    hoja.drawText(o.etiqueta(r + 1, c + 1), { x: MARGEN_PO, y: MARGEN_PO / 2 - 3, size: 8, font: fuente, color: gris });
+  }
+  return { bytes: await out.save(), ancho: vw * m.s, alto: vh * m.s };
+}
+
+function formularioPoster(c) {
+  botonVolverCv(c);
+  const opciones = [[2, 2], [2, 3], [3, 3], [3, 4], [4, 4], [2, 1], [1, 2]].map(([a, b]) => [a + "x" + b, t("poHojas", a, b, a * b)]);
+  c.insertAdjacentHTML("beforeend",
+    `<h3 class="cv-sub">${eh(t("poTitulo"))}</h3><p class="nota">${eh(t("poAyuda"))}</p>` +
+    `<label class="cv-campo"><span>${eh(t("poPagina"))}</span><input id="po-pag" type="number" min="1" max="${Visor.total()}" value="${Visor.pagina() + 1}"></label>` +
+    campoCv("po-tam", "poTamano", opciones, "2x2") + campoCv("po-hoja", "imHoja", [["a4", "A4"], ["carta", t("pcCarta")]], "a4") +
+    campoCv("po-solape", "poSolape", [["0", t("poSinSolape")], ["28.35", t("poConSolape")]], "28.35") +
+    `<p class="nota" id="po-nota"></p><div class="org-fila"><button id="po-crear" class="primario">${eh(t("cvCrear"))}</button></div>`);
+  const nota = async () => {
+    const [cols, filas] = $("po-tam").value.split("x").map(Number);
+    try {
+      const d = await docDe(bytesDoc), n = Math.min(Math.max(1, +$("po-pag").value || 1), d.getPageCount()), p = d.getPage(n - 1);
+      const { vw, vh } = conversorPagina(p), m = medidasPoster(vw, vh, cols, filas, $("po-hoja").value, +$("po-solape").value);
+      const cm = v => (v / 28.35).toLocaleString(LOCALE(), { maximumFractionDigits: 0 });
+      if ($("po-nota")) $("po-nota").textContent = t("poMedida", cm(vw * m.s), cm(vh * m.s));
+    } catch (e) { /* sin nota */ }
+  };
+  ["po-tam", "po-hoja", "po-solape", "po-pag"].forEach(id => { $(id).onchange = nota; });
+  nota();
+  $("po-crear").onclick = () => { contarUso("poster"); crearPoster(); };
+}
+async function crearPoster() {
+  if (!Visor.abierto() || !esPdf || ocupadoCv || ocupadoOrg) return;
+  const n = Visor.total(), pag = parseInt($("po-pag").value, 10);
+  if (!(pag >= 1 && pag <= n)) { aviso(t("orgRangoMal", n)); return; }
+  const [cols, filas] = $("po-tam").value.split("x").map(Number);
+  ocupadoCv = true; ocupado(true);
+  try {
+    const L = await cargarPdfLib();
+    const r = await posterPdf(L, bytesDoc.slice(), pag - 1, { cols, filas, hoja: $("po-hoja").value, solape: +$("po-solape").value, etiqueta: (f, c) => t("poEtiqueta", f, c) });
+    ocupado(false);
+    const ref = await Plataforma.guardarComo(nombreBase() + "_" + t("poSufijo") + ".pdf", r.bytes, "pdf");
+    if (ref || Plataforma.nombre === "web") aviso(t("poHecho", cols * filas));
+  } catch (e) { aviso(t("cvError")); }
+  finally { ocupadoCv = false; ocupado(false); }
+}

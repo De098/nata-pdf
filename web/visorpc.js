@@ -10,7 +10,8 @@
 const VisorPc = (() => {
   const CLAVE_POS = "nata.barraPos";
   const POS_DEF = { c: "tr", x: 24, y: 12 };      // esquina más cercana + distancia a sus dos bordes (arriba a la derecha de la hoja)
-  const GRUPOS_ICO = { indice: ["indice", "pcIndice"], comentarios: ["comentarios", "pcComentarios"], props: ["props", "pcProps"], adjuntos: ["adjunto", "adTitulo"] };
+  const GRUPOS_ICO = { indice: ["indice", "pcIndice"], comentarios: ["comentarios", "pcComentarios"], props: ["props", "pcProps"], adjuntos: ["adjunto", "adTitulo"],
+    firmas: ["certificado", "fdFirmas"], recetas: ["recetas", "rcTitulo"] };   // firmas digitales (firmadigital.js) y recetas de pasos (recetas.js)
   // atajos de la columna (debajo del separador): id de HERRAMIENTAS (app.js), icono y texto del title
   const ATAJOS = [["marcaagua", "marcaagua", "hdMarcaAgua"], ["numeros", "numeros", "hdNumeros"], ["bates", "bates", "btTitulo"], ["membrete", "membrete", "mbTitulo"], ["ponerimg", "ponerimg", "piTitulo"], ["encabezado", "encabezado", "hdEncab"],
     ["sellos", "sello", "hdSellos"], ["quitaranot", "quitaranot", "hdQuitarAnot"]];
@@ -121,7 +122,9 @@ const VisorPc = (() => {
     $("caja-pcol").innerHTML = `<h2>${eh(t(GRUPOS_ICO[id][1]))}</h2><div id="pcol-cont"></div>`;
     $("pcol").hidden = false; marcarColumna();
     const cont = $("pcol-cont");
-    (id === "indice" ? pintarIndice : id === "comentarios" ? (c, k) => pintarComentarios(c, () => k === tokenPanel) : (c, k) => pintarAdjuntos(c, () => k === tokenPanel))(cont, tk);
+    (id === "indice" ? pintarIndice : id === "comentarios" ? (c, k) => pintarComentarios(c, () => k === tokenPanel)
+      : id === "firmas" ? (c, k) => FirmaDigital.pintarPanel(c, () => k === tokenPanel) : id === "recetas" ? c => Recetas.pintarPanel(c)
+      : (c, k) => pintarAdjuntos(c, () => k === tokenPanel))(cont, tk);
     if (!refresco) sincronizar();
   }
   function cerrarPanel() {

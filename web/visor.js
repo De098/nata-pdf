@@ -156,10 +156,14 @@ const Visor = (() => {
   /** Abre un PDF o una imagen. Devuelve {paginas, tipo, cifrado}. Lanza Error("clave") con clave "pdfClave" o "formato". */
   async function abrir(bytes, ajustes = {}) {
     cerrar(); cifradoPdf = false;
+    const ret = ajustes.retenido && ajustes.retenido.doc && !ajustes.retenido.doc.destroyed ? ajustes.retenido : null;   // pestañas: el documento ya cargado de pdf.js
     tamAbrir = ajustes.tamAbrir || "ancho";
     const tipo = tipoPorBytes(bytes);
     if (!tipo || tipo === "tiff" || tipo === "heic") throw new Error("formato");
-    if (tipo === "pdf") {
+    if (tipo === "pdf" && ret) {
+      doc = ret.doc; modo = "pdf"; cifradoPdf = ret.cifrado;
+      P = ret.tam.map(t => ({ w: t.w, h: t.h }));
+    } else if (tipo === "pdf") {
       await cargarPdfjs();
       try {
         doc = await pdfjs.getDocument(opcionesDoc(bytes, ajustes.clave)).promise;
@@ -249,6 +253,16 @@ const Visor = (() => {
     }).catch(() => {});
     return true;
   }
+
+  /** Como cerrar() pero SIN destruir el documento de pdf.js: lo devuelve para volver a abrirlo al instante con
+   *  abrir(bytes, { retenido }). Quien lo guarda debe llamar a destruirRetenido() cuando ya no lo necesite. Solo PDF; null si no. */
+  function soltar() {
+    if (modo !== "pdf" || !doc) return null;
+    const h = { doc, cifrado: cifradoPdf, tam: P.map(p => ({ w: p.w, h: p.h })) };
+    doc = null; cerrar();
+    return h;
+  }
+  function destruirRetenido(h) { if (h && h.doc) { try { h.doc.destroy(); } catch (e) { /* ya destruido */ } h.doc = null; } }
 
   /** Libera todo: se llama al volver al inicio. */
   function cerrar() {
@@ -1041,7 +1055,7 @@ const Visor = (() => {
   async function bytesPdf() { return doc ? await doc.getData() : null; }
 
   return {
-    iniciar, precalentar, abrir, recargar, cerrar, irA, marcarActual, ajustar, ponerLibro, ponerLigero, enLigero: () => ligero, enLibro, bytesPdf, miniatura, posicion, irAPosicion, tipoPorBytes,
+    iniciar, precalentar, abrir, recargar, cerrar, soltar, destruirRetenido, irA, marcarActual, ajustar, ponerLibro, ponerLigero, enLigero: () => ligero, enLibro, bytesPdf, miniatura, posicion, irAPosicion, tipoPorBytes,
     zoomMas, zoomMenos, zoomA100, ponerZoomPct: pct => ponerZoom(pct / 100), relayout: () => { calcularBase(); recolocar(true); crearMiniaturasSiHaceFalta(); setTimeout(minisVisibles, 60); }, repintar,
     buscar, siguienteResultado, anteriorResultado, numResultados, indiceResultado, limpiarBusqueda,
     geomPagina: i => (P[i] ? { el: P[i].el, w: P[i].w, h: P[i].h } : null),   // marco en pantalla y tamaño en puntos (con giro) de la página i

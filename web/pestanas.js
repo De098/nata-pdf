@@ -1,7 +1,8 @@
 // Pestañas de documentos y paleta Ctrl+K (solo en el PC; en Android todo sigue con un único documento).
 // El documento de la pestaña ACTIVA vive en las variables globales de siempre (doc, bytesDoc, esPdf, sucio, selOrg y hist);
 // cada pestaña guarda su copia cuando se deja: {id, ref, nombre, tipo, bytes, esPdf, sucio, selOrg, hist}.
-// Una pestaña sin cambios y con archivo en el disco suelta sus bytes y los relee al volver a ella.
+// Cada pestaña conserva su documento cargado (p.visor = PDFDocumentProxy de pdf.js, y los bytes): cambiar de pestaña no relee nada.
+// Solo las pestañas recién restauradas al arrancar (sin bytes) se leen del disco al activarlas. Al cerrar la pestaña se destruye.
 // Usa de app.js: doc, mostrar, cargarEnVisor, textoCabecera, HERRAMIENTAS…; de organizar.js: hist, confirmarSalir…
 
 const PEST_CLAVE = "nata.pestanas";
@@ -41,7 +42,8 @@ async function dejarDocumento(guardar = true) {
   VisorPc.soltarModo(); VisorPc.cerrarPanel();
   cvVista = null; vistaGrupo.anotar = vistaGrupo.firmar = null;
   const p = pestanaActual();
-  if (guardar && p && !p.sucio && p.ref != null && !p.hist.atras.length && !p.hist.adelante.length) { p.bytes = null; p.hist = null; }   // sin cambios, sin deshacer y releíble: se libera la memoria
+  // la pestaña conserva su documento cargado (pdf.js + bytes + estado): volver a ella es instantáneo, sin releer ni parsear
+  if (guardar && p) { Visor.destruirRetenido(p.visor); p.visor = Visor.soltar(); }
 }
 
 /** Deja las variables globales como si no hubiera ningún documento. */
@@ -49,7 +51,7 @@ function vaciarDocumentoGlobal() {
   Visor.cerrar(); doc = null; proteccion = null; soloLectura = false; bytesDoc = null; esPdf = false; sucio = false; selOrg = new Set(); reiniciarHistorial();
 }
 
-function quitarPestana(p) { const i = pests.indexOf(p); if (i >= 0) pests.splice(i, 1); }
+function quitarPestana(p) { Visor.destruirRetenido(p.visor); p.visor = null; const i = pests.indexOf(p); if (i >= 0) pests.splice(i, 1); }
 
 /** Cambia a la pestaña id (null = Inicio). Sin protecciones: usar activarPestana. */
 async function irAPestana(id) {
@@ -77,7 +79,8 @@ async function irAPestana(id) {
   pestActiva = id;
   mostrar("visor");
   try {
-    const info = await cargarEnVisor(bytes, p.ref, p.nombre, est, p.proteccion);
+    const ret = est && p.visor ? p.visor : null; p.visor = null;   // el documento vuelve al visor (si falla, se destruye abajo)
+    const info = await cargarEnVisor(bytes, p.ref, p.nombre, est, p.proteccion, ret);
     p.tipo = info.tipo; p.nombre = doc.nombre; p.nuevo = !!doc.nuevo;
     if (p.esNueva) { p.esNueva = false; await Plataforma.anotarReciente(p.ref, { nombre: p.nombre, paginas: info.paginas, tipo: info.tipo }); pintarRecientes(); }
   } catch (e) {
@@ -120,6 +123,7 @@ async function cerrarPestana(id) {
   try {
     const i = pests.indexOf(p), eraActiva = id === pestActiva;
     if (eraActiva) { await dejarDocumento(false); vaciarDocumentoGlobal(); pestActiva = null; }
+    Visor.destruirRetenido(p.visor); p.visor = null;
     pests.splice(i, 1);
     if (eraActiva) {
       const sig = pests[i] || pests[i - 1];

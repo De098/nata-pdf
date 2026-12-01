@@ -369,7 +369,7 @@ async function elegirYAbrir() {
 }
 
 /** Enseña los bytes en el visor y pone el estado del documento. est (opcional): estado guardado de una pestaña {sucio, esPdf, selOrg, hist}. */
-async function cargarEnVisor(bytes, ref, nombre, est, protPrevia) {
+async function cargarEnVisor(bytes, ref, nombre, est, protPrevia, retenido) {
   let nuevo = !!(est && est.nuevo);   // «nuevo»: lo abierto salió de convertir un TIFF/HEIC; se guarda con «Guardar como»
   if (!est) { const c = await Imagenes.alAbrir(bytes, nombre); if (c) { bytes = c.bytes; nombre = c.nombre; nuevo = true; } }   // imagenes.js
   // contraseñas (proteger.js): en el PC se descifra y se guarda la protección en memoria; en el móvil queda en solo lectura
@@ -382,7 +382,7 @@ async function cargarEnVisor(bytes, ref, nombre, est, protPrevia) {
   }
   let info, reparado = null;
   for (let intento = 0; ; intento++) {
-    try { info = await Visor.abrir(bytes.slice(), { tamAbrir: AJ.tamAbrir, clave: clavePdf }); break; }   // copia: pdf.js se queda con la suya
+    try { info = await Visor.abrir(retenido && retenido.doc && !retenido.doc.destroyed ? bytes : bytes.slice(), { tamAbrir: AJ.tamAbrir, clave: clavePdf, retenido }); break; }   // copia: pdf.js se queda con la suya
     catch (e) {
       // dañado (reparar.js): se ofrece repararlo; lo reparado se abre como documento nuevo «X (reparado).pdf»
       if (!est && !reparado && e && e.message === "formato" && parecePdf(bytes)) {

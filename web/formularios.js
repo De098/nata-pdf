@@ -142,7 +142,7 @@ function pintarListaCF() {
   if (!camposCF.length) { cont.innerHTML = `<p class="nota">${eh(t("cfNinguno"))}</p>`; return; }
   cont.innerHTML = `<div class="grupo fir-campos">` + camposCF.map((f, i) =>
     `<div class="cf-fila"><span class="cf-nom"><b>${eh(f.nombre)}</b><small>${eh(t("cfT_" + f.tipo))}${f.pag >= 0 ? " · " + eh(t("cfPagina", f.pag + 1)) : ""}</small></span>` +
-    `<button data-mv="${i}"${f.vista ? "" : " disabled"}>${eh(t("cfMover"))}</button><button data-bo="${i}" class="peligro">${eh(t("cfBorrar"))}</button></div>`).join("") + `</div>`;
+    `<button data-bo="${i}" class="peligro">${eh(t("cfBorrar"))}</button><button data-mv="${i}"${f.vista ? "" : " disabled"}>${eh(t("cfMover"))}</button></div>`).join("") + `</div>`;
   cont.querySelectorAll("[data-bo]").forEach(b => b.onclick = () => borrarCampoCF(camposCF[+b.dataset.bo]));
   cont.querySelectorAll("[data-mv]").forEach(b => b.onclick = () => moverCampoCF(camposCF[+b.dataset.mv]));
 }

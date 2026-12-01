@@ -312,7 +312,7 @@ window.medirOpciones = () => {
     `<label class="calarma" title="${eh(t("meEnderezarAyuda"))}"><span>${eh(t("meEnderezar"))}</span><input type="checkbox" role="switch" data-med="enderezar"${aj.enderezar ? " checked" : ""}></label>` +
     (enCurso && enCurso.pts.length >= 3 ? `<button type="button" data-med="cerrar" class="primario">${eh(t("meCerrar"))}</button>` : "") +
     (enCurso ? `<button type="button" data-med="quitar">${eh(t("meQuitarPunto"))}</button>` : "") +
-    (n > 1 ? `<button type="button" data-med="dejar-todas">${eh(t("meDejarTodas", n))}</button><button type="button" data-med="borrar-todas" class="peligro">${eh(t("meBorrarTodas"))}</button>` : "") +
+    (n > 1 ? `<button type="button" data-med="borrar-todas" class="peligro">${eh(t("meBorrarTodas"))}</button><button type="button" data-med="dejar-todas">${eh(t("meDejarTodas", n))}</button>` : "") +
     `</div><p class="nota">${eh(t(aj.modo === "area" ? "meAyudaArea" : "meAyudaDist"))}</p>`;
 };
 window.medirEnlazar = cont => {

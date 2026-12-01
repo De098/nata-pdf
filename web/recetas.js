@@ -146,8 +146,8 @@ const Recetas = (() => {
     const l = leer();
     cont.innerHTML = `<p class="nota">${eh(t("rcAyuda"))}</p>` +
       (l.length ? l.map((r, k) => `<div class="rc-item"><b>${eh(r.nombre)}</b><small>${eh(r.pasos.map(nombrePaso).join(" → ") || t("rcVacia"))}</small>` +
-        `<div class="org-fila"><button class="primario" data-usar="${k}">${eh(t("rcUsar"))}</button><button data-editar="${k}">${eh(t("rcEditar"))}</button>` +
-        `<button class="peligro" data-borrar="${k}">${eh(t("borrar"))}</button></div></div>`).join("") : `<p class="nota">${eh(t("rcNinguna"))}</p>`) +
+        `<div class="org-fila"><button class="peligro" data-borrar="${k}">${eh(t("borrar"))}</button><button data-editar="${k}">${eh(t("rcEditar"))}</button>` +
+        `<button class="primario" data-usar="${k}">${eh(t("rcUsar"))}</button></div></div>`).join("") : `<p class="nota">${eh(t("rcNinguna"))}</p>`) +
       `<div class="org-fila"><button id="rc-nueva">${eh(t("rcNueva"))}</button></div>`;
     // en el móvil la lista va en la ventanita de diálogo: se cierra antes, porque los avisos y preguntas usan esa misma ventanita
     const enVentana = () => !!cont.closest("#caja-dialogo");

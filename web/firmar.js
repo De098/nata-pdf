@@ -170,7 +170,7 @@ function pintarListaFirmas() {
   if (!l.length) { cont.innerHTML = `<p class="nota">${eh(t("firNinguna"))}</p>`; return; }
   cont.innerHTML = l.map((src, i) =>
     `<div class="org-fila fir-fila"><span class="fir-mini"><img alt="" src="${src}"></span>` +
-    `<button data-poner="${i}" class="primario">${eh(t("firPonerFirma"))}</button><button data-borrar="${i}" class="peligro">${eh(t("borrar"))}</button></div>`).join("");
+    `<button data-borrar="${i}" class="peligro">${eh(t("borrar"))}</button><button data-poner="${i}" class="primario">${eh(t("firPonerFirma"))}</button></div>`).join("");
   cont.querySelectorAll("[data-poner]").forEach(bt => bt.onclick = () => {
     const src = leerFirmas()[+bt.dataset.poner]; if (!src) return;
     contarUso("firma");

@@ -129,7 +129,7 @@ function formularioProteger(c) {
   c.insertAdjacentHTML("beforeend", hdSub("p", "prTitulo"));
   if (!verForm) {
     c.insertAdjacentHTML("beforeend", `<p class="nota">${eh(t("prProtegidoAviso"))}</p>` + resumenPermisos(proteccion.permisos) +
-      `<div class="org-fila"><button id="pr-cambiar">${eh(t("prCambiar"))}</button><button id="pr-quitar" class="peligro">${eh(t("prQuitar"))}</button></div>`);
+      `<div class="org-fila"><button id="pr-quitar" class="peligro">${eh(t("prQuitar"))}</button><button id="pr-cambiar">${eh(t("prCambiar"))}</button></div>`);
     $("pr-cambiar").onclick = () => { modoFormProt = true; abrirGrupo("firmar"); };
     $("pr-quitar").onclick = async () => {
       const r = await dialogo({ titulo: t("prQuitarTitulo"), texto: t("prQuitarTexto"),

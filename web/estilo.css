@@ -61,7 +61,7 @@ h2.seccion { margin: 4px 4px 8px; padding: 0 0 4px 4px; font-size: 1.15rem; font
 #caja-dialogo .botones button:focus { outline: none; }
 #caja-dialogo .botones button:focus-visible:not(.primario) { background: var(--sel); color: var(--acento); font-weight: 700; }
 #caja-dialogo .botones button.peligro:focus-visible { color: var(--rojo); }
-#caja-dialogo .botones button.primario:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+#caja-dialogo .botones button.primario:focus-visible { outline: 4px solid var(--acento); outline-offset: 3px; }
 .caja input.texto { width: 100%; min-height: 50px; background: var(--tarjeta); border: 0; border-radius: 14px; padding: 0 14px; }
 
 /* diálogos (#dialogo: confirmaciones, campos de texto, cajas de datos, índice…): ventana en medio, no hoja de abajo */

@@ -872,16 +872,20 @@ const Visor = (() => {
     // doble clic (ratón) y doble toque (dedo) por pares de «click»: en el WebView el doble toque no siempre da dblclick.
     // Solo sobre la hoja o el fondo, nunca con una herramienta de Anotar puesta (Medir cierra áreas con doble toque)
     // ni sobre notas, enlaces o recuadros colocados encima.
-    let clic1 = null;
+    // Con ratón solo cuenta el fondo gris (fuera de la hoja): sobre la hoja el doble clic queda para marcar palabras.
+    // Con el dedo vale también la hoja, porque ahí las palabras se marcan manteniendo pulsado.
+    let clic1 = null, tipoPuntero = "mouse";
+    cont.addEventListener("pointerdown", e => { tipoPuntero = e.pointerType || "mouse"; }, { passive: true });
     cont.addEventListener("click", e => {
       const ahora = performance.now(), prev = clic1; clic1 = { t: ahora, x: e.clientX, y: e.clientY };
       if (!prev || ahora - prev.t > 350 || Math.hypot(e.clientX - prev.x, e.clientY - prev.y) > 30) return;
       clic1 = null;
       if (window.herrAnotarActual && window.herrAnotarActual()) return;
       const o = e.target;
-      const vale = o === cont || o === lienzo || o.classList.contains("pagina") || o.classList.contains("pliego")
-        || !!o.closest(".textLayer") || (o.tagName === "CANVAS" && !!o.closest(".pagina"));
-      if (!vale) return;
+      const fondo = o === cont || o === lienzo || o.classList.contains("pliego");
+      const hoja = o.classList.contains("pagina") || !!o.closest(".textLayer") || (o.tagName === "CANVAS" && !!o.closest(".pagina"));
+      const conRaton = (e.pointerType || tipoPuntero) === "mouse";
+      if (!(fondo || (hoja && !conRaton))) return;
       const r = cont.getBoundingClientRect();
       if (dobleToque(e.clientY - r.top)) { const sel = window.getSelection(); if (sel) sel.removeAllRanges(); }
     });

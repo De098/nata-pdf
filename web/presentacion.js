@@ -38,6 +38,8 @@ const Presentacion = (() => {
     document.addEventListener("fullscreenchange", alSalirCompleta);
     Plataforma.pantallaEncendida(true);
     Plataforma.pantallaCompleta(true);
+    // móvil: si la página es apaisada (diapositivas), se tumba la pantalla; al salir vuelve a girar libre
+    Visor.documento().getPage(pag + 1).then(p => { const v = p.getViewport({ scale: 1 }); if (caja && v.width > v.height) Plataforma.orientacion("horizontal"); }).catch(() => {});
     if (typeof contarUso === "function") contarUso("presentacion");
     mostrarControles();
     ir(pag);
@@ -54,6 +56,7 @@ const Presentacion = (() => {
     caja.remove(); caja = lienzo = cuenta = null;
     Plataforma.pantallaCompleta(typeof enCompleta !== "undefined" && enCompleta);   // si venía de «Pantalla completa», sigue así
     Plataforma.pantallaEncendida(!!AJ.pantalla);   // como estaba en el visor
+    Plataforma.orientacion("libre");
     if (Visor.abierto()) Visor.irA(Math.min(pag, Visor.total() - 1));
   }
 

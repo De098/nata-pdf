@@ -40,11 +40,15 @@
         <div id="hcards"></div>
       </div>
     </div>
+    <!-- ini-izq / ini-der: en vertical no cuentan (display: contents); con el móvil tumbado son las dos columnas -->
+    <div class="ini-izq">
     <button id="babrir" class="grande"></button>
     <div class="tarjeta">
       <h2 class="seccion" data-t="recientes"></h2>
       <div id="lista"></div>
     </div>
+    </div>
+    <div class="ini-der">
     <h2 class="seccion solo-movil" data-t="masUsadas"></h2>
     <div class="dos solo-movil" id="hmovil"></div>
     <h2 class="seccion solo-movil" data-t="crear"></h2>
@@ -52,6 +56,7 @@
       <button class="tarjeta" id="bunir"></button>
       <button class="tarjeta" id="bimagenes"></button>
       <button class="tarjeta esc-ancha" id="bescanear"></button>
+    </div>
     </div>
     <!-- firma abajo del todo en el medio; abre el perfil de GitHub -->
     <button class="firma-app" id="bfirma"><span data-t="hechoPor"></span> <b>De098</b></button>

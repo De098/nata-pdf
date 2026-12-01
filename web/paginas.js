@@ -22,7 +22,7 @@ function botonVolverVista(c, grupo) {
   c.insertAdjacentHTML("beforeend", `<div class="org-fila"><button id="hd-volver" class="flecha-atras">${eh(t("volver"))}</button></div>`);
   $("hd-volver").onclick = () => {   // en el PC Anotar no tiene lista a la que volver: se cierra el panel
     vistaGrupo[grupo] = null;
-    if (grupo === "anotar" && matchMedia("(min-width: 900px)").matches) cerrarGrupo(); else abrirGrupo(grupo);
+    if (grupo === "anotar" && esAncho()) cerrarGrupo(); else abrirGrupo(grupo);
   };
 }
 /** Abre una subvista de una bandeja (los botones de la lista la usan; HERRAMIENTAS lo hace desde app.js). */

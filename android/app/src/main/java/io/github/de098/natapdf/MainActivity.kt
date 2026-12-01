@@ -235,6 +235,13 @@ class MainActivity : Activity() {
             }
         }
 
+        /** Presentación con diapositivas apaisadas: "horizontal" tumba la pantalla (aunque esté el bloqueo de giro); "libre" la devuelve al móvil. */
+        @JavascriptInterface
+        fun orientacion(modo: String) = runOnUiThread {
+            requestedOrientation = if (modo == "horizontal") android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+
         /** Enlaces (código fuente): al navegador. */
         @JavascriptInterface
         fun abrirEnlace(url: String) = runOnUiThread {

@@ -507,7 +507,7 @@ async function compartirDoc() {
 }
 
 function menuVisor(boton) {
-  const ancho = matchMedia("(min-width: 900px)").matches;   // en el PC Índice y Propiedades ya tienen su panel
+  const ancho = esAncho();   // en el PC Índice y Propiedades ya tienen su panel
   menu(boton || $("vmas"), [
     ...(ancho ? [] : [{ texto: t("irPagina"), icono: "pagina", accion: irAPagina }]),   // PC: «Página N de M» de abajo ya sirve para ir a una página
     { texto: t("prMenu"), icono: "presentacion", desactivado: !esPdf, accion: () => Presentacion.abrir() },
@@ -873,7 +873,7 @@ async function usarHerramienta(id) {
 /** Abre la bandeja de la herramienta en el documento que está a la vista. */
 function aplicarHerramienta(id) {
   const h = HERRAMIENTAS[id]; if (!h) return;
-  if (h.grupo === "anotar" && !h.vista && matchMedia("(min-width: 900px)").matches) {   // PC: Anotar no tiene panel
+  if (h.grupo === "anotar" && !h.vista && esAncho()) {   // PC: Anotar no tiene panel
     if (id === "quitaranot") quitarAnotaciones(); else if (window.usarDeFilaAnotar) usarDeFilaAnotar(h.h, true);   // el uso ya se ha contado
     return;
   }
@@ -965,7 +965,7 @@ function enlazar() {
   enlazarPestanas();
   let rafGrupos = 0;   // la fila de arriba cambia de ancho con la ventana (o al salir el visor): ¿caben los nombres?
   new ResizeObserver(() => { if (!rafGrupos) rafGrupos = requestAnimationFrame(() => { rafGrupos = 0; encajarGrupos(); }); }).observe($("grupos"));
-  matchMedia("(min-width: 900px)").addEventListener("change", () => Visor.relayout());
+  matchMedia(PC_MQ).addEventListener("change", () => Visor.relayout());
   // al irse la app a segundo plano o cerrarse la ventana, se apunta dónde estaba el documento
   document.addEventListener("visibilitychange", () => { if (document.hidden) { clearTimeout(tPos); guardarPosicion(); } });
   window.addEventListener("pagehide", () => { clearTimeout(tPos); guardarPosicion(); });

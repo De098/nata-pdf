@@ -10,6 +10,11 @@
 // Píxeles de pantalla por píxel CSS de lo que cuelga del documento: devicePixelRatio × el zoom de la letra de Ajustes
 // (html.style.zoom). La hoja del visor (#area) lleva el zoom deshecho, así que allí basta devicePixelRatio; las miniaturas,
 // la presentación o Comparar sí salen agrandados con la letra grande y se pintan con esto para que no queden borrosos.
+// Diseño de PC (pestañas, panel de herramientas, columna de iconos…) con 900 px de ancho o más, SALVO un móvil tumbado:
+// 900 px de ancho pero menos de 500 de alto y pantalla táctil → se queda el diseño del móvil (1-dic). Las mismas dos
+// condiciones están copiadas en las @media de estilo.css.
+const PC_MQ = "(min-width: 900px) and (min-height: 500px), (min-width: 900px) and (not (pointer: coarse))";
+function esAncho() { return matchMedia(PC_MQ).matches; }
 function dprLetra() { return (window.devicePixelRatio || 1) * (parseFloat(document.documentElement.style.zoom) || 1); }
 const Plataforma = (() => {
   const android = typeof window.NataAndroid !== "undefined";
@@ -280,6 +285,10 @@ const Plataforma = (() => {
         if (si && document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
         else if (!si && document.fullscreenElement) document.exitFullscreen().catch(() => {});
       } catch (e) { /* sin soporte: se queda en la ventana */ }
+    },
+    /** Girar la pantalla: "horizontal" la tumba aunque esté puesto el bloqueo de giro; "libre" la deja como diga el móvil. Solo Android. */
+    orientacion(modo) {
+      try { if (android && window.NataAndroid.orientacion) window.NataAndroid.orientacion(modo); } catch (e) { /* versión vieja */ }
     },
     pantallaEncendida(si) {
       if (android) { window.NataAndroid.pantallaEncendida(!!si); return; }

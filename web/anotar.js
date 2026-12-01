@@ -111,14 +111,14 @@ function elegirHerr(id) {
   refrescar();
   if (herr && HERR[herr].enlace) {   // con texto seleccionado se enlaza ese texto; si no, avisa de que se arrastre un recuadro
     if (window.enlaceAlElegir) window.enlaceAlElegir();
-    if (window.innerWidth < 900) cerrarGrupo();
+    if (!esAncho()) cerrarGrupo();
   } else if (herr && HERR[herr].medir) {
     if (window.medirAlElegir) window.medirAlElegir();
     aviso(t("meAviso"));
-    if (window.innerWidth < 900) cerrarGrupo();
+    if (!esAncho()) cerrarGrupo();
   } else if (herr) {
-    aviso(t(HERR[herr].marca ? ((matchMedia("(min-width: 900px)").matches && !matchMedia("(pointer: coarse)").matches) ? "anAvisoMarcaPc" : "anAvisoMarca") : HERR[herr].toca ? "anAvisoToca" : HERR[herr].censura ? "cenAviso" : "anAvisoArrastra"));
-    if (window.innerWidth < 900) cerrarGrupo();   // en el móvil la bandeja tapa la página: se cierra, la barra flotante sigue
+    aviso(t(HERR[herr].marca ? ((esAncho() && !matchMedia("(pointer: coarse)").matches) ? "anAvisoMarcaPc" : "anAvisoMarca") : HERR[herr].toca ? "anAvisoToca" : HERR[herr].censura ? "cenAviso" : "anAvisoArrastra"));
+    if (!esAncho()) cerrarGrupo();   // en el móvil la bandeja tapa la página: se cierra, la barra flotante sigue
   }
 }
 
@@ -218,7 +218,7 @@ function salirAnotar() {
 /** Con ratón (PC) resaltar/subrayar/tachar es automático: al soltar tras seleccionar texto de las páginas se marca solo.
  *  En el móvil la selección se ajusta con los tiradores y no hay un «soltar» final: allí sigue el botón «Aplicar». */
 function alSoltarRaton(e) {
-  if (e.pointerType !== "mouse" || e.button !== 0 || !matchMedia("(min-width: 900px)").matches || matchMedia("(pointer: coarse)").matches) return;
+  if (e.pointerType !== "mouse" || e.button !== 0 || !esAncho() || matchMedia("(pointer: coarse)").matches) return;
   const h = herr && HERR[herr]; if (!h || !h.marca) return;
   setTimeout(() => {   // la selección termina de fijarse después del pointerup
     const s = window.getSelection();

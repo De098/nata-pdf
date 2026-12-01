@@ -179,8 +179,22 @@ function dialogo(o) {
     const c = $("dcampo");
     if ($("dojo")) $("dojo").onclick = () => { c.type = c.type === "password" ? "text" : "password"; c.focus(); };
     if (c) { c.focus(); c.select(); c.onkeydown = e => { if (e.key === "Enter") cerrar("ok"); }; }
+    else { const bs = caja.querySelectorAll(".botones button"); (caja.querySelector(".botones .primario") || bs[bs.length - 1])?.focus({ preventScroll: true }); }
   });
 }
+// teclado en los diálogos: flechas para pasar de un botón a otro (el marcado sale en azul clarito) e Intro para pulsarlo
+document.addEventListener("keydown", e => {
+  if ($("dialogo").hidden || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter"].includes(e.key)) return;
+  if (/INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || "")) return;   // dentro de un campo las flechas mueven el cursor
+  const bs = Array.from($("caja-dialogo").querySelectorAll(".botones button:not(:disabled)"));
+  if (!bs.length) return;
+  const i = bs.indexOf(document.activeElement);
+  if (e.key === "Enter") { if (i >= 0) { e.preventDefault(); e.stopPropagation(); bs[i].click(); } return; }
+  const paso = (e.key === "ArrowRight" || e.key === "ArrowDown") ? 1 : -1;
+  const b = i < 0 ? bs[paso > 0 ? 0 : bs.length - 1] : bs[(i + paso + bs.length) % bs.length];
+  e.preventDefault(); e.stopPropagation(); b.focus({ preventScroll: true });
+}, true);
 
 // ---------------------------------------------------------------- menú desplegable
 let cierraMenu = null, menuBoton = null;   // menuBoton: el botón que abrió el menú que está a la vista

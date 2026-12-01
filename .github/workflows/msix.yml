@@ -1,0 +1,87 @@
+# Paquete MSIX para subirlo a mano a la Microsoft Store (Partner Center). No toca releases.
+# Se lanza a mano: pestaña Actions → «Microsoft Store (MSIX)» → Run workflow, indicando la etiqueta (p. ej. v0.2).
+# El paquete sale SIN firmar a propósito: la Store lo firma al publicarlo. Queda como artefacto del run.
+#
+# Antes de la primera vez, en GitHub → Settings → Secrets and variables → Actions → pestaña Variables, crear
+# con los datos de Partner Center (la app → Identidad del producto):
+#   MSIX_NOMBRE          → Package/Identity/Name           (p. ej. 12345De098.NataPDF)
+#   MSIX_EDITOR          → Package/Identity/Publisher      (p. ej. CN=ABCD1234-...)
+#   MSIX_EDITOR_VISIBLE  → Package/Properties/PublisherDisplayName (p. ej. De098)
+name: Microsoft Store (MSIX)
+
+on:
+  workflow_dispatch:
+    inputs:
+      etiqueta:
+        description: "Etiqueta o rama que se empaqueta (p. ej. v0.2)"
+        required: true
+
+jobs:
+  msix:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.etiqueta }}
+
+      # La plantilla del manifiesto se coge siempre de main, así vale también para etiquetas antiguas
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: plantilla-main
+          sparse-checkout: pc/msix
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: pc/src-tauri -> target
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Compilar el programa (sin instalador)
+        working-directory: pc
+        run: npx --yes @tauri-apps/cli@2 build --no-bundle
+
+      - name: Montar el paquete MSIX
+        shell: pwsh
+        env:
+          NOMBRE: ${{ vars.MSIX_NOMBRE }}
+          EDITOR: ${{ vars.MSIX_EDITOR }}
+          EDITOR_VISIBLE: ${{ vars.MSIX_EDITOR_VISIBLE }}
+        run: |
+          if (-not $env:NOMBRE -or -not $env:EDITOR -or -not $env:EDITOR_VISIBLE) {
+            throw "Faltan las variables MSIX_NOMBRE, MSIX_EDITOR y MSIX_EDITOR_VISIBLE (Settings → Secrets and variables → Actions → Variables)"
+          }
+
+          # Versión de 4 números que pide la Store: 0.2.0 → 0.2.0.0 (el último siempre 0)
+          $v = (Get-Content pc/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $p = @($v.Split('.')); while ($p.Count -lt 3) { $p += '0' }
+          $version = "$($p[0]).$($p[1]).$($p[2]).0"
+          Write-Host "Versión del paquete: $version"
+
+          $exe = "pc/src-tauri/target/release/nata-pdf.exe"
+          if (-not (Test-Path $exe)) { throw "No se encuentra $exe" }
+          New-Item -ItemType Directory -Force paquete/Assets | Out-Null
+          Copy-Item $exe paquete/
+          foreach ($f in 'StoreLogo', 'Square150x150Logo', 'Square44x44Logo') {
+            Copy-Item "pc/src-tauri/icons/$f.png" paquete/Assets/
+          }
+
+          $esc = { param($t) [System.Security.SecurityElement]::Escape($t) }
+          $m = Get-Content plantilla-main/pc/msix/AppxManifest.xml -Raw
+          $m = $m.Replace('__NOMBRE__', (& $esc $env:NOMBRE)).Replace('__EDITOR_VISIBLE__', (& $esc $env:EDITOR_VISIBLE))
+          $m = $m.Replace('__EDITOR__', (& $esc $env:EDITOR)).Replace('__VERSION__', $version)
+          [IO.File]::WriteAllText("$PWD/paquete/AppxManifest.xml", $m)
+
+          # makeappx viene con el SDK de Windows instalado en el equipo de GitHub; se usa la versión más nueva
+          $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $makeappx) { throw "No se encuentra makeappx.exe" }
+          & $makeappx.FullName pack /d paquete /p "NataPDF-$version.msix" /o
+          if ($LASTEXITCODE -ne 0) { throw "makeappx ha fallado" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nata-pdf-msix
+          path: "*.msix"

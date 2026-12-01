@@ -125,6 +125,8 @@ const TEXTOS = {
     aj_acerca: "Acerca de", aj_version: "Versión", aj_codigo: "Código fuente y licencia GPL-3.0",
     o_sistema: "Del sistema", o_es: "Español", o_en: "English", o_claro: "Claro", o_oscuro: "Oscuro",
     o_normal: "Normal", o_grande: "Grande", o_muyGrande: "Muy grande",
+    o_auto: "Automático", o_pequena: "Pequeña",   // Ajustes → tema y letra con botones, como Recordatorios
+    aj_tema_nota: "Automático: claro u oscuro según el sistema.", aj_letra_nota: "Agranda toda la app a la vez, también los botones.",
     o_inicio: "Inicio", o_ultimo: "Último documento", o_ancho: "Ajustar al ancho", o_pagina: "Página entera",
     borrarTitulo: "Borrar recientes", borrarTexto: "Se quitarán todos los archivos de la lista. Los archivos no se borran.", borrar: "Borrar",
     borrada: "Lista borrada.",
@@ -431,6 +433,8 @@ const TEXTOS = {
     aj_acerca: "About", aj_version: "Version", aj_codigo: "Source code and GPL-3.0 licence",
     o_sistema: "System", o_es: "Español", o_en: "English", o_claro: "Light", o_oscuro: "Dark",
     o_normal: "Normal", o_grande: "Large", o_muyGrande: "Extra large",
+    o_auto: "Auto", o_pequena: "Small",   // Ajustes → tema y letra con botones, como Recordatorios
+    aj_tema_nota: "Auto: light or dark to match your system.", aj_letra_nota: "Scales the whole app at once, buttons included.",
     o_inicio: "Home", o_ultimo: "Last document", o_ancho: "Fit width", o_pagina: "Whole page",
     borrarTitulo: "Clear recents", borrarTexto: "All files will be removed from the list. The files themselves are not deleted.", borrar: "Clear",
     borrada: "List cleared.",
@@ -748,6 +752,8 @@ const TEXTOS = {
     aj_acerca: "À propos", aj_version: "Version", aj_codigo: "Code source et licence GPL-3.0",
     o_sistema: "Selon le système", o_claro: "Clair", o_oscuro: "Sombre",
     o_normal: "Normale", o_grande: "Grande", o_muyGrande: "Très grande",
+    o_auto: "Auto", o_pequena: "Petite",   // Ajustes → tema y letra con botones, como Recordatorios
+    aj_tema_nota: "Auto : clair ou sombre, comme le système.", aj_letra_nota: "Agrandit toute l’appli d’un coup, boutons compris.",
     o_inicio: "Accueil", o_ultimo: "Dernier document", o_ancho: "Ajuster à la largeur", o_pagina: "Page entière",
     borrarTitulo: "Vider les récents", borrarTexto: "Tous les fichiers seront retirés de la liste. Les fichiers eux-mêmes ne sont pas supprimés.", borrar: "Vider",
     borrada: "Liste vidée.",
@@ -1044,6 +1050,8 @@ const TEXTOS = {
     aj_acerca: "Quant a", aj_version: "Versió", aj_codigo: "Codi font i llicència GPL-3.0",
     o_sistema: "El del sistema", o_claro: "Clar", o_oscuro: "Fosc",
     o_normal: "Normal", o_grande: "Gran", o_muyGrande: "Molt gran",
+    o_auto: "Automàtic", o_pequena: "Petita",   // Ajustes → tema y letra con botones, como Recordatorios
+    aj_tema_nota: "Automàtic: clar o fosc segons el sistema.", aj_letra_nota: "Fa més gran o més petita tota l’app alhora, botons inclosos.",
     o_inicio: "Inici", o_ultimo: "L’últim document", o_ancho: "Ajusta a l’amplada", o_pagina: "Pàgina sencera",
     borrarTitulo: "Buida els recents", borrarTexto: "Es trauran tots els fitxers de la llista. Els fitxers no s’esborren.", borrar: "Buida",
     borrada: "S’ha buidat la llista.",
@@ -1340,6 +1348,8 @@ const TEXTOS = {
     aj_acerca: "Über die App", aj_version: "Version", aj_codigo: "Quellcode und Lizenz (GPL-3.0)",
     o_sistema: "Wie das System", o_claro: "Hell", o_oscuro: "Dunkel",
     o_normal: "Normal", o_grande: "Groß", o_muyGrande: "Sehr groß",
+    o_auto: "Automatisch", o_pequena: "Klein",   // Ajustes → tema y letra con botones, como Recordatorios
+    aj_tema_nota: "Automatisch: hell oder dunkel wie das System.", aj_letra_nota: "Vergrößert die ganze App auf einmal, Schaltflächen inklusive.",
     o_inicio: "Startseite", o_ultimo: "Letztes Dokument", o_ancho: "An Breite anpassen", o_pagina: "Ganze Seite",
     borrarTitulo: "Liste leeren", borrarTexto: "Alle Einträge verschwinden aus der Liste. Die Dateien selbst bleiben erhalten.", borrar: "Leeren",
     borrada: "Liste geleert.",
@@ -1636,6 +1646,8 @@ const TEXTOS = {
     aj_acerca: "Informazioni", aj_version: "Versione", aj_codigo: "Codice sorgente e licenza GPL-3.0",
     o_sistema: "Come il sistema", o_claro: "Chiaro", o_oscuro: "Scuro",
     o_normal: "Normale", o_grande: "Grande", o_muyGrande: "Molto grande",
+    o_auto: "Automatico", o_pequena: "Piccolo",   // Ajustes → tema y letra con botones, como Recordatorios
+    aj_tema_nota: "Automatico: chiaro o scuro come il sistema.", aj_letra_nota: "Ingrandisce tutta l’app insieme, pulsanti compresi.",
     o_inicio: "Home", o_ultimo: "Ultimo documento", o_ancho: "Adatta alla larghezza", o_pagina: "Pagina intera",
     borrarTitulo: "Svuota i recenti", borrarTexto: "Tutti i file verranno tolti dall’elenco. I file in sé non vengono eliminati.", borrar: "Svuota",
     borrada: "Elenco svuotato.",
@@ -1933,6 +1945,8 @@ const TEXTOS = {
     aj_acerca: "Acerca", aj_version: "Versão", aj_codigo: "Código-fonte e licença GPL-3.0",
     o_sistema: "Igual ao sistema", o_claro: "Claro", o_oscuro: "Escuro",
     o_normal: "Normal", o_grande: "Grande", o_muyGrande: "Muito grande",
+    o_auto: "Automático", o_pequena: "Pequeno",   // Ajustes → tema y letra con botones, como Recordatorios
+    aj_tema_nota: "Automático: claro ou escuro, como o sistema.", aj_letra_nota: "Aumenta ou reduz toda a app de uma vez, botões incluídos.",
     o_inicio: "Início", o_ultimo: "Último documento", o_ancho: "Ajustar à largura", o_pagina: "Página inteira",
     borrarTitulo: "Limpar recentes", borrarTexto: "Todos os ficheiros saem da lista. Os ficheiros em si não são apagados.", borrar: "Limpar",
     borrada: "Lista limpa.",

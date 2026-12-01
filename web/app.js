@@ -100,7 +100,7 @@ function guardarAjustes() { try { localStorage.setItem("nata.ajustes", JSON.stri
 const LENTO_AUTO = (navigator.hardwareConcurrency || 8) <= 4;
 const equipoLento = () => (AJ.equipoLento == null ? LENTO_AUTO : !!AJ.equipoLento);
 let tamAplicado = null;   // «Tamaño al abrir» con el que está el visor
-const FACTOR_LETRA = { normal: 1, grande: 1.15, muyGrande: 1.3 };
+const FACTOR_LETRA = { pequena: 0.9, normal: 1, grande: 1.15, muyGrande: 1.3 };   // los mismos cuatro tamaños que Recordatorios
 
 function aplicarAjustes() {
   ponerIdioma(AJ.idioma);
@@ -686,6 +686,22 @@ const AJ_IC = {
   visor: AJ_T('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
   acerca: AJ_T('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>'),
 };
+// 1-dic (D): Tema y Tamaño de letra con botones en vez de desplegables, copiados de los Ajustes de Recordatorios
+// (sol y luna con el estilo de los logos, cuatro «A» de tamaño creciente, nota debajo)
+const AJ_G = "#78858F", AJ_C = "#81D4FA";
+const AJ_SOL = `<svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><g stroke="${AJ_C}" stroke-width="3.2" stroke-linecap="round">`
+  + [0, 45, 90, 135, 180, 225, 270, 315].map(a => { const r = a * Math.PI / 180, c = Math.cos(r), n = Math.sin(r);
+      return `<line x1="${(24 + 14.5 * c).toFixed(1)}" y1="${(24 + 14.5 * n).toFixed(1)}" x2="${(24 + 19.5 * c).toFixed(1)}" y2="${(24 + 19.5 * n).toFixed(1)}"/>`; }).join("")
+  + `</g><circle cx="24" cy="24" r="8.5" fill="#FFFFFF" stroke="${AJ_G}" stroke-width="3.2"/></svg>`;
+const AJ_LUNA = `<svg viewBox="3 3 42 42" width="40" height="40" aria-hidden="true">`
+  + `<path d="M30.5,8.5 A16,16 0 1 0 39.5,33 A13,13 0 0 1 30.5,8.5 Z" fill="#FFFFFF" stroke="${AJ_G}" stroke-width="3.2" stroke-linejoin="round"/>`
+  + `<g stroke="${AJ_C}" stroke-width="2.6" stroke-linecap="round"><line x1="37" y1="12" x2="37" y2="20"/><line x1="33" y1="16" x2="41" y2="16"/></g>`
+  + `<circle cx="42" cy="25" r="1.8" fill="${AJ_C}"/></svg>`;
+function segAjuste(clave, nombre, nota, ops) {
+  return `<div class="campo col"><span>${eh(t(nombre))}</span><div class="aseg" data-ajseg="${clave}">` +
+    ops.map(([v, cont]) => `<button type="button" data-v="${v}"${AJ[clave] === v ? ' class="este"' : ""} aria-pressed="${AJ[clave] === v}">${cont}</button>`).join("") +
+    `</div><p class="aj-notaseg">${eh(t(nota))}</p></div>`;
+}
 function pintarAjustes() {
   const campo = (clave, nombre, ops) => `<label class="campo"><span>${eh(t(nombre))}</span>${selectHtml(clave, ops)}</label>`;
   const interruptor = (clave, nombre, clase) => `<div class="campo${clase ? " " + clase : ""}"><label class="calarma"><span>${eh(t(nombre))}</span><input type="checkbox" role="switch" data-aj="${clave}"${AJ[clave] ? " checked" : ""}></label></div>`;
@@ -693,8 +709,10 @@ function pintarAjustes() {
   $("acuerpo").innerHTML =
     seccion("general", "aj_general") +
       campo("idioma", "aj_idioma", [["sistema", t("o_sistema")], ...Object.entries(NOMBRES_IDIOMA)]) +
-      campo("tema", "aj_tema", [["sistema", t("o_sistema")], ["claro", t("o_claro")], ["oscuro", t("o_oscuro")]]) +
-      campo("letra", "aj_letra", [["normal", t("o_normal")], ["grande", t("o_grande")], ["muyGrande", t("o_muyGrande")]]) +
+      segAjuste("tema", "aj_tema", "aj_tema_nota", [["sistema", `<i class="dos">${AJ_SOL}${AJ_LUNA}</i>${eh(t("o_auto"))}`],
+        ["claro", `<i>${AJ_SOL}</i>${eh(t("o_claro"))}`], ["oscuro", `<i>${AJ_LUNA}</i>${eh(t("o_oscuro"))}`]]) +
+      segAjuste("letra", "aj_letra", "aj_letra_nota", [["pequena", ".95rem", "o_pequena"], ["normal", "1.15rem", "o_normal"], ["grande", "1.35rem", "o_grande"],
+        ["muyGrande", "1.6rem", "o_muyGrande"]].map(([v, tam, k]) => [v, `<b style="font-size:${tam}">A</b><small>${eh(t(k))}</small>`])) +
       campo("alAbrir", "aj_alAbrir", [["inicio", t("o_inicio")], ["ultimo", t("o_ultimo")]]) +
     `</div>` + seccion("inicio", "aj_inicio") +
       campo("nRecientes", "aj_nRecientes", [["5", "5"], ["10", "10"], ["20", "20"]]) +
@@ -712,6 +730,9 @@ function pintarAjustes() {
       `<div class="campo"><label class="calarma"><span>${eh(t("aj_equipoLento"))}<small class="aj-nota">${eh(t(AJ.equipoLento == null && LENTO_AUTO ? "aj_equipoLentoAuto" : "aj_equipoLentoNota"))}</small></span><input type="checkbox" role="switch" data-aj="equipoLento"${equipoLento() ? " checked" : ""}></label></div>` +
     // «Acerca de» va aparte: aquí solo la fila; al tocarla se abre su propia ventana (30-nov, D)
     `</div><div class="grupo afila-acerca"><button class="campo" id="ajacerca"><span class="aacerca-nom">${AJ_IC.acerca}<span>${eh(t("aj_acerca"))}</span></span><span class="valor achev"></span></button></div>`;
+  $("acuerpo").querySelectorAll("[data-ajseg] button").forEach(b => {
+    b.onclick = () => { AJ[b.parentNode.dataset.ajseg] = b.dataset.v; guardarAjustes(); aplicarAjustes(); };
+  });
   $("acuerpo").querySelectorAll("[data-aj]").forEach(e => {
     e.onchange = () => { AJ[e.dataset.aj] = e.type === "checkbox" ? e.checked : e.value; guardarAjustes(); aplicarAjustes(); };
   });

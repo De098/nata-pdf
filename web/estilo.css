@@ -357,6 +357,19 @@ body.con-raton .an-hit { pointer-events: none; }
 #ajustes .aico { display: flex; width: 20px; height: 20px; flex: none; color: var(--acento); }
 #ajustes .aico svg { width: 20px; height: 20px; }
 #ajustes .campo { min-height: 56px; }
+/* 1-dic (D): Tema y Tamaño de letra con botones, los mismos estilos que #acaja .aseg de Recordatorios */
+#ajustes .campo.col { flex-direction: column; align-items: stretch; gap: 8px; padding: 12px 0; min-height: 0; }
+#ajustes .aj-notaseg { margin: -2px 2px 0; font-size: .8rem; color: var(--suave); }
+#ajustes .aseg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 12px; background: var(--fondo); }
+#ajustes .aseg button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: auto;
+  min-width: 0; min-height: 46px; margin: 0; padding: 6px 2px; border: 0; border-radius: 9px; background: none; color: var(--suave); box-shadow: none;
+  font: inherit; font-size: .88rem; font-weight: 600; line-height: 1.15; cursor: pointer; overflow-wrap: anywhere; }
+#ajustes .aseg button.este { background: var(--tarjeta); color: var(--acento); font-weight: 800; box-shadow: 0 1px 4px rgba(0,0,0,.2); }
+#ajustes .aseg b { line-height: 1; font-weight: 800; }
+#ajustes .aseg small { font-size: .72rem; }
+#ajustes .aseg i { display: flex; gap: 2px; height: 26px; align-items: center; }
+#ajustes .aseg i svg { width: 26px; height: 26px; }
+#ajustes .aseg i.dos svg { width: 21px; height: 21px; }
 #ajustes .aj-nota { display: block; font-size: .8rem; font-weight: 400; color: var(--suave); margin-top: 2px; }
 #ajustes .afila-acerca { margin-top: 18px; }
 #ajustes .aacerca-nom { display: flex; align-items: center; gap: 10px; font-weight: 800; }

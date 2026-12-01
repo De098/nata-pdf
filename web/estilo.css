@@ -173,9 +173,9 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 .textLayer :is(span, br) { z-index: 1; }
 /* el azul del navegador sale span a span (alturas distintas, rayas y huecos): se esconde y visor.js lo pinta por renglones */
 .textLayer ::selection, .textLayer span::selection { background: transparent; }
-.textLayer:is([data-main-rotation="90"], [data-main-rotation="270"]) ::selection { background: color-mix(in srgb, var(--acento) 38%, transparent); }
+.textLayer:is([data-main-rotation="90"], [data-main-rotation="270"]) ::selection { background: color-mix(in srgb, #3584e4 13%, transparent); }
 .sel-pintada { position: absolute; inset: 0; pointer-events: none; user-select: none; -webkit-user-select: none; mix-blend-mode: multiply; }
-.sel-pintada > div { position: absolute; background: color-mix(in srgb, var(--acento) 32%, #fff); }   /* multiplicar: la letra sigue igual de negra */
+.sel-pintada > div { position: absolute; background: #e6effb; }   /* multiplicar: la letra sigue igual de negra */
 .textLayer .endOfContent { display: block; position: absolute; top: 100%; right: 0; bottom: 0; left: 0; z-index: 0; cursor: default; user-select: none; -webkit-user-select: none; }
 .textLayer.selecting .endOfContent { top: 0; }   /* mientras se arrastra tapa el blanco: la selección no salta (visor.js) */
 /* páginas giradas: la capa de texto gira con la página (reglas de pdf.js) */
@@ -189,7 +189,7 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 /* texto de los cuadros de texto (FreeText): invisible, solo para seleccionar y copiar */
 .texto-anot { position: absolute; z-index: 2; box-sizing: border-box; overflow: hidden; color: transparent; line-height: 1.2; cursor: text;
   font-family: Helvetica, Arial, sans-serif; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
-.texto-anot::selection { background: color-mix(in srgb, var(--acento) 38%, transparent); color: transparent; }
+.texto-anot::selection { background: color-mix(in srgb, #3584e4 13%, transparent); color: transparent; }
 #lienzo.an-herr .texto-anot, #lienzo.an-dib .texto-anot, #lienzo.an-moviendo .texto-anot, #lienzo.an-moviendo .nota-pdf { pointer-events: none; }
 .textLayer .resalte { background: rgba(255, 213, 0, .55); border-radius: 2px; }
 /* barra de 4 grupos: abajo en el móvil */

@@ -27,13 +27,27 @@ const Teclado = (() => {
   };
   const NO_PARADA = ".pt-x";   // la X de cada pestaña: la pestaña se cierra con Supr
   const parada = el => !el.disabled && (el.tabIndex >= 0 || el.matches(".pt[data-id], .mini")) && !el.matches(NO_PARADA) && !el.closest("#lienzo");
-  const enfocables = raiz => (raiz.matches && raiz.matches(FOCO) ? [raiz] : []).concat($q(FOCO, raiz)).filter(el => parada(el) && visible(el));
+  const enfocables = raiz => {
+    const listaVisible = new Map();   // lista larga → ¿se ve? (sus cientos de páginas no se miran una a una: va mucho más rápido)
+    return (raiz.matches && raiz.matches(FOCO) ? [raiz] : []).concat($q(FOCO, raiz)).filter(el => {
+      if (!parada(el)) return false;
+      const c = el.matches(".org-pag") && el.parentElement;
+      if (!c) return visible(el);
+      if (!listaVisible.has(c)) listaVisible.set(c, visible(c));
+      return listaVisible.get(c);
+    });
+  };
   const vale = el => el && el.isConnected && visible(el) && !el.disabled;
   function enfocar(el) {
     if (!el) return;
     if (el.matches(".pt[data-id]") && !el.hasAttribute("tabindex")) el.tabIndex = -1;   // las pestañas son <div>: se pueden enfocar sin entrar en el Tab normal
     el.focus({ preventScroll: true });
-    if (el.scrollIntoView && !el.closest("#area")) el.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (el.scrollIntoView && !el.closest("#area")) { el.scrollIntoView({ block: "nearest", inline: "nearest" }); sinLado(el); }
+  }
+  /** scrollIntoView también desplaza de lado lo que tiene overflow-x: hidden (los paneles): se devuelve a su sitio. */
+  function sinLado(el) {
+    for (let p = el.parentElement; p && p !== document.body; p = p.parentElement)
+      if (p.scrollLeft && getComputedStyle(p).overflowX === "hidden") p.scrollLeft = 0;
   }
 
   // ---------------------------------------------------------------- capas y zonas
@@ -43,20 +57,25 @@ const Teclado = (() => {
     const fc = $q(".fondo-caja, .nota-pop, .cmp, #esc-cam").filter(e => !e.hidden && visible(e));
     return fc.length ? fc[fc.length - 1] : null;
   }
-  // zonas de cada pantalla, en el orden de Tab: barra = flechas dentro; form = Tab campo a campo; doc = el documento.
+  // zonas de cada pantalla, en el orden de Tab: barra = flechas dentro; form = Tab campo a campo; doc = el documento;
+  // panel = por bloques (3-dic tarde, lo pidió D): cada lista larga (COMPACTAS) es un paso de Tab y todo lo demás del panel
+  // seguido es OTRO paso; dentro de cada bloque se va con las flechas según la posición. Así en Organizar: Tab de las páginas
+  // a «Marcar todas», con las flechas por todos los botones, Tab otra vez a la columna de la derecha y Mayús+Tab a las páginas.
   // Una zona puede juntar varias barras («a, b»). En el visor (3-dic, lo pidió D): arriba (pestañas + fila de herramientas, se
   // entra por «Páginas») → miniaturas si están abiertas → documento → barrita flotante → panel → derecha (columna de iconos y,
   // con las flechas, las pastillas de abajo). Mayús+Tab no para en la barrita («adelante»): de la derecha vuelve al documento.
   // Por todas las barras del marco se va con las flechas según donde está cada botón en la pantalla (ver vecino).
   const ZONAS = {
     visor: [["#pestanas, #visor .vcab, #grupos", "barra", "#bminis"], ["#vbuscar", "form"], ["#minis", "minis"], ["#area", "doc"],
-      ["#bflot", "barra", null, "adelante"], ["#bandeja", "form"], ["#pcol", "form"], ["#colicon, #pastillas", "barra", "#colicon button"]],
+      ["#bflot", "barra", null, "adelante"], ["#bandeja", "panel"], ["#pcol", "panel"], ["#colicon, #pastillas", "barra", "#colicon button"]],
     inicio: [["#pestanas", "barra"], ["#panelherr", "barra"], ["#inicio .vistas", "barra"], ["#filtro", "form"], ["#tgithub", "barra"], ["#hcards", "barra"],
       ["#babrir", "barra"], ["#lista", "barra"], ["#bfirma", "barra"]],
-    crear: [["#crear .vcab", "barra"], ["#crcuerpo", "form"]],
-    escanear: [["#escanear .vcab", "barra"], ["#esccuerpo", "form"]]
+    crear: [["#crear .vcab", "barra"], ["#crcuerpo", "panel"]],
+    escanear: [["#escanear .vcab", "barra"], ["#esccuerpo", "panel"]]
   };
-  const COMPACTAS = ["#org-grid"];   // dentro de un panel cuentan como UN paso de Tab (pueden ser cientos de páginas); dentro, flechas
+  // listas largas: dentro de un panel cuentan como UN paso de Tab (pueden ser cientos de páginas); dentro, flechas
+  const COMPACTAS = ["#org-grid", ".ind-raiz", "#crlista", "#esclista"];
+  const compactaDe = el => el.closest && el.closest(COMPACTAS.join(","));
   const MARCO = "#pestanas, #visor .vcab, #grupos, #bflot, #pastillas, #colicon";   // barras del visor por las que se va con las flechas
   // en Inicio igual (3-dic, lo pidió D): las flechas van a lo que hay en esa dirección en la pantalla, aunque sea de otra barra
   const MARCO_INICIO = "#pestanas, #panelherr, #inicio .vistas, #filtro, #tgithub, #hcards, #babrir, #lista, #bfirma";
@@ -90,7 +109,12 @@ const Teclado = (() => {
 
   /** Lista de Tab de una zona con cada rejilla compacta reducida a un solo paso: la que tiene el foco, la última que lo tuvo o la primera. */
   const ultimaCompacta = new WeakMap();   // rejilla → último elemento suyo con foco (WeakMap: al rehacerse la rejilla, la vieja se libera)
-  document.addEventListener("focusin", e => { if (!encendido()) return; const c = e.target.closest && e.target.closest(COMPACTAS.join(",")); if (c) ultimaCompacta.set(c, e.target); });
+  document.addEventListener("focusin", e => {
+    if (!encendido()) return;
+    const c = compactaDe(e.target); if (c) { ultimaCompacta.set(c, e.target); return; }
+    const zs = zonasCrudas(), i = zonaDe(zs, e.target);
+    if (i >= 0 && zs[i].tipo === "panel") { const bs = bloques(zs[i]), b = bs[bloqueDe(bs, e.target)]; if (b) ultimoBloque.set(b.els[0], new WeakRef(e.target)); }
+  });
   function compactar(lista, act) {
     const out = [], vistas = new Set();
     lista.forEach(el => {
@@ -104,8 +128,31 @@ const Teclado = (() => {
     return out;
   }
 
+  /** Bloques de un panel en el orden de la pantalla: [{lista: compacta o null, els}] (lo que va seguido fuera de listas, junto). */
+  function bloques(z) {
+    const out = [];
+    for (const el of enfocablesZona(z)) {
+      const c = compactaDe(el) || null, u = out[out.length - 1];
+      if (u && u.lista === c) u.els.push(el); else out.push({ lista: c, els: [el] });
+    }
+    return out;
+  }
+  const bloqueDe = (bs, el) => bs.findIndex(b => b.els.includes(el));
+  /** Entra en un bloque: en una lista, a donde se dejó (o la marcada, o la primera); fuera, al primero (con Mayús+Tab, a donde se dejó). */
+  function entrarBloque(b, atras) {
+    if (b.lista) {
+      const u = ultimaCompacta.get(b.lista);
+      enfocar(vale(u) && b.els.includes(u) ? u : (b.els.find(el => el.matches(".este, .actual, [aria-current]")) || b.els[0]));
+      return;
+    }
+    const r = ultimoBloque.get(b.els[0]) && ultimoBloque.get(b.els[0]).deref();
+    enfocar(atras && vale(r) && b.els.includes(r) ? r : b.els[0]);
+  }
+  const ultimoBloque = new WeakMap();   // primer elemento de un bloque → WeakRef del último con foco en él
+
   function entrar(z, atras) {
     if (z.tipo === "doc") { $("area").focus({ preventScroll: true }); return; }
+    if (z.tipo === "panel") { const bs = bloques(z); if (bs.length) entrarBloque(atras ? bs[bs.length - 1] : bs[0], atras); return; }
     const l = enfocablesZona(z);
     if (z.tipo === "form") { const c = compactar(l, null); enfocar(atras ? c[c.length - 1] : c[0]); return; }
     const r = recordado.get(z.s) && recordado.get(z.s).deref();
@@ -129,6 +176,10 @@ const Teclado = (() => {
     }
     const zs = zonas(); if (!zs.length) return false;
     const zi = zonaDe(zs, act);
+    if (zi >= 0 && zs[zi].tipo === "panel" && !saltarZona) {   // de bloque en bloque y, desde el último, a la zona siguiente
+      const bs = bloques(zs[zi]), i = bloqueDe(bs, act), j = i + (atras ? -1 : 1);
+      if (i >= 0 && j >= 0 && j < bs.length) { entrarBloque(bs[j], atras); return true; }
+    }
     if (zi >= 0 && zs[zi].tipo === "form" && !saltarZona) {
       const l = compactar(enfocablesZona(zs[zi]), act), i = l.indexOf(act), j = i + (atras ? -1 : 1);
       if (i >= 0 && j >= 0 && j < l.length) { enfocar(l[j]); return true; }
@@ -149,8 +200,10 @@ const Teclado = (() => {
     if (!act || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return false;
     const mc = marco();
     if (mc && act.closest && act.closest(mc)) return flechaEnMarco(e, act, mc);
+    const zs = zonasCrudas(), zi = zonaDe(zs, act);
+    if (zi >= 0 && zs[zi].tipo === "panel") return flechaEnPanel(e, act, zs[zi]);
     if (enCampo(act)) return false;
-    const zs = zonasCrudas(), zi = zonaDe(zs, act); if (zi < 0) return false;
+    if (zi < 0) return false;
     const z = zs[zi]; if (z.tipo !== "barra" && z.tipo !== "minis") return false;
     if (z.tipo === "minis" && e.key === "ArrowLeft") return false;   // a la izquierda de las miniaturas no hay nada
     if (z.tipo === "minis" && e.key === "ArrowRight") { $("area").focus({ preventScroll: true }); return true; }   // a la derecha, el documento
@@ -179,7 +232,8 @@ const Teclado = (() => {
     if (k === "Home" || k === "End") { const f = fila(l, act); enfocar(k === "Home" ? f[0] : f[f.length - 1]); return true; }
     // de la columna de la derecha a la izquierda: al panel abierto o a la barrita flotante del documento
     if (k === "ArrowLeft" && barra.id === "colicon") {
-      if (visible($("pcol")) && hayEnfocable($("pcol"))) { entrar({ tipo: "form", els: [$("pcol")] }); return true; }
+      const pn = ["pcol", "bandeja"].map($).find(p => p && visible(p) && hayEnfocable(p));
+      if (pn) { entrar({ tipo: "panel", els: [pn] }); return true; }
       const b = enfocables($("bflot")); if (b.length) { enfocar(b[b.length - 1]); return true; }
     }
     // de «Páginas» hacia abajo: a la miniatura de la página que se ve
@@ -202,6 +256,25 @@ const Teclado = (() => {
     return true;   // arriba o abajo sin nada: se queda donde está (no se escapa al documento)
   }
   let ultimoPaso = null;   // {de: WeakRef, a, k}: el último paso con flechas por el marco
+
+  /** Flechas dentro de un bloque de un panel (Organizar, Índice, Crear…), según la posición en la pantalla; no salen del bloque
+   *  (para eso Tab y Mayús+Tab). En un cuadro de texto mueven el cursor hasta que está en el borde; un desplegable se abre con Intro. */
+  function flechaEnPanel(e, act, z) {
+    const k = e.key;
+    if (enCampo(act) && act.tagName !== "SELECT") {
+      if (k === "Home" || k === "End") return false;
+      const ini = act.selectionStart === 0 && act.selectionEnd === 0, fin = act.selectionStart === act.value.length && act.selectionEnd === act.value.length;
+      const conCursor = act.selectionStart != null;   // los de número no tienen cursor que mirar: las flechas de los lados se quedan en él
+      if (k === "ArrowLeft" && (!conCursor || !ini)) return false;
+      if (k === "ArrowRight" && (!conCursor || !fin)) return false;
+      if (act.tagName === "TEXTAREA" && ((k === "ArrowUp" && !ini) || (k === "ArrowDown" && !fin))) return false;
+    }
+    const bs = bloques(z), b = bs[bloqueDe(bs, act)]; if (!b) return false;
+    if (k === "Home" || k === "End") { enfocar(k === "Home" ? b.els[0] : b.els[b.els.length - 1]); return true; }
+    const v = vecino(act, k, b.els);
+    if (v) enfocar(v);
+    return true;   // sin nada en esa dirección se queda donde está
+  }
   /** Los de la lista que están en la misma fila que el (se solapan en alto), de izquierda a derecha. */
   function fila(l, el) {
     const a = el.getBoundingClientRect();
@@ -456,10 +529,10 @@ const Teclado = (() => {
     const act = document.activeElement; if (!act || !act.matches(".org-pag")) return false;
     const grid = act.parentElement, l = $q(".org-pag", grid), i = l.indexOf(act), k = e.key;
     const cols = Math.max(1, l.filter(p => p.offsetTop === l[0].offsetTop).length);
-    const ir = j => { const p = l[Math.max(0, Math.min(l.length - 1, j))]; if (p) { p.focus(); p.scrollIntoView({ block: "nearest" }); } };
+    const ir = j => { const p = l[Math.max(0, Math.min(l.length - 1, j))]; if (p) enfocar(p); };
     const marcarSiNada = () => { if (!selOrg.size) { selOrg.add(i); act.classList.add("marcada"); if (typeof contarMarcadas === "function") contarMarcadas(); } };
     const volver = (j, prom) => Promise.resolve(prom).then(() => setTimeout(() => {
-      const p = document.querySelector(`#org-grid .org-pag[data-i="${Math.max(0, j)}"]`); if (p) { p.focus(); p.scrollIntoView({ block: "nearest" }); }
+      const p = document.querySelector(`#org-grid .org-pag[data-i="${Math.max(0, j)}"]`); if (p) enfocar(p);
     }, 120));
     const flecha = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[k];
     if (flecha && (e.ctrlKey || e.metaKey)) { marcarSiNada(); volver(i + Math.sign(flecha), moverMarcadas(Math.sign(flecha))); return true; }

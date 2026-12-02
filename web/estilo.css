@@ -929,11 +929,20 @@ button.menu-abierto { background: var(--sel); }
   background: var(--sel); color: var(--acento); outline: 3px solid var(--acento); outline-offset: -3px; }
 :is(.con-teclado, .solo-teclado) :is(.menu button, button.campo):focus > span { color: var(--acento); }
 :is(.con-teclado, .solo-teclado) button.campo.rojo:focus > span { color: var(--rojo); }
-:is(.con-teclado, .solo-teclado) .campo:has(input[role="switch"]:focus) { margin: 0 -14px; padding: 0 14px; }
+/* 3-dic tarde (D): todas las filas marcadas con la MISMA forma: de borde a borde de su tarjeta, con las esquinas redondeadas de la
+   tarjeta (antes la primera y la última se cortaban en las esquinas) y el texto en su sitio de siempre (en «Atajos de teclado» y
+   «Borrar la lista» el marco iba metido y el texto pegado a él). El :is con #ajustes es para ganar a «#ajustes button.campo» */
+:is(.con-teclado, .solo-teclado) :is(#ajustes, #propsdlg, .grupo) :is(button.campo:focus, .campo:has(> select:focus), .campo:has(input[role="switch"]:focus)) {
+  margin: 0 -14px; padding: 0 14px; border-radius: 14px; border-top-color: transparent; }
+:is(.con-teclado, .solo-teclado) :is(#ajustes, #propsdlg, .grupo) button.campo:focus { width: calc(100% + 28px); }
+:is(.con-teclado, .solo-teclado) .grupo > :is(button.campo:focus, .campo:has(> select:focus), .campo:has(input[role="switch"]:focus)) + * { border-top-color: transparent; }
 :is(.con-teclado, .solo-teclado) .campo:has(input[role="switch"]:focus) label.calarma { color: var(--acento); }
 html:is(.con-teclado, .solo-teclado) .campo :is(select, input[role="switch"]):focus { outline: none; }
 :is(.con-teclado, .solo-teclado) #ajustes .aseg button:focus { outline-offset: -3px; }
 :is(.con-teclado, .solo-teclado) #ajustes .aseg button:focus:not(.este) { background: var(--sel); color: var(--acento); }
+/* paneles de la derecha (Organizar, Índice…): nunca desplazamiento de lado (3-dic tarde, D: salía con el teclado) */
+#bandeja, #pcol { overflow-x: hidden; }
+:is(#bandeja, #pcol, #crcuerpo, #esccuerpo) :focus { scroll-margin: 10px; }   /* al bajar con flechas, el marco azul no queda pegado al borde */
 .solo-teclado #area:focus { outline: 3px solid var(--acento); outline-offset: -3px; }
 .solo-teclado .pt[data-id]:focus { outline: 3px solid var(--acento); outline-offset: -3px; }
 /* letras encima de los botones (F) */

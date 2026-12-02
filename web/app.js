@@ -110,7 +110,7 @@ const ICO = (() => {
 const ic = (nombre, clase = "") => `<span class="ico ${clase}">${ICO[nombre]}</span>`;
 
 // ---------------------------------------------------------------- ajustes (localStorage)
-const AJ_DEF = { idioma: "sistema", tema: "claro", letra: "normal", alAbrir: "inicio", nRecientes: "10", tamAbrir: "ancho", pantalla: false, barra: "recordar", barraOri: "horizontal", pestanas: true, hojaOscura: false, libro: false, libroPortada: true, libroRtl: false, equipoLento: null, recordarCert: false };
+const AJ_DEF = { idioma: "sistema", tema: "claro", letra: "normal", alAbrir: "inicio", nRecientes: "10", tamAbrir: "ancho", pantalla: false, barra: "recordar", barraOri: "horizontal", pestanas: true, hojaOscura: false, libro: false, libroPortada: true, libroRtl: false, equipoLento: null, recordarCert: false, soloTeclado: false };
 let AJ = { ...AJ_DEF };
 function cargarAjustes() { try { AJ = { ...AJ_DEF, ...JSON.parse(localStorage.getItem("nata.ajustes") || "{}") }; } catch (e) { AJ = { ...AJ_DEF }; } }
 function guardarAjustes() { try { localStorage.setItem("nata.ajustes", JSON.stringify(AJ)); } catch (e) { /* sin almacenamiento */ } }
@@ -146,6 +146,9 @@ function aplicarAjustes() {
   Visor.ponerLibro({ on: !!AJ.libro, portada: !!AJ.libroPortada, rtl: !!AJ.libroRtl });   // solo se vuelve a montar si cambia
   Visor.ponerLigero(equipoLento());   // solo repinta si cambia
   if (!$("visor").hidden) Plataforma.pantallaEncendida(!!AJ.pantalla);
+  // «Manejar solo con el teclado» (teclado.js): marco de foco bien visible y todas las teclas; sin él, como en la 0.7
+  document.documentElement.classList.toggle("solo-teclado", !!AJ.soloTeclado);
+  if (typeof Teclado !== "undefined") Teclado.alAjustes();
 }
 
 // ---------------------------------------------------------------- avisos y diálogos propios (nunca alert/confirm)
@@ -581,7 +584,7 @@ function menuVisor(boton) {
     { texto: t(AJ.libro ? "vistaUna" : "vistaLibro"), icono: "libro", desactivado: !esPdf || Visor.total() < 2, accion: () => { AJ.libro = !AJ.libro; guardarAjustes(); aplicarAjustes(); } },
     { texto: t("compartir"), icono: "compartir", accion: compartirDoc },
     { texto: t("ajustes"), icono: "rueda", accion: () => irAjustes() },
-    ...(ancho && typeof Teclado !== "undefined" ? [{ texto: t("tcAtajos"), icono: "cursor", accion: () => Teclado.abrirAyuda() }] : []),   // teclado.js (también con «?»)
+    ...(ancho && AJ.soloTeclado && typeof Teclado !== "undefined" ? [{ texto: t("tcAtajos"), icono: "cursor", accion: () => Teclado.abrirAyuda() }] : []),   // teclado.js (también con «?»)
     "sep",
     ...(ancho ? [] : [   // PC: deshacer y rehacer ya están en la fila de arriba
       { texto: t("deshacer"), icono: "deshacer", desactivado: !hayDeshacer(), accion: deshacerDoc },
@@ -783,6 +786,14 @@ function segAjuste(clave, nombre, nota, ops) {
     `</div><p class="aj-notaseg">${eh(t(nota))}</p></div>`;
 }
 function pintarAjustes() {
+  // al tocar un ajuste la ventana se vuelve a pintar: el foco vuelve al mismo control (si no, con el teclado se pierde el sitio)
+  const fa = document.activeElement, cuerpo = $("acuerpo");
+  const antesFoco = fa && cuerpo.contains(fa) ? (fa.id ? "#" + fa.id : fa.dataset.aj ? `[data-aj="${fa.dataset.aj}"]` : fa.parentNode && fa.parentNode.dataset.ajseg ? `[data-ajseg="${fa.parentNode.dataset.ajseg}"] [data-v="${fa.dataset.v}"]` : null) : null;
+  pintarAjustesYa();
+  const nf = antesFoco && cuerpo.querySelector(antesFoco);
+  if (nf) nf.focus({ preventScroll: true });
+}
+function pintarAjustesYa() {
   const campo = (clave, nombre, ops) => `<label class="campo"><span>${eh(t(nombre))}</span>${selectHtml(clave, ops)}</label>`;
   const interruptor = (clave, nombre, clase) => `<div class="campo${clase ? " " + clase : ""}"><label class="calarma"><span>${eh(t(nombre))}</span><input type="checkbox" role="switch" data-aj="${clave}"${AJ[clave] ? " checked" : ""}></label></div>`;
   const seccion = (ico, nombre) => `<h2 class="seccion">${AJ_IC[ico]}<span>${eh(t(nombre))}</span></h2><div class="grupo">`;
@@ -794,6 +805,9 @@ function pintarAjustes() {
       segAjuste("letra", "aj_letra", "aj_letra_nota", [["pequena", ".95rem", "o_pequena"], ["normal", "1.15rem", "o_normal"], ["grande", "1.35rem", "o_grande"],
         ["muyGrande", "1.6rem", "o_muyGrande"]].map(([v, tam, k]) => [v, `<b style="font-size:${tam}">A</b><small>${eh(t(k))}</small>`])) +
       campo("alAbrir", "aj_alAbrir", [["inicio", t("o_inicio")], ["ultimo", t("o_ultimo")]]) +
+      // 0.8: todo con el teclado (teclado.js); solo en el PC. Puesto, debajo sale la lista de atajos
+      `<div class="campo solo-pc"><label class="calarma"><span>${eh(t("aj_soloTeclado"))}<small class="aj-nota">${eh(t("aj_soloTecladoNota"))}</small></span><input type="checkbox" role="switch" data-aj="soloTeclado"${AJ.soloTeclado ? " checked" : ""}></label></div>` +
+      (AJ.soloTeclado ? `<button class="campo solo-pc" id="aatajos"><span>${eh(t("tcAtajos"))}</span><span class="valor achev"></span></button>` : "") +
     `</div>` + seccion("inicio", "aj_inicio") +
       campo("nRecientes", "aj_nRecientes", [["5", "5"], ["10", "10"], ["20", "20"]]) +
       `<button class="campo rojo" id="aborrar"><span>${eh(t("aj_borrarRecientes"))}</span></button>` +
@@ -826,6 +840,7 @@ function pintarAjustes() {
     if (r.boton === "ok") { await Plataforma.borrarRecientes(); pintarRecientes(); aviso(t("borrada")); }
   };
   $("ajacerca").onclick = abrirAcerca;
+  if ($("aatajos")) $("aatajos").onclick = () => Teclado.abrirAyuda();
   if ($("aolvidarcert")) $("aolvidarcert").onclick = () => { FirmaDigital.olvidar(); aviso(t("aj_certOlvidado")); pintarAjustes(); };
   const rc = $("acuerpo").querySelector('[data-aj="recordarCert"]');
   if (rc) rc.addEventListener("change", () => { if (!rc.checked && FirmaDigital.recordado()) { FirmaDigital.olvidar(); pintarAjustes(); } });   // al quitarlo se olvida el que hubiera

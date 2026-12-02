@@ -2672,3 +2672,18 @@ Object.assign(TEXTOS.pt, {
   rcSoloPc: "«{0}» só se pode fazer no computador.", rcPaso: "Passo {0} de {1}: {2}…", rcError: "A receita parou em «{0}».", rcHecha: "Receita «{0}» aplicada. Guarda quando quiseres.",
   rcClaveTexto: "Escreve a palavra-passe que o PDF vai ter.", rcSinSitio: "Não foi possível guardar a receita."
 });
+// 0.8: interruptor «Manejar solo con el teclado» en Ajustes (teclado.js)
+Object.assign(TEXTOS.es, { aj_soloTeclado: "Manejar solo con el teclado", aj_soloTecladoNota: "Tab salta de zona en zona, F pone una letra en cada botón y el documento se lee con J, K, N, P… Pulsa ? para ver todos los atajos",
+  tcModoAviso: "Modo teclado puesto. Pulsa ? para ver los atajos." });
+Object.assign(TEXTOS.en, { aj_soloTeclado: "Keyboard-only mode", aj_soloTecladoNota: "Tab jumps between areas, F puts a letter on every button and you read the document with J, K, N, P… Press ? to see every shortcut",
+  tcModoAviso: "Keyboard mode on. Press ? to see the shortcuts." });
+Object.assign(TEXTOS.fr, { aj_soloTeclado: "Tout faire au clavier", aj_soloTecladoNota: "Tab passe d’une zone à l’autre, F met une lettre sur chaque bouton et le document se lit avec J, K, N, P… Appuyez sur ? pour voir tous les raccourcis",
+  tcModoAviso: "Mode clavier activé. Appuyez sur ? pour voir les raccourcis." });
+Object.assign(TEXTOS.ca, { aj_soloTeclado: "Fer-ho tot amb el teclat", aj_soloTecladoNota: "Tab salta d’una zona a una altra, F posa una lletra a cada botó i el document es llegeix amb J, K, N, P… Prem ? per veure totes les dreceres",
+  tcModoAviso: "Mode teclat activat. Prem ? per veure les dreceres." });
+Object.assign(TEXTOS.de, { aj_soloTeclado: "Nur mit der Tastatur bedienen", aj_soloTecladoNota: "Tab springt von Bereich zu Bereich, F setzt einen Buchstaben auf jeden Knopf und das Dokument liest man mit J, K, N, P… Mit ? siehst du alle Tastenkürzel",
+  tcModoAviso: "Tastaturmodus an. Mit ? siehst du die Tastenkürzel." });
+Object.assign(TEXTOS.it, { aj_soloTeclado: "Usare solo la tastiera", aj_soloTecladoNota: "Tab salta da una zona all’altra, F mette una lettera su ogni pulsante e il documento si legge con J, K, N, P… Premi ? per vedere tutte le scorciatoie",
+  tcModoAviso: "Modalità tastiera attiva. Premi ? per vedere le scorciatoie." });
+Object.assign(TEXTOS.pt, { aj_soloTeclado: "Usar só o teclado", aj_soloTecladoNota: "Tab salta de zona em zona, F põe uma letra em cada botão e o documento lê-se com J, K, N, P… Carrega em ? para ver todos os atalhos",
+  tcModoAviso: "Modo teclado ligado. Carrega em ? para ver os atalhos." });

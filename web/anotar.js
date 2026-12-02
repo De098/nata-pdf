@@ -755,8 +755,8 @@ function moverConTeclado(it) {
     const tr = `translate(${dx * r.width}px, ${dy * r.height}px)`;
     fan.style.transform = tr; if (dib) dib.style.transform = tr;
   };
-  const fin = () => { document.removeEventListener("keydown", tecla, true); lz.classList.remove("an-moviendo"); moviendo = null; };
-  const cancelar = () => { fin(); fan.remove(); if (dib) dib.remove(); };
+  const fin = () => { document.removeEventListener("keydown", tecla, true); document.removeEventListener("pointerdown", cancelar, true); lz.classList.remove("an-moviendo"); moviendo = null; };
+  const cancelar = () => { fin(); fan.remove(); if (dib) dib.remove(); };   // también con un clic del ratón (si no, el fantasma se quedaba)
   const tecla = async e => {
     const paso = e.shiftKey ? 0.04 : 0.005;
     const d = { ArrowLeft: [-paso, 0], ArrowRight: [paso, 0], ArrowUp: [0, -paso], ArrowDown: [0, paso] }[e.key];
@@ -772,6 +772,7 @@ function moverConTeclado(it) {
   };
   lz.classList.add("an-moviendo");
   document.addEventListener("keydown", tecla, true);
+  setTimeout(() => { if (moviendo && moviendo.cancelar === cancelar) document.addEventListener("pointerdown", cancelar, true); }, 0);
   moviendo = { it, cancelar };
   aviso(t("tcMoverAviso"));
 }
@@ -780,7 +781,7 @@ function moverConTeclado(it) {
 // Deshacer y rehacer son los comunes (organizar.js); aquí solo se guarda y se repone la lista de anotaciones de
 // esta sesión, para que mover y borrar sigan funcionando con lo que haya en cada versión.
 async function deshacer() { await colaCambios; await deshacerDoc(); }   // lo que esté en cola se escribe antes
-window.borrarAnotSel = () => { if (activo) borrarSeleccion(); };
+window.borrarAnotSel = () => { if (activo) borrarSeleccion(); };   // botón borrar de la fila de arriba (PC)
 // teclado.js: recorrer las anotaciones de una página con S, abrir su menú con Intro y moverlas con las flechas
 window.anotMoviendo = () => !!moviendo;
 window.anotTeclado = {
@@ -812,7 +813,7 @@ window.marcarSeleccion = async id => {
   await p;
   actualizarModo(); refrescar();
   return true;
-};   // botón borrar de la fila de arriba (PC)
+};
 window.anotSel = () => (activo ? sel : null);
 window.fotoAnotar = () => (activo ? items.map(x => ({ ...x })) : null);
 window.ponerFotoAnotar = f => { if (!activo) return; items = f ? f.map(x => ({ ...x })) : []; sel = null; refrescar(); };

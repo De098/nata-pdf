@@ -10,11 +10,14 @@
 // Se carga el último: usa de los demás archivos $, t, eh, ic, aviso, dialogo, menu, cerrarMenu, abrirSelect, Visor, VisorPc, doc, esPdf,
 // pests, activarPestana, irAjustes, abrirBusqueda, irAPagina, pantallaCompletaVisor, Presentacion, guardarCambios, guardarCopiaCambios,
 // deshacerDoc, rehacerDoc, copiarTexto, selOrg, girarMarcadas, borrarMarcadas, moverMarcadas, y de anotar.js window.anotTeclado.
+// Todo esto solo va con «Manejar solo con el teclado» puesto en Ajustes (AJ.soloTeclado). Sin él la app se maneja como en la 0.7:
+// solo quedan los atajos con Ctrl (Ctrl+G, Ctrl+1…9, Ctrl+,), Intro en las filas de Recientes y las acciones de la paleta Ctrl+K.
 "use strict";
 
 const Teclado = (() => {
   const $q = (s, r = document) => Array.from(r.querySelectorAll(s));
   const FOCO = 'button, a[href], input:not([type="hidden"]), select, textarea, [tabindex], [contenteditable="true"], .pt[data-id]';
+  const encendido = () => typeof AJ !== "undefined" && !!AJ.soloTeclado;
   const zoomDoc = () => parseFloat(document.documentElement.style.zoom) || 1;
   const enCampo = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) && !(el.tagName === "INPUT" && /^(checkbox|radio|button|submit|range|color|file)$/.test(el.type));
   const visible = el => {
@@ -35,7 +38,7 @@ const Teclado = (() => {
   /** La ventana que está encima (Tab no sale de ella) o null. */
   function capa() {
     if (!$("menu").hidden) return $("menu");
-    const fc = $q(".fondo-caja").filter(e => !e.hidden && visible(e));
+    const fc = $q(".fondo-caja, .nota-pop, .cmp, #esc-cam").filter(e => !e.hidden && visible(e));
     return fc.length ? fc[fc.length - 1] : null;
   }
   // zonas de cada pantalla, en el orden en que se ven: barra = flechas dentro; form = Tab campo a campo; doc = el documento
@@ -50,21 +53,34 @@ const Teclado = (() => {
   const COMPACTAS = ["#org-grid"];   // dentro de un panel cuentan como UN paso de Tab (pueden ser cientos de páginas); dentro, flechas
   const pantalla = () => ["visor", "inicio", "crear", "escanear"].find(p => !$(p).hidden);
 
+  /** ¿Hay algo enfocable en la zona? Para en el primero (no repasa cientos de miniaturas). */
+  function hayEnfocable(raiz) {
+    for (const el of raiz.querySelectorAll(FOCO)) if (!el.disabled && (el.tabIndex >= 0 || el.matches(".pt[data-id]")) && !el.closest("#lienzo") && visible(el)) return true;
+    return false;
+  }
   function zonas() {
     const p = pantalla(); if (!p) return [];
     return ZONAS[p].map(([s, tipo]) => ({ s, tipo, el: document.querySelector(s) }))
-      .filter(z => z.el && visible(z.el) && (z.tipo === "doc" ? Visor.abierto() : enfocables(z.el).length > 0));
+      .filter(z => z.el && visible(z.el) && (z.tipo === "doc" ? Visor.abierto() : hayEnfocable(z.el)));
+  }
+  /** Las zonas de la pantalla sin mirar si tienen algo dentro (para saber en cuál está el foco, barato). */
+  function zonasCrudas() {
+    const p = pantalla(); if (!p) return [];
+    return ZONAS[p].map(([s, tipo]) => ({ s, tipo, el: document.querySelector(s) })).filter(z => z.el);
   }
   const zonaDe = (zs, el) => zs.findIndex(z => z.el === el || z.el.contains(el));
-  const recordado = new Map();   // zona → último elemento con foco (al volver a la zona se vuelve a él)
+  // zona → último elemento con foco (al volver a la zona se vuelve a él). WeakRef: una miniatura o una página de Organizar
+  // ya quitadas no se quedan en memoria por estar aquí apuntadas (en un equipo de 4 GB con varios PDF se nota)
+  const recordado = new Map();
   document.addEventListener("focusin", e => {
-    const zs = zonas(), i = zonaDe(zs, e.target);
-    if (i >= 0) recordado.set(zs[i].s, e.target);
+    if (!encendido()) return;
+    const zs = zonasCrudas(), i = zonaDe(zs, e.target);
+    if (i >= 0) recordado.set(zs[i].s, new WeakRef(e.target));
   });
 
   /** Lista de Tab de una zona con cada rejilla compacta reducida a un solo paso: la que tiene el foco, la última que lo tuvo o la primera. */
-  const ultimaCompacta = new Map();   // rejilla → último elemento suyo con foco
-  document.addEventListener("focusin", e => { const c = e.target.closest && e.target.closest(COMPACTAS.join(",")); if (c) ultimaCompacta.set(c, e.target); });
+  const ultimaCompacta = new WeakMap();   // rejilla → último elemento suyo con foco (WeakMap: al rehacerse la rejilla, la vieja se libera)
+  document.addEventListener("focusin", e => { if (!encendido()) return; const c = e.target.closest && e.target.closest(COMPACTAS.join(",")); if (c) ultimaCompacta.set(c, e.target); });
   function compactar(lista, act) {
     const out = [], vistas = new Set();
     lista.forEach(el => {
@@ -82,7 +98,7 @@ const Teclado = (() => {
     if (z.tipo === "doc") { $("area").focus({ preventScroll: true }); return; }
     const l = enfocables(z.el);
     if (z.tipo === "form") { const c = compactar(l, null); enfocar(atras ? c[c.length - 1] : c[0]); return; }
-    const r = recordado.get(z.s);
+    const r = recordado.get(z.s) && recordado.get(z.s).deref();
     if (vale(r) && z.el.contains(r)) { enfocar(r); return; }
     const marcado = l.find(el => el.matches(".este, .actual, .marcada, [aria-pressed='true'], [aria-selected='true']"));
     enfocar(marcado || l[0]);
@@ -116,7 +132,8 @@ const Teclado = (() => {
   function flechaEnBarra(e) {
     const act = document.activeElement;
     if (!act || enCampo(act)) return false;
-    const zs = zonas(), zi = zonaDe(zs, act); if (zi < 0) return false;
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return false;
+    const zs = zonasCrudas(), zi = zonaDe(zs, act); if (zi < 0) return false;
     const z = zs[zi]; if (z.tipo !== "barra" && z.tipo !== "minis") return false;
     if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return false;
     const l = enfocables(z.el), i = l.indexOf(act);
@@ -136,10 +153,9 @@ const Teclado = (() => {
     const W = innerWidth, H = innerHeight;
     const vistos = new Set();
     const cand = $q(FOCO + ", label.calarma", raiz).filter(el => {
-      if (el.disabled || el.id === "area" || !visible(el)) return false;
-      if (el.matches("label.calarma")) return false;   // se usa su interruptor de dentro
-      const r = el.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.right < 0 || r.top > H || r.left > W) return false;
+      if (el.disabled || el.id === "area" || el.matches("label.calarma")) return false;   // de una etiqueta se usa su interruptor de dentro
+      const r = el.getBoundingClientRect();   // lo que está fuera de la pantalla (cientos de miniaturas) se descarta sin mirar su estilo
+      if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.right < 0 || r.top > H || r.left > W || !visible(el)) return false;
       const x = Math.min(W - 1, Math.max(0, r.left + r.width / 2)), y = Math.min(H - 1, Math.max(0, r.top + r.height / 2));
       const encima = document.elementFromPoint(x, y);   // tapado por otra cosa (un panel encima, el menú…): no
       let ok = !!encima && (el === encima || el.contains(encima) || encima.contains(el));
@@ -195,7 +211,7 @@ const Teclado = (() => {
   function panelColumna(id) { const b = document.querySelector(`#colicon button[data-p="${id}"]`); if (b && visible(b)) b.click(); }
 
   function teclaDocumento(e) {
-    const k = e.key;
+    const k = e.key.length === 1 && !e.shiftKey ? e.key.toLowerCase() : e.key;   // con Bloq Mayús, J sigue siendo j
     if (pendiente) {
       const tipo = pendiente; pendiente = null;
       if (k.length !== 1 || !/[a-z0-9]/i.test(k)) return true;
@@ -354,7 +370,7 @@ const Teclado = (() => {
     const grid = act.parentElement, l = $q(".org-pag", grid), i = l.indexOf(act), k = e.key;
     const cols = Math.max(1, l.filter(p => p.offsetTop === l[0].offsetTop).length);
     const ir = j => { const p = l[Math.max(0, Math.min(l.length - 1, j))]; if (p) { p.focus(); p.scrollIntoView({ block: "nearest" }); } };
-    const marcarSiNada = () => { if (!selOrg.size) { selOrg.add(i); act.classList.add("marcada"); } };
+    const marcarSiNada = () => { if (!selOrg.size) { selOrg.add(i); act.classList.add("marcada"); if (typeof contarMarcadas === "function") contarMarcadas(); } };
     const volver = (j, prom) => Promise.resolve(prom).then(() => setTimeout(() => {
       const p = document.querySelector(`#org-grid .org-pag[data-i="${Math.max(0, j)}"]`); if (p) { p.focus(); p.scrollIntoView({ block: "nearest" }); }
     }, 120));
@@ -404,7 +420,7 @@ const Teclado = (() => {
   /** Acciones que no son herramientas, con su atajo: [{id, ic, nom, atajo, hacer}]. «q» ya normalizada; numero = página pedida. */
   function acciones(q, norm) {
     const enVisor = pantalla() === "visor" && Visor.abierto();
-    const K = teclas();
+    const K = teclas(), on = encendido();
     const L = [
       ["irpag", "pagina", t("irPaginaTitulo"), "G", enVisor, () => irAPagina()],
       ["primera", "pagina", t("tcPrimera"), K.ini, enVisor, () => Visor.irA(0)],
@@ -428,7 +444,10 @@ const Teclado = (() => {
       ["letras", "cursor", t("tcLetras"), "F", true, () => setTimeout(abrirLetras, 60)],
       ["ajustes", "rueda", t("ajustes"), "Ctrl+,", true, () => irAjustes()],
       ["atajos", "rueda", t("tcAtajos"), "?", true, () => abrirAyuda()]
-    ].filter(a => a[4]).map(([id, icono, nom, atajo, , hacer]) => ({ id, ic: icono, nom, atajo, hacer }));
+    ].filter(a => a[4]).map(([id, icono, nom, atajo, , hacer]) => ({ id, ic: icono, nom, atajo, hacer }))
+      // sin el modo teclado: fuera lo que luego necesita sus teclas (cursor, anotaciones, letras, lista) y las teclas sueltas no se enseñan
+      .filter(a => on || !["cursor", "anot", "letras", "atajos"].includes(a.id))
+      .map(a => (on || /Ctrl|^F\d/.test(a.atajo) ? a : { ...a, atajo: "" }));
     if (!q) return [];
     const num = /^\d+$/.test(q) ? parseInt(q, 10) : 0;
     const out = L.filter(a => norm(a.nom).includes(q));
@@ -444,21 +463,26 @@ const Teclado = (() => {
 
   document.addEventListener("keydown", e => {
     if (e.isComposing || ocupado()) return;
-    if (letras) { usado(e); teclaLetras(e); return; }
     const act = document.activeElement, k = e.key;
     const mod = e.ctrlKey || e.metaKey || e.altKey;
+    if (!encendido()) {   // sin el modo teclado: solo los atajos con Ctrl y las filas de Recientes
+      if (act && act.getAttribute && act.getAttribute("role") === "button" && act.tagName !== "BUTTON" && !mod && (k === "Enter" || k === " ")) { usado(e); act.click(); return; }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !capa()) atajoCtrl(e);
+      return;
+    }
+    if (letras) { usado(e); teclaLetras(e); return; }
 
     if ($("tec-ayuda") && (k === "Escape" || (k === "?" && !enCampo(act)))) { usado(e); cerrarAyuda(); return; }
+    if (cursor && !(act === area() || (act && act.closest && act.closest("#area")))) salirCursor(true);   // el foco se ha ido a otro sitio (Tab, paleta…): fuera el cursor, que no se coma lo que se escribe
     if (cursor && teclaCursorSincrono(e)) return;
 
-    // Tab y F6: de zona en zona (en un cuadro de texto de una sola línea también, para no quedarse atrapado)
+    // Tab y F6: de zona en zona (también desde un cuadro de texto, para no quedarse atrapado)
     if ((k === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) || (k === "F6" && !mod)) {
-      if (act && act.tagName === "TEXTAREA" && k === "Tab") return;
       if (tab(e.shiftKey, k === "F6")) usado(e);
       return;
     }
     if (capa()) {   // con una ventana encima solo F (letras) y lo suyo
-      if (k === "f" && !mod && !enCampo(act) && capa() !== $("menu")) { usado(e); abrirLetras(); }
+      if (k.toLowerCase() === "f" && !e.shiftKey && !mod && !enCampo(act) && capa() !== $("menu")) { usado(e); abrirLetras(); }
       return;
     }
     // pestañas (son <div>): Intro o Espacio la abren, Supr la cierra
@@ -471,21 +495,12 @@ const Teclado = (() => {
     if (teclaOrganizar(e)) { usado(e); return; }
     if (!mod && flechaEnBarra(e)) { usado(e); return; }
 
-    // atajos con Ctrl
-    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
-      const p = pantalla();
-      if (k.toLowerCase() === "g" && p === "visor" && Visor.abierto()) { usado(e); irAPagina(); return; }
-      if (k === "," && (p === "visor" || p === "inicio")) { usado(e); irAjustes(); return; }
-      if (/^[1-9]$/.test(k) && typeof pests !== "undefined" && pests.length && (p === "visor" || p === "inicio")) {
-        usado(e); const x = k === "9" ? pests[pests.length - 1] : pests[+k - 1]; if (x) activarPestana(x.id); return;
-      }
-      return;
-    }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey) { atajoCtrl(e); return; }
     if (e.altKey || enCampo(act)) return;
 
     if (k === "F7" && pantalla() === "visor") { usado(e); entrarCursor(); return; }
     if (k === "?") { usado(e); abrirAyuda(); return; }
-    if (k === "f") { usado(e); abrirLetras(); return; }
+    if (k.toLowerCase() === "f" && !e.shiftKey) { usado(e); abrirLetras(); return; }   // también con Bloq Mayús
 
     if (pantalla() !== "visor" || !Visor.abierto() || !$("ajustes").hidden) return;
     // la anotación marcada con S: Intro (o la tecla de menú) abre su menú; Escape la suelta
@@ -500,6 +515,16 @@ const Teclado = (() => {
     if (teclaDocumento(e)) usado(e);
   }, true);
 
+  /** Atajos con Ctrl (valen con el modo teclado y sin él). */
+  function atajoCtrl(e) {
+    const k = e.key, p = pantalla();
+    if (!$("ajustes").hidden) return;
+    if (k.toLowerCase() === "g" && !e.shiftKey && p === "visor" && Visor.abierto()) { usado(e); irAPagina(); return; }
+    if (k === "," && (p === "visor" || p === "inicio")) { usado(e); irAjustes(); return; }
+    if (/^[1-9]$/.test(k) && typeof pests !== "undefined" && pests.length && (p === "visor" || p === "inicio")) {
+      usado(e); const x = k === "9" ? pests[pests.length - 1] : pests[+k - 1]; if (x) activarPestana(x.id);
+    }
+  }
   // el cursor necesita respuesta en la misma tecla (preventDefault) aunque marcar sea asíncrono
   function teclaCursorSincrono(e) {
     const k = e.key;
@@ -511,19 +536,33 @@ const Teclado = (() => {
   }
   // clic con el ratón: fuera el cursor de teclado y las letras
   document.addEventListener("pointerdown", () => { if (cursor) salirCursor(true); cerrarLetras(); }, true);
+  // al mover la rueda las letras se quedarían fuera de su botón: se quitan (se vuelven a sacar con F)
+  document.addEventListener("wheel", () => { if (letras) cerrarLetras(); }, { capture: true, passive: true });
 
   // al abrir el visor (o volver a él) el teclado va al documento, si no estaba ya en otro sitio
   const alCambiarPantalla = () => {
+    if (!encendido()) return;
     const act = document.activeElement;
     if (!$("visor").hidden && (!act || act === document.body || !visible(act))) setTimeout(() => { if (!capa() && Visor.abierto()) area().focus({ preventScroll: true }); }, 50);
     if ($("visor").hidden) { salirCursor(); anotVista = null; }
   };
   new MutationObserver(alCambiarPantalla).observe($("visor"), { attributes: true, attributeFilter: ["hidden"] });
   // al cerrarse una ventana o un menú el foco se queda en nada: en el visor vuelve al documento
-  document.addEventListener("focusout", () => setTimeout(() => {
+  document.addEventListener("focusout", () => encendido() && setTimeout(() => {
     const act = document.activeElement;
     if ((!act || act === document.body) && pantalla() === "visor" && !capa() && Visor.abierto() && !letras) area().focus({ preventScroll: true });
   }, 0));
 
-  return { acciones, abrirAyuda, abrirLetras, entrarCursor };
+  /** app.js (aplicarAjustes): se ha puesto o quitado el modo teclado. */
+  let antes = encendido();   // app.js ya ha leído los ajustes (iniciar) antes de cargarse este archivo
+  function alAjustes() {
+    const on = encendido();
+    if (on === antes) return;
+    antes = on;
+    if (!on) { cerrarLetras(); salirCursor(); cerrarAyuda(); anotVista = null; pendiente = null; recordado.clear(); return; }
+    aviso(t("tcModoAviso"));
+    if (pantalla() === "visor" && Visor.abierto() && $("ajustes").hidden) area().focus({ preventScroll: true });
+  }
+
+  return { acciones, abrirAyuda, abrirLetras, entrarCursor, alAjustes, encendido };
 })();

@@ -585,7 +585,7 @@ function hayMarcadas() { if (selOrg.size) return true; aviso(t("orgNadaSel")); r
 function girarMarcadas(grados) {
   if (!hayMarcadas()) return;
   const sel = marcadas();
-  editarDoc((d, L) => {
+  return editarDoc((d, L) => {   // se devuelve la promesa: teclado.js espera a que la cuadrícula esté rehecha para volver a poner el foco
     sel.forEach(i => { const p = d.getPage(i); p.setRotation(L.degrees((((p.getRotation().angle + grados) % 360) + 360) % 360)); });
     return sel;
   });
@@ -598,7 +598,7 @@ async function borrarMarcadas() {
   const r = await dialogo({ titulo: t("orgBorrarTitulo"), texto: t("orgBorrarTexto", sel.length),
     botones: [{ texto: t("cancelar"), valor: null }, { texto: t("borrar"), valor: "ok", clase: "peligro" }] });
   if (r.boton !== "ok") return;
-  editarDoc(d => { sel.slice().reverse().forEach(i => d.removePage(i)); return []; });
+  return editarDoc(d => { sel.slice().reverse().forEach(i => d.removePage(i)); return []; });
 }
 
 /** Sube (-1) o baja (+1) un puesto las páginas marcadas, conservando su orden entre sí. */
@@ -606,7 +606,7 @@ function moverMarcadas(dir) {
   if (!hayMarcadas()) return;
   const sel = marcadas(), n = Visor.total();
   if (dir < 0 ? sel[0] === 0 : sel[sel.length - 1] === n - 1) return;   // ya están en el borde
-  editarDoc(d => {
+  return editarDoc(d => {
     (dir < 0 ? sel : sel.slice().reverse()).forEach(i => { const p = d.getPage(i); d.removePage(i); d.insertPage(i + dir, p); });
     return sel.map(i => i + dir);
   });

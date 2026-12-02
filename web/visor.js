@@ -427,6 +427,7 @@ const Visor = (() => {
     });
     for (let i = desde; i <= hasta; i++) {
       const p = P[i];
+      verBaja(p, i);
       if (!p.vivo) { if (!cola.includes(i)) cola.push(i); }
       // página pintada por trozos y lo que se ve (o está a punto de verse) ya no cabe en el trozo: se repinta el trozo
       else if (p.banda && !p.viejo && !p.tarea && !p.refrescar && !cubierta(p, i)) { p.refrescar = true; if (!cola.includes(i)) cola.push(i); }
@@ -453,6 +454,18 @@ const Visor = (() => {
     const x0 = Math.max(0, Math.floor(cont.scrollLeft - kh * W - izq)), x1 = Math.min(p.pw, Math.ceil(cont.scrollLeft + W + kh * W - izq));
     const y0 = Math.max(0, Math.floor(cont.scrollTop - kv * H - arr)), y1 = Math.min(p.ph, Math.ceil(cont.scrollTop + H + kv * H - arr));
     return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  }
+  /** El fondo en baja calidad (escalado a toda la página) cuesta mucho de pintar en cada fotograma sin gráfica (WebKitGTK:
+   *  de 59 a 42 fotogramas por segundo a 1920×1080): se esconde mientras el trozo bueno cubra todo lo que se ve. */
+  function verBaja(p, i) {
+    const b = p.el.querySelector(":scope > canvas.baja"); if (!b) return;
+    let tapada = false;
+    if (p.banda && p.region && !p.viejo) {
+      const n = trozoVisible(i, 0, 0), r = p.region;
+      tapada = n.w <= 0 || n.h <= 0 || (n.x >= r.x && n.y >= r.y && n.x + n.w <= r.x + r.w && n.y + n.h <= r.y + r.h);
+    }
+    const v = tapada ? "hidden" : "";
+    if (b.style.visibility !== v) b.style.visibility = v;
   }
   /** ¿El trozo pintado de la página i cubre lo que se ve ahora (con un pequeño margen)? */
   function cubierta(p, i) {
@@ -505,6 +518,7 @@ const Visor = (() => {
     const baja = p.el.querySelector(":scope > canvas.baja");
     if (baja) baja.after(cv); else p.el.prepend(cv);   // el fondo en baja calidad queda siempre debajo del trozo bueno
     p.viejo = false; p.banda = banda; p.region = banda ? r : null;
+    verBaja(p, i);
     if (banda && (!baja || rehacer)) fondoBaja(i, page, mi);
     else if (!banda && baja) { baja.width = 0; baja.height = 0; baja.remove(); }   // ya cabe entera: no hace falta
     if (rehacer) {   // recargar(): el contenido de la página cambió; se quitan las capas viejas (texto, notas, enlaces y las vistas previas de lo recién puesto)
@@ -529,7 +543,7 @@ const Visor = (() => {
     catch (er) { cv.width = 0; cv.height = 0; return; }
     if (!p.vivo || p.token !== mi || !p.banda) { cv.width = 0; cv.height = 0; return; }   // mientras tanto se liberó o ya cabe entera
     p.el.querySelectorAll(":scope > canvas.baja").forEach(c => { c.width = 0; c.height = 0; c.remove(); });
-    p.el.prepend(cv);
+    p.el.prepend(cv); verBaja(p, i);
   }
 
   async function capaTexto(i, page, vp, e, mi) {

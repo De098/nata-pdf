@@ -96,7 +96,7 @@ async function activarPestana(id) {
   ocupadoPest = true;
   if (id) $("cargando").hidden = false;
   try { await irAPestana(id); }
-  finally { ocupadoPest = false; $("cargando").hidden = true; pintarPestanas(); guardarPestanasDisco(); }
+  finally { ocupadoPest = false; $("cargando").hidden = true; pintarPestanas(); guardarPestanasDisco(); avisarTecladoPestana(); }
   return true;
 }
 
@@ -130,8 +130,10 @@ async function cerrarPestana(id) {
       if (sig) { $("cargando").hidden = false; await irAPestana(sig.id); }
       if (pestActiva === null) { mostrar("inicio"); pintarRecientes(); }   // no queda ninguna (o no se ha podido leer)
     }
-  } finally { ocupadoPest = false; $("cargando").hidden = true; pintarPestanas(); guardarPestanasDisco(); }
+  } finally { ocupadoPest = false; $("cargando").hidden = true; pintarPestanas(); guardarPestanasDisco(); avisarTecladoPestana(); }
 }
+/** teclado.js: el foco vuelve a donde se dejó en la pestaña que queda a la vista. */
+function avisarTecladoPestana() { if (typeof Teclado !== "undefined") Teclado.alCambiarPestana(); }
 
 /** Pestaña siguiente o anterior contando Inicio (delta = 1 o -1). */
 function pestanaVecina(delta) {

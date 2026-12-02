@@ -58,6 +58,9 @@ const Teclado = (() => {
   };
   const COMPACTAS = ["#org-grid"];   // dentro de un panel cuentan como UN paso de Tab (pueden ser cientos de páginas); dentro, flechas
   const MARCO = "#pestanas, #visor .vcab, #grupos, #bflot, #pastillas, #colicon";   // barras del visor por las que se va con las flechas
+  // en Inicio igual (3-dic, lo pidió D): las flechas van a lo que hay en esa dirección en la pantalla, aunque sea de otra barra
+  const MARCO_INICIO = "#pestanas, #panelherr, #inicio .vistas, #filtro, #tgithub, #hcards, #babrir, #lista, #bfirma";
+  const marco = () => ({ visor: MARCO, inicio: MARCO_INICIO })[pantalla()] || null;
   const pantalla = () => ["visor", "inicio", "crear", "escanear"].find(p => !$(p).hidden);
 
   /** ¿Hay algo enfocable en la zona? Para en el primero (no repasa cientos de miniaturas). */
@@ -144,7 +147,8 @@ const Teclado = (() => {
   function flechaEnBarra(e) {
     const act = document.activeElement;
     if (!act || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return false;
-    if (pantalla() === "visor" && act.closest && act.closest(MARCO)) return flechaEnMarco(e, act);
+    const mc = marco();
+    if (mc && act.closest && act.closest(mc)) return flechaEnMarco(e, act, mc);
     if (enCampo(act)) return false;
     const zs = zonasCrudas(), zi = zonaDe(zs, act); if (zi < 0) return false;
     const z = zs[zi]; if (z.tipo !== "barra" && z.tipo !== "minis") return false;
@@ -164,14 +168,14 @@ const Teclado = (() => {
    *  A la izquierda y a la derecha solo dentro de la misma fila; al llegar al final da la vuelta en esa barra (en las pestañas,
    *  de «Buscar herramientas» a la pestaña del documento). En un cuadro de texto las flechas de los lados mueven el cursor
    *  hasta que está en el borde; en un desplegable las cuatro mueven (se abre con Intro). */
-  function flechaEnMarco(e, act) {
+  function flechaEnMarco(e, act, mc) {
     const k = e.key;
     if (enCampo(act) && act.tagName !== "SELECT") {
       if (k === "Home" || k === "End") return false;
       if (k === "ArrowLeft" && !(act.selectionStart === 0 && act.selectionEnd === 0)) return false;
       if (k === "ArrowRight" && !(act.selectionStart === act.value.length && act.selectionEnd === act.value.length)) return false;
     }
-    const barra = act.closest(MARCO), l = enfocables(barra);
+    const barra = act.closest(mc), l = enfocables(barra);
     if (k === "Home" || k === "End") { const f = fila(l, act); enfocar(k === "Home" ? f[0] : f[f.length - 1]); return true; }
     // de la columna de la derecha a la izquierda: al panel abierto o a la barrita flotante del documento
     if (k === "ArrowLeft" && barra.id === "colicon") {
@@ -185,8 +189,8 @@ const Teclado = (() => {
     // la flecha contraria deshace el último paso (de deshacer ↑ vuelve a la pestaña de la que se bajó, no a la más cercana)
     const contraria = { ArrowUp: "ArrowDown", ArrowDown: "ArrowUp", ArrowLeft: "ArrowRight", ArrowRight: "ArrowLeft" }[k];
     const u = ultimoPaso && ultimoPaso.a === act && ultimoPaso.k === contraria && ultimoPaso.de.deref();
-    if (u && vale(u) && u.closest(MARCO)) { ultimoPaso = { de: new WeakRef(act), a: u, k }; enfocar(u); return true; }
-    const todos = $q(MARCO).filter(visible).flatMap(enfocables);
+    if (u && vale(u) && u.closest(mc)) { ultimoPaso = { de: new WeakRef(act), a: u, k }; enfocar(u); return true; }
+    const todos = $q(mc).filter(visible).flatMap(enfocables);
     const v = vecino(act, k, todos);
     if (v) { ultimoPaso = { de: new WeakRef(act), a: v, k }; enfocar(v); return true; }
     if (k === "ArrowLeft" || k === "ArrowRight") {   // final de la fila: vuelta en la misma barra
@@ -629,15 +633,41 @@ const Teclado = (() => {
   // al mover la rueda las letras se quedarían fuera de su botón: se quitan (se vuelven a sacar con F)
   document.addEventListener("wheel", () => { if (letras) cerrarLetras(); }, { capture: true, passive: true });
 
-  // al abrir el visor (o volver a él) el teclado va al documento, si no estaba ya en otro sitio
+  // dónde estaba el foco en cada pestaña (3-dic, lo pidió D): al volver con Ctrl+Tab (o con el ratón) se vuelve allí.
+  // id de pestaña → {zona: "doc" | "minis" | "marco", el: WeakRef}. Lo de la fila de pestañas no cuenta (se vuelve a «Páginas»),
+  // y mientras se cambia de pestaña no se apunta nada (el foco va y viene solo).
+  const focoPest = new Map();
+  document.addEventListener("focusin", e => {
+    if (!encendido() || typeof pestActiva === "undefined" || !pestActiva || ocupadoPest || pantalla() !== "visor") return;
+    const el = e.target;
+    if (!el.closest || el.closest("#pestanas")) return;
+    const zona = el === area() || el.closest("#area") ? "doc" : el.closest("#minis") ? "minis" : "marco";
+    focoPest.set(pestActiva, { zona, el: new WeakRef(el) });
+  });
+  /** Pone el foco donde se dejó en la pestaña activa o, si no hay nada apuntado (o ya no se ve), en «Páginas». */
+  function volverAlFoco() {
+    if (capa() || !Visor.abierto() || pantalla() !== "visor") return;
+    const f = typeof pestActiva !== "undefined" && pestActiva ? focoPest.get(pestActiva) : null;
+    if (f && f.zona === "doc") { area().focus({ preventScroll: true }); return; }
+    if (f && f.zona === "minis") { const zm = zonas().find(z => z.tipo === "minis"); if (zm) { entrar(zm); return; } }
+    const el = f && f.zona === "marco" && f.el.deref();
+    if (vale(el) && parada(el)) { enfocar(el); return; }
+    const b = $("bminis");   // se empieza en «Páginas»; desde ahí, Tab al documento (o a las miniaturas si están abiertas)
+    if (b && visible(b)) enfocar(b); else area().focus({ preventScroll: true });
+  }
+  /** pestanas.js: se ha cambiado (o cerrado) una pestaña. */
+  function alCambiarPestana() {
+    if (typeof pests !== "undefined") for (const id of focoPest.keys()) if (!pests.some(p => p.id === id)) focoPest.delete(id);
+    if (!encendido() || pantalla() !== "visor") return;
+    salirCursor(); anotVista = null; pendiente = null; cerrarLetras();
+    setTimeout(volverAlFoco, 60);   // después del focusout de abajo, que mandaría el foco al documento
+  }
+
+  // al abrir el visor (o volver a él) el teclado va adonde se dejó en esa pestaña («Páginas» la primera vez), si no estaba ya en otro sitio
   const alCambiarPantalla = () => {
     if (!encendido()) return;
     const act = document.activeElement;
-    if (!$("visor").hidden && (!act || act === document.body || !visible(act) || act.closest("#inicio"))) setTimeout(() => {
-      if (capa() || !Visor.abierto()) return;
-      const b = $("bminis");   // se empieza en «Páginas»; desde ahí, Tab al documento (o a las miniaturas si están abiertas)
-      if (b && visible(b)) enfocar(b); else area().focus({ preventScroll: true });
-    }, 50);
+    if (!$("visor").hidden && (!act || act === document.body || !visible(act) || act.closest("#inicio"))) setTimeout(volverAlFoco, 50);
     if ($("visor").hidden) { salirCursor(); anotVista = null; }
   };
   new MutationObserver(alCambiarPantalla).observe($("visor"), { attributes: true, attributeFilter: ["hidden"] });
@@ -669,11 +699,11 @@ const Teclado = (() => {
     const on = encendido();
     if (on === antes) return;
     antes = on;
-    if (!on) { cerrarLetras(); salirCursor(); cerrarAyuda(); anotVista = null; pendiente = null; recordado.clear(); $q("#minis .mini").forEach(b => b.removeAttribute("tabindex")); return; }
+    if (!on) { cerrarLetras(); salirCursor(); cerrarAyuda(); anotVista = null; pendiente = null; recordado.clear(); focoPest.clear(); $q("#minis .mini").forEach(b => b.removeAttribute("tabindex")); return; }
     $q("#minis .mini").forEach(b => { b.tabIndex = -1; });
     aviso(t("tcModoAviso"));
     if (pantalla() === "visor" && Visor.abierto() && $("ajustes").hidden) area().focus({ preventScroll: true });
   }
 
-  return { acciones, abrirAyuda, abrirLetras, entrarCursor, alAjustes, encendido };
+  return { acciones, abrirAyuda, abrirLetras, entrarCursor, alAjustes, alCambiarPestana, encendido };
 })();

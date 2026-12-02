@@ -42,7 +42,7 @@ const Teclado = (() => {
     if (!el) return;
     if (el.matches(".pt[data-id]") && !el.hasAttribute("tabindex")) el.tabIndex = -1;   // las pestañas son <div>: se pueden enfocar sin entrar en el Tab normal
     el.focus({ preventScroll: true });
-    if (el.scrollIntoView && !el.closest("#area")) { el.scrollIntoView({ block: "nearest", inline: "nearest" }); sinLado(el); }
+    if (el.scrollIntoView && !el.closest("#area")) { (el.closest("#ajustes .campo, #propsdlg .campo, #acercadlg .campo") || el).scrollIntoView({ block: "nearest", inline: "nearest" }); sinLado(el); }   // fila entera con su marco
   }
   /** scrollIntoView también desplaza de lado lo que tiene overflow-x: hidden (los paneles): se devuelve a su sitio. */
   function sinLado(el) {

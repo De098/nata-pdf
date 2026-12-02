@@ -942,7 +942,8 @@ html:is(.con-teclado, .solo-teclado) .campo :is(select, input[role="switch"]):fo
 :is(.con-teclado, .solo-teclado) #ajustes .aseg button:focus:not(.este) { background: var(--sel); color: var(--acento); }
 /* paneles de la derecha (Organizar, Índice…): nunca desplazamiento de lado (3-dic tarde, D: salía con el teclado) */
 #bandeja, #pcol { overflow-x: hidden; }
-:is(#bandeja, #pcol, #crcuerpo, #esccuerpo) :focus { scroll-margin: 10px; }   /* al bajar con flechas, el marco azul no queda pegado al borde */
+:is(#bandeja, #pcol, #crcuerpo, #esccuerpo) :focus { scroll-margin: 10px; }
+:is(#ajustes, #propsdlg, #acercadlg) :is(.campo, .aseg, button, select, input) { scroll-margin: 10px; }   /* 3-dic (D): la fila marcada sube entera, con aire */   /* al bajar con flechas, el marco azul no queda pegado al borde */
 .solo-teclado #area:focus { outline: 3px solid var(--acento); outline-offset: -3px; }
 .solo-teclado .pt[data-id]:focus { outline: 3px solid var(--acento); outline-offset: -3px; }
 /* letras encima de los botones (F) */

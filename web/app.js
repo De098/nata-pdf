@@ -328,8 +328,8 @@ document.addEventListener("keydown", e => {
     if (j === 0 && k === "ArrowUp") { const c = d.closest(".cuerpo, #acuerpo"); if (c) c.scrollTop = 0; }   // arriba del todo: también los títulos
   }
   e.preventDefault(); e.stopImmediatePropagation();   // también en un desplegable: las flechas no cambian su valor
-  if (d && d !== act) { d.focus({ preventScroll: true }); d.scrollIntoView({ block: "nearest" }); }
-}, true);
+  if (d && d !== act) { d.focus({ preventScroll: true }); (d.closest(".campo, .aseg") || d).scrollIntoView({ block: "nearest" }); }
+}, true);   // 3-dic (D): sube la FILA entera (el marco azul la rodea toda), no solo el interruptor o el desplegable
 
 // ---------------------------------------------------------------- pantallas y botón atrás
 // Ajustes es una ventana encima de la pantalla que hubiera (Inicio o Visor): mientras está abierta cuenta como la activa.

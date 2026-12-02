@@ -227,7 +227,15 @@ function menu(boton, items, enPunto) {
   if (y + h > H - 8) y = Math.max(8, r.top / z - h - (enPunto ? 0 : 4));
   m.style.left = Math.max(8, Math.min(x, W - w - 8)) + "px"; m.style.top = y + "px";
   if (boton.classList) boton.classList.add("menu-abierto");
-  cierraMenu = () => { m.hidden = true; cierraMenu = null; menuBoton = null; if (boton.classList) { boton.classList.remove("menu-abierto"); if (boton.blur) boton.blur(); } };
+  // al cerrarse con el foco dentro (teclado: Intro, Escape) el foco vuelve al botón o desplegable que lo abrió; antes se
+  // quitaba y se perdía el sitio. Con el ratón se suelta como siempre
+  cierraMenu = () => {
+    const conFoco = m.contains(document.activeElement);
+    m.hidden = true; cierraMenu = null; menuBoton = null;
+    if (!boton.classList) return;
+    boton.classList.remove("menu-abierto");
+    if (conFoco && boton.isConnected && boton.focus) boton.focus({ preventScroll: true }); else if (boton.blur) boton.blur();
+  };
   setTimeout(() => document.addEventListener("pointerdown", fueraMenu, true), 0);
 }
 // pulsar fuera lo cierra; pulsar su propio botón lo deja para que el clic del botón lo cierre (si no, se cerraba y se volvía a abrir)
@@ -265,14 +273,62 @@ document.addEventListener("keydown", e => {
   if (s.tagName === "SELECT" && !s.multiple && (e.key === "Enter" || e.key === " " || e.key === "F4" || (e.altKey && e.key === "ArrowDown"))) {
     e.preventDefault(); e.stopPropagation(); abrirSelect(s, true); return;
   }
-  // flechas dentro del menú abierto: pasar de una opción a otra
+  // flechas dentro del menú abierto: pasar de una opción a otra (Inicio/Fin: la primera y la última); Intro elige, Escape cierra
   const m = $("menu");
-  if (!m.hidden && m.contains(document.activeElement) && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+  if (!m.hidden && m.contains(document.activeElement) && e.key === "Enter" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    e.preventDefault(); e.stopPropagation(); document.activeElement.click(); return;   // Intro elige la opción marcada
+  }
+  if (!m.hidden && m.contains(document.activeElement) && ["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) {
     const bs = Array.from(m.querySelectorAll("button:not(:disabled)"));
     const i = bs.indexOf(document.activeElement);
-    const b = bs[(i + (e.key === "ArrowDown" ? 1 : -1) + bs.length) % bs.length];
-    if (b) { e.preventDefault(); e.stopPropagation(); b.focus(); }
+    const b = e.key === "Home" ? bs[0] : e.key === "End" ? bs[bs.length - 1] : bs[(i + (e.key === "ArrowDown" ? 1 : -1) + bs.length) % bs.length];
+    if (b) { e.preventDefault(); e.stopPropagation(); b.focus(); b.scrollIntoView({ block: "nearest" }); }
   }
+}, true);
+
+// ---------------------------------------------------------------- teclado en las ventanas (Ajustes, Propiedades, Acerca de)
+// 3-dic (D): flechas arriba y abajo de fila en fila; izquierda y derecha entre los botones de una misma fila (Tema, Tamaño
+// de letra); Intro pulsa, abre el desplegable o cambia el interruptor; Escape vuelve atrás. En un desplegable cerrado las
+// flechas ya no cambian el valor a escondidas: se abre con Intro y dentro se elige con flechas e Intro.
+// .con-teclado (en <html>): se está usando el teclado → lo marcado se pinta (estilo.css); el ratón lo quita
+document.addEventListener("keydown", e => {
+  if (/^(Tab|ISO_Left_Tab|Arrow|Page|Home$|End$|Enter$|Escape$|F6$| $)/.test(e.key)) document.documentElement.classList.add("con-teclado");
+}, true);
+document.addEventListener("pointerdown", () => document.documentElement.classList.remove("con-teclado"), true);
+function ventanaConFlechas() {
+  if (!$("menu").hidden || !$("dialogo").hidden || !$("paleta").hidden || $("tec-ayuda")) return null;
+  return ["acercadlg", "propsdlg", "ajustes"].map($).find(v => !v.hidden) || null;
+}
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+  const v = ventanaConFlechas(); if (!v) return;
+  const k = e.key, act = document.activeElement, dentro = v.contains(act);
+  if (dentro && k === "Enter" && act.matches("input[type=checkbox]")) { e.preventDefault(); act.click(); return; }
+  if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(k)) return;
+  if (dentro && act.tagName === "TEXTAREA") return;
+  const texto = dentro && act.tagName === "INPUT" && !/^(checkbox|radio|button|range)$/.test(act.type);
+  if (texto && k !== "ArrowUp" && k !== "ArrowDown") return;   // en un cuadro de texto los lados mueven el cursor
+  const els = Array.from(v.querySelectorAll("button, select, input:not([type=hidden]), textarea, a[href]"))
+    .filter(el => !el.disabled && el.getClientRects().length && getComputedStyle(el).visibility !== "hidden");
+  if (!els.length) return;
+  // filas: los botones de un .aseg van juntos; lo demás, cada uno en la suya
+  const filas = [];
+  els.forEach(el => { const g = el.closest(".aseg") || el; if (!filas.includes(g)) filas.push(g); });
+  const enFila = g => g.classList && g.classList.contains("aseg") ? els.filter(el => g.contains(el)) : [g];
+  const destinoFila = g => { const l = enFila(g); return l.find(el => el.classList.contains("este")) || l[0]; };
+  let d = null;
+  if (!dentro) d = destinoFila(k === "ArrowUp" || k === "End" ? filas[filas.length - 1] : filas[0]);
+  else if (k === "ArrowLeft" || k === "ArrowRight") {
+    const g = act.closest(".aseg");
+    if (g) { const l = enFila(g), i = l.indexOf(act); d = l[Math.max(0, Math.min(l.length - 1, i + (k === "ArrowRight" ? 1 : -1)))]; }
+  } else {
+    const i = filas.indexOf(act.closest(".aseg") || act);
+    const j = k === "Home" ? 0 : k === "End" ? filas.length - 1 : Math.max(0, Math.min(filas.length - 1, i + (k === "ArrowDown" ? 1 : -1)));
+    d = destinoFila(filas[j]);
+    if (j === 0 && k === "ArrowUp") { const c = d.closest(".cuerpo, #acuerpo"); if (c) c.scrollTop = 0; }   // arriba del todo: también los títulos
+  }
+  e.preventDefault(); e.stopImmediatePropagation();   // también en un desplegable: las flechas no cambian su valor
+  if (d && d !== act) { d.focus({ preventScroll: true }); d.scrollIntoView({ block: "nearest" }); }
 }, true);
 
 // ---------------------------------------------------------------- pantallas y botón atrás
@@ -750,12 +806,19 @@ function cerrarGrupo() {
 
 // ---------------------------------------------------------------- AJUSTES
 /** Abre Ajustes como ventana encima de lo que haya: el documento abierto (o el inicio) se queda debajo tal cual. */
+let antesAjustes = null;   // lo que tenía el foco al abrir Ajustes: al cerrarla vuelve allí (con el teclado no se pierde el sitio)
 function irAjustes() {
   if (!yendoAdelante) pilaAdelante.length = 0;
+  if ($("ajustes").hidden) antesAjustes = document.activeElement;
   cerrarMenu(); pintarAjustes(); $("ajustes").hidden = false;
   const c = $("acuerpo"); c.scrollTop = 0;
 }
-function cerrarAjustes() { cerrarAcerca(); $("ajustes").hidden = true; }
+function cerrarAjustes() {
+  const conFoco = $("ajustes").contains(document.activeElement);
+  cerrarAcerca(); $("ajustes").hidden = true;
+  const a = antesAjustes; antesAjustes = null;
+  if (conFoco && a && a.isConnected && a !== document.body && a.getClientRects().length) a.focus({ preventScroll: true });
+}
 
 function selectHtml(clave, opciones) {
   return `<select data-aj="${clave}">` + opciones.map(([v, tx]) => `<option value="${v}"${String(AJ[clave]) === v ? " selected" : ""}>${eh(tx)}</option>`).join("") + `</select>`;
@@ -847,7 +910,11 @@ function pintarAjustesYa() {
 }
 // «Acerca de»: su propia ventana encima de Ajustes; «Cerrar», tocar fuera, Escape o atrás la cierran (solo a ella)
 function abrirAcerca() { $("acercaver").textContent = t("aj_version") + " " + VERSION; $("acercadlg").hidden = false; }
-function cerrarAcerca() { $("acercadlg").hidden = true; }
+function cerrarAcerca() {
+  const conFoco = $("acercadlg").contains(document.activeElement);
+  $("acercadlg").hidden = true;
+  if (conFoco && $("ajacerca") && !$("ajustes").hidden) $("ajacerca").focus({ preventScroll: true });   // de vuelta a su fila
+}
 $("acercacerrar").onclick = cerrarAcerca;
 $("acercadlg").onclick = e => { if (e.target === $("acercadlg")) cerrarAcerca(); };
 $("acodigo").onclick = () => Plataforma.abrirEnlace(URL_CODIGO);

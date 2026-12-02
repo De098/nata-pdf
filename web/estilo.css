@@ -67,11 +67,12 @@ h2.seccion { margin: 4px 4px 8px; padding: 0 0 4px 4px; font-size: 1.15rem; font
 .caja .botones button { flex: 1; min-height: 46px; }
 .caja .primario { background: var(--acento); color: var(--hoy-texto); font-weight: 600; }
 .caja .peligro { color: var(--rojo); }
-/* botón marcado con el teclado en los diálogos: azul clarito del tema; el principal (Guardar…) se queda como está */
+/* botón marcado con el teclado en los diálogos: como todo lo marcado (abajo, «lo marcado con el teclado»); el principal conserva su azul */
 #caja-dialogo .botones button:focus { outline: none; }
-#caja-dialogo .botones button:focus-visible:not(.primario) { background: var(--sel); color: var(--acento); font-weight: 700; }
-#caja-dialogo .botones button.peligro:focus-visible { color: var(--rojo); }
-#caja-dialogo .botones button.primario:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
+:is(.con-teclado, .solo-teclado) #caja-dialogo .botones button:focus { outline: 3px solid var(--acento); outline-offset: -3px; }
+:is(.con-teclado, .solo-teclado) #caja-dialogo .botones button:focus:not(.primario) { background: var(--sel); color: var(--acento); font-weight: 700; }
+:is(.con-teclado, .solo-teclado) #caja-dialogo .botones button.peligro:focus { color: var(--rojo); outline-color: var(--rojo); }
+:is(.con-teclado, .solo-teclado) #caja-dialogo .botones button.primario:focus { outline-offset: 2px; }
 .caja input.texto { width: 100%; min-height: 50px; background: var(--tarjeta); border: 0; border-radius: 14px; padding: 0 14px; }
 
 /* diálogos (#dialogo: confirmaciones, campos de texto, cajas de datos, índice…): ventana en medio, no hoja de abajo */
@@ -919,7 +920,20 @@ button.menu-abierto { background: var(--sel); }
 /* ---------------------------------------------------------------- teclado (0.8): teclado.js */
 /* marco bien visible en lo que tiene el foco (3-dic: con :focus y no :focus-visible, que en WebKitGTK a veces no salía y el foco parecía perdido) */
 /* solo con «Manejar solo con el teclado» puesto en Ajustes (clase en <html>); sin él, como en la 0.7 */
-.solo-teclado :is(button, a, [tabindex], .pt, .org-pag, .mini, select, input):focus { outline: 3px solid var(--acento); outline-offset: 2px; }
+/* 3-dic (D): lo marcado con el teclado se pinta SIEMPRE igual, también sin ese modo (.con-teclado: se ha usado el teclado
+   y no el ratón desde entonces): marco azul; en las filas (opciones de menú, filas de Ajustes, desplegables, interruptores)
+   además fondo azul clarito y letra azul en toda la fila. En un menú, la opción que ya está puesta lleva el fondo pero no el marco */
+:is(.con-teclado, .solo-teclado) :is(button, a, [tabindex], .pt, .org-pag, .mini, select, input, textarea):focus { outline: 3px solid var(--acento); outline-offset: 2px; }
+:is(.con-teclado, .solo-teclado) :is(.menu button, button.campo):focus,
+:is(.con-teclado, .solo-teclado) .campo:is(:has(> select:focus), :has(input[role="switch"]:focus)) {
+  background: var(--sel); color: var(--acento); outline: 3px solid var(--acento); outline-offset: -3px; }
+:is(.con-teclado, .solo-teclado) :is(.menu button, button.campo):focus > span { color: var(--acento); }
+:is(.con-teclado, .solo-teclado) button.campo.rojo:focus > span { color: var(--rojo); }
+:is(.con-teclado, .solo-teclado) .campo:has(input[role="switch"]:focus) { margin: 0 -14px; padding: 0 14px; }
+:is(.con-teclado, .solo-teclado) .campo:has(input[role="switch"]:focus) label.calarma { color: var(--acento); }
+html:is(.con-teclado, .solo-teclado) .campo :is(select, input[role="switch"]):focus { outline: none; }
+:is(.con-teclado, .solo-teclado) #ajustes .aseg button:focus { outline-offset: -3px; }
+:is(.con-teclado, .solo-teclado) #ajustes .aseg button:focus:not(.este) { background: var(--sel); color: var(--acento); }
 .solo-teclado #area:focus { outline: 3px solid var(--acento); outline-offset: -3px; }
 .solo-teclado .pt[data-id]:focus { outline: 3px solid var(--acento); outline-offset: -3px; }
 /* letras encima de los botones (F) */

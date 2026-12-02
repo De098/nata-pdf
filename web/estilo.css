@@ -20,6 +20,16 @@ button { font: inherit; color: inherit; border: 0; background: var(--tarjeta); b
   min-height: 40px; padding: 0 12px; cursor: pointer; }
 button:disabled { opacity: .4; cursor: default; }
 input, select { font: inherit; color: var(--texto); }
+/* desplegables con el aspecto de la app (sin esto WebKitGTK los pinta con el tema GTK del sistema: degradado gris y
+   triángulo negro). La lista que se abre es el menú propio de app.js (abrirSelect). */
+select { -webkit-appearance: none; appearance: none; min-height: 36px; padding: 0 28px 0 10px; cursor: pointer;
+  background: var(--tarjeta) url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 10'><path d='M2,2 l6,6 l6,-6' fill='none' stroke='%238a8594' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg>") no-repeat right 9px center / 12px 8px;
+  border: 1px solid var(--borde); border-radius: 8px; }
+select:disabled { opacity: .5; cursor: default; }
+select:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
+/* pdf.js mete en <body> un canvas suyo para medir letra (capa de texto); su propio CSS lo esconde. Sin esto, en el PC
+   (body en columna flexible) ocupaba sitio y el visor se quedaba en una franja de arriba: el resto salía en blanco. */
+.hiddenCanvasElement { position: absolute; top: 0; left: 0; width: 0; height: 0; display: none; }
 .ico { display: inline-block; width: 1.5em; height: 1.5em; flex: none; }
 .ic-svg { width: 100%; height: 100%; display: block; }
 .pantalla { height: 100%; display: flex; flex-direction: column; }
@@ -430,7 +440,7 @@ body.con-raton .an-hit { pointer-events: none; }
 .fir-cont.fir-sello { display: flex; align-items: center; justify-content: center; box-sizing: border-box; border: 2px solid; white-space: nowrap; font-weight: 700;
   font-family: Helvetica, Arial, "Liberation Sans", sans-serif; }
 .cv-campo { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--tarjeta); border-radius: 14px; padding: 0 14px; min-height: 48px; }
-.cv-campo select { background: none; border: 0; text-align: right; font-weight: 600; max-width: 60%; }
+.cv-campo select { background-color: transparent; border: 0; padding-left: 0; min-height: 0; text-align: right; font-weight: 600; max-width: 60%; }
 #crear .cv-campo { background: var(--fondo); }
 /* PDF a EPUB: lista de capítulos */
 .cv-campo input[type="text"]#ep-titulo, .cv-campo input[type="text"]#ep-autor { flex: 1; max-width: 70%; }
@@ -526,7 +536,7 @@ body.con-raton .an-hit { pointer-events: none; }
   .pil button { min-height: 28px; min-width: 30px; padding: 0 8px; background: none; font-weight: 800; }
   .pil button:hover { background: var(--sel); }
   .pil input { width: 3.4em; text-align: center; min-height: 28px; background: var(--fondo); border: 1px solid var(--borde); border-radius: 8px; }
-  .pil select { min-height: 28px; max-width: 150px; background: var(--tarjeta); border: 1px solid var(--borde); border-radius: 8px; padding: 0 4px; }
+  .pil select { min-height: 28px; max-width: 150px; padding: 0 24px 0 6px; background-position: right 7px center; }
   #an-barra { bottom: 70px; }   /* la barra flotante de Anotar sube para no tapar las pastillas */
   .campo.solo-pc { display: flex; }   /* opción solo de PC en Ajustes */
   #bcerrar-caja { display: none; }
@@ -735,6 +745,7 @@ del.cmp-menos { background: rgba(192,28,40,.2); text-decoration: line-through; b
 .med-opc label.calarma { padding: 0 4px; }
 #an-barra .med-opc { flex-wrap: nowrap; }
 #an-barra .med-opc button, #an-barra .med-opc select { min-height: 36px; padding: 0 10px; font-size: .9rem; }
+#an-barra .med-opc select { padding-right: 28px; }
 button.med-esc { display: block; width: 100%; text-align: left; margin-bottom: 6px; padding: 8px 12px; border: 2px solid var(--borde); border-radius: 10px; background: var(--tarjeta); }
 button.med-esc .suave { color: var(--suave); font-weight: 400; font-size: .9rem; }
 button.med-esc.este { border-color: var(--acento); box-shadow: inset 0 0 0 1px var(--acento); }

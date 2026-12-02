@@ -986,7 +986,8 @@ const Visor = (() => {
     miniObs = new IntersectionObserver(es => es.forEach(en => { if (en.isIntersecting) { miniObs.unobserve(en.target); dibujarMini(+en.target.dataset.i); } }), { root: minis, rootMargin: ligero ? "0px" : "300px" });
     P.forEach((p, i) => {
       const b = document.createElement("button");
-      b.className = "mini"; b.dataset.i = i; b.type = "button"; b.setAttribute("aria-label", t("paginaDe", i + 1, P.length));
+      b.className = "mini"; b.dataset.i = i; b.type = "button"; if (typeof AJ !== "undefined" && AJ.soloTeclado) b.tabIndex = -1;   // modo teclado: se entra con Tab una vez y dentro, flechas (teclado.js)
+      b.setAttribute("aria-label", t("paginaDe", i + 1, P.length));
       const caja = document.createElement("div"); caja.className = "mini-hoja";
       const n = document.createElement("span"); n.textContent = i + 1;
       b.append(caja, n); p.mini = caja; p.miniIntentos = 0; p.miniEnCola = false; tamMini(i);

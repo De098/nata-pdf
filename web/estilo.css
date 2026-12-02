@@ -917,10 +917,10 @@ button.menu-abierto { background: var(--sel); }
 }
 
 /* ---------------------------------------------------------------- teclado (0.8): teclado.js */
-/* marco bien visible en lo que tiene el foco al ir con el teclado (con el ratón no sale: :focus-visible) */
+/* marco bien visible en lo que tiene el foco (3-dic: con :focus y no :focus-visible, que en WebKitGTK a veces no salía y el foco parecía perdido) */
 /* solo con «Manejar solo con el teclado» puesto en Ajustes (clase en <html>); sin él, como en la 0.7 */
-.solo-teclado :is(button, a, [tabindex], .pt, .org-pag, .mini):focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
-.solo-teclado #area:focus-visible { outline: 3px solid var(--acento); outline-offset: -3px; }
+.solo-teclado :is(button, a, [tabindex], .pt, .org-pag, .mini, select, input):focus { outline: 3px solid var(--acento); outline-offset: 2px; }
+.solo-teclado #area:focus { outline: 3px solid var(--acento); outline-offset: -3px; }
 .solo-teclado .pt[data-id]:focus { outline: 3px solid var(--acento); outline-offset: -3px; }
 /* letras encima de los botones (F) */
 #tec-letras { position: fixed; inset: 0; z-index: 9999; pointer-events: none; }

@@ -23,9 +23,11 @@ const Teclado = (() => {
   const visible = el => {
     if (!el || !el.isConnected || !el.getClientRects().length) return false;
     const cs = getComputedStyle(el);
-    return cs.visibility !== "hidden" && cs.display !== "none";
+    return cs.visibility !== "hidden" && cs.display !== "none" && cs.opacity !== "0";
   };
-  const enfocables = raiz => (raiz.matches && raiz.matches(FOCO) ? [raiz] : []).concat($q(FOCO, raiz)).filter(el => !el.disabled && (el.tabIndex >= 0 || el.matches(".pt[data-id]")) && visible(el) && !el.closest("#lienzo"));
+  const NO_PARADA = ".pt-x";   // la X de cada pestaña: la pestaña se cierra con Supr
+  const parada = el => !el.disabled && (el.tabIndex >= 0 || el.matches(".pt[data-id], .mini")) && !el.matches(NO_PARADA) && !el.closest("#lienzo");
+  const enfocables = raiz => (raiz.matches && raiz.matches(FOCO) ? [raiz] : []).concat($q(FOCO, raiz)).filter(el => parada(el) && visible(el));
   const vale = el => el && el.isConnected && visible(el) && !el.disabled;
   function enfocar(el) {
     if (!el) return;
@@ -41,34 +43,39 @@ const Teclado = (() => {
     const fc = $q(".fondo-caja, .nota-pop, .cmp, #esc-cam").filter(e => !e.hidden && visible(e));
     return fc.length ? fc[fc.length - 1] : null;
   }
-  // zonas de cada pantalla, en el orden en que se ven: barra = flechas dentro; form = Tab campo a campo; doc = el documento
+  // zonas de cada pantalla, en el orden de Tab: barra = flechas dentro; form = Tab campo a campo; doc = el documento.
+  // Una zona puede juntar varias barras («a, b»). En el visor (3-dic, lo pidió D): arriba (pestañas + fila de herramientas, se
+  // entra por «Páginas») → miniaturas si están abiertas → documento → barrita flotante → panel → derecha (columna de iconos y,
+  // con las flechas, las pastillas de abajo). Mayús+Tab no para en la barrita («adelante»): de la derecha vuelve al documento.
+  // Por todas las barras del marco se va con las flechas según donde está cada botón en la pantalla (ver vecino).
   const ZONAS = {
-    visor: [["#pestanas", "barra"], ["#visor .vcab", "barra"], ["#vbuscar", "form"], ["#grupos", "barra"], ["#minis", "minis"], ["#area", "doc"],
-      ["#bflot", "barra"], ["#pastillas", "barra"], ["#bandeja", "form"], ["#pcol", "form"], ["#colicon", "barra"]],
+    visor: [["#pestanas, #visor .vcab, #grupos", "barra", "#bminis"], ["#vbuscar", "form"], ["#minis", "minis"], ["#area", "doc"],
+      ["#bflot", "barra", null, "adelante"], ["#bandeja", "form"], ["#pcol", "form"], ["#colicon, #pastillas", "barra", "#colicon button"]],
     inicio: [["#pestanas", "barra"], ["#panelherr", "barra"], ["#inicio .vistas", "barra"], ["#filtro", "form"], ["#tgithub", "barra"], ["#hcards", "barra"],
       ["#babrir", "barra"], ["#lista", "barra"], ["#bfirma", "barra"]],
     crear: [["#crear .vcab", "barra"], ["#crcuerpo", "form"]],
     escanear: [["#escanear .vcab", "barra"], ["#esccuerpo", "form"]]
   };
   const COMPACTAS = ["#org-grid"];   // dentro de un panel cuentan como UN paso de Tab (pueden ser cientos de páginas); dentro, flechas
+  const MARCO = "#pestanas, #visor .vcab, #grupos, #bflot, #pastillas, #colicon";   // barras del visor por las que se va con las flechas
   const pantalla = () => ["visor", "inicio", "crear", "escanear"].find(p => !$(p).hidden);
 
   /** ¿Hay algo enfocable en la zona? Para en el primero (no repasa cientos de miniaturas). */
   function hayEnfocable(raiz) {
-    for (const el of raiz.querySelectorAll(FOCO)) if (!el.disabled && (el.tabIndex >= 0 || el.matches(".pt[data-id]")) && !el.closest("#lienzo") && visible(el)) return true;
+    for (const el of raiz.querySelectorAll(FOCO)) if (parada(el) && visible(el)) return true;
     return false;
   }
-  function zonas() {
-    const p = pantalla(); if (!p) return [];
-    return ZONAS[p].map(([s, tipo]) => ({ s, tipo, el: document.querySelector(s) }))
-      .filter(z => z.el && visible(z.el) && (z.tipo === "doc" ? Visor.abierto() : hayEnfocable(z.el)));
-  }
-  /** Las zonas de la pantalla sin mirar si tienen algo dentro (para saber en cuál está el foco, barato). */
+  /** Las zonas de la pantalla sin mirar si tienen algo dentro (para saber en cuál está el foco, barato).
+   *  {s, tipo, els: las barras que la forman, entrada: selector de por dónde se entra la primera vez, adelante: solo con Tab hacia delante} */
   function zonasCrudas() {
     const p = pantalla(); if (!p) return [];
-    return ZONAS[p].map(([s, tipo]) => ({ s, tipo, el: document.querySelector(s) })).filter(z => z.el);
+    return ZONAS[p].map(([s, tipo, entrada, adelante]) => ({ s, tipo, entrada, adelante: adelante === "adelante", els: $q(s) })).filter(z => z.els.length);
   }
-  const zonaDe = (zs, el) => zs.findIndex(z => z.el === el || z.el.contains(el));
+  function zonas() {
+    return zonasCrudas().map(z => ({ ...z, els: z.els.filter(e => visible(e) && (z.tipo === "doc" ? Visor.abierto() : hayEnfocable(e))) })).filter(z => z.els.length);
+  }
+  const zonaDe = (zs, el) => zs.findIndex(z => z.els.some(e => e === el || e.contains(el)));
+  const enfocablesZona = z => z.els.flatMap(enfocables);
   // zona → último elemento con foco (al volver a la zona se vuelve a él). WeakRef: una miniatura o una página de Organizar
   // ya quitadas no se quedan en memoria por estar aquí apuntadas (en un equipo de 4 GB con varios PDF se nota)
   const recordado = new Map();
@@ -96,10 +103,12 @@ const Teclado = (() => {
 
   function entrar(z, atras) {
     if (z.tipo === "doc") { $("area").focus({ preventScroll: true }); return; }
-    const l = enfocables(z.el);
+    const l = enfocablesZona(z);
     if (z.tipo === "form") { const c = compactar(l, null); enfocar(atras ? c[c.length - 1] : c[0]); return; }
     const r = recordado.get(z.s) && recordado.get(z.s).deref();
-    if (vale(r) && z.el.contains(r)) { enfocar(r); return; }
+    if (vale(r) && z.els.some(e => e.contains(r)) && parada(r)) { enfocar(r); return; }
+    const ent = z.entrada && document.querySelector(z.entrada);
+    if (ent && l.includes(ent)) { enfocar(ent); return; }
     const marcado = l.find(el => el.matches(".este, .actual, .marcada, [aria-pressed='true'], [aria-selected='true']"));
     enfocar(marcado || l[0]);
   }
@@ -118,12 +127,15 @@ const Teclado = (() => {
     const zs = zonas(); if (!zs.length) return false;
     const zi = zonaDe(zs, act);
     if (zi >= 0 && zs[zi].tipo === "form" && !saltarZona) {
-      const l = compactar(enfocables(zs[zi].el), act), i = l.indexOf(act), j = i + (atras ? -1 : 1);
+      const l = compactar(enfocablesZona(zs[zi]), act), i = l.indexOf(act), j = i + (atras ? -1 : 1);
       if (i >= 0 && j >= 0 && j < l.length) { enfocar(l[j]); return true; }
     }
     let k;
     if (zi < 0) { const d = zs.findIndex(z => z.tipo === "doc"); k = d >= 0 ? d : (atras ? zs.length - 1 : 0); }
-    else k = (zi + (atras ? -1 : 1) + zs.length) % zs.length;
+    else {
+      k = zi;
+      do k = (k + (atras ? -1 : 1) + zs.length) % zs.length; while (atras && zs[k].adelante && k !== zi);   // hacia atrás se salta la barrita
+    }
     entrar(zs[k], atras);
     return true;
   }
@@ -131,18 +143,89 @@ const Teclado = (() => {
   /** Flechas dentro de una barra (y de la columna de miniaturas, que además va a esa página). */
   function flechaEnBarra(e) {
     const act = document.activeElement;
-    if (!act || enCampo(act)) return false;
-    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return false;
+    if (!act || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return false;
+    if (pantalla() === "visor" && act.closest && act.closest(MARCO)) return flechaEnMarco(e, act);
+    if (enCampo(act)) return false;
     const zs = zonasCrudas(), zi = zonaDe(zs, act); if (zi < 0) return false;
     const z = zs[zi]; if (z.tipo !== "barra" && z.tipo !== "minis") return false;
-    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return false;
-    const l = enfocables(z.el), i = l.indexOf(act);
+    if (z.tipo === "minis" && e.key === "ArrowLeft") return false;   // a la izquierda de las miniaturas no hay nada
+    if (z.tipo === "minis" && e.key === "ArrowRight") { $("area").focus({ preventScroll: true }); return true; }   // a la derecha, el documento
+    const l = enfocablesZona(z), i = l.indexOf(act);
     let j = e.key === "Home" ? 0 : e.key === "End" ? l.length - 1 : i + (e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1);
     if (z.tipo === "minis") j = Math.max(0, Math.min(l.length - 1, j)); else j = (j + l.length) % l.length;
     const b = l[j]; if (!b) return false;
     enfocar(b);
     if (z.tipo === "minis") b.click();
     return true;
+  }
+
+  /** Flechas por las barras del visor (pestañas, fila de herramientas, barrita, pastillas y columna de la derecha) como se ven
+   *  en la pantalla: abajo va a lo que está justo debajo, aunque sea de otra barra (de una pestaña a deshacer, del ⋮ al Índice…).
+   *  A la izquierda y a la derecha solo dentro de la misma fila; al llegar al final da la vuelta en esa barra (en las pestañas,
+   *  de «Buscar herramientas» a la pestaña del documento). En un cuadro de texto las flechas de los lados mueven el cursor
+   *  hasta que está en el borde; en un desplegable las cuatro mueven (se abre con Intro). */
+  function flechaEnMarco(e, act) {
+    const k = e.key;
+    if (enCampo(act) && act.tagName !== "SELECT") {
+      if (k === "Home" || k === "End") return false;
+      if (k === "ArrowLeft" && !(act.selectionStart === 0 && act.selectionEnd === 0)) return false;
+      if (k === "ArrowRight" && !(act.selectionStart === act.value.length && act.selectionEnd === act.value.length)) return false;
+    }
+    const barra = act.closest(MARCO), l = enfocables(barra);
+    if (k === "Home" || k === "End") { const f = fila(l, act); enfocar(k === "Home" ? f[0] : f[f.length - 1]); return true; }
+    // de la columna de la derecha a la izquierda: al panel abierto o a la barrita flotante del documento
+    if (k === "ArrowLeft" && barra.id === "colicon") {
+      if (visible($("pcol")) && hayEnfocable($("pcol"))) { entrar({ tipo: "form", els: [$("pcol")] }); return true; }
+      const b = enfocables($("bflot")); if (b.length) { enfocar(b[b.length - 1]); return true; }
+    }
+    // de «Páginas» hacia abajo: a la miniatura de la página que se ve
+    if (k === "ArrowDown" && act.id === "bminis" && visible($("minis"))) {
+      const zm = zonas().find(z => z.tipo === "minis"); if (zm) { entrar(zm); return true; }
+    }
+    // la flecha contraria deshace el último paso (de deshacer ↑ vuelve a la pestaña de la que se bajó, no a la más cercana)
+    const contraria = { ArrowUp: "ArrowDown", ArrowDown: "ArrowUp", ArrowLeft: "ArrowRight", ArrowRight: "ArrowLeft" }[k];
+    const u = ultimoPaso && ultimoPaso.a === act && ultimoPaso.k === contraria && ultimoPaso.de.deref();
+    if (u && vale(u) && u.closest(MARCO)) { ultimoPaso = { de: new WeakRef(act), a: u, k }; enfocar(u); return true; }
+    const todos = $q(MARCO).filter(visible).flatMap(enfocables);
+    const v = vecino(act, k, todos);
+    if (v) { ultimoPaso = { de: new WeakRef(act), a: v, k }; enfocar(v); return true; }
+    if (k === "ArrowLeft" || k === "ArrowRight") {   // final de la fila: vuelta en la misma barra
+      const f = fila(l, act);
+      let d = k === "ArrowRight" ? f[0] : f[f.length - 1];
+      if (k === "ArrowRight" && barra.id === "pestanas") d = l.find(el => el.matches(".pt[data-id].este")) || l.find(el => el.matches(".pt[data-id]")) || d;
+      if (d && d !== act) enfocar(d);
+    }
+    return true;   // arriba o abajo sin nada: se queda donde está (no se escapa al documento)
+  }
+  let ultimoPaso = null;   // {de: WeakRef, a, k}: el último paso con flechas por el marco
+  /** Los de la lista que están en la misma fila que el (se solapan en alto), de izquierda a derecha. */
+  function fila(l, el) {
+    const a = el.getBoundingClientRect();
+    return l.filter(x => { const r = x.getBoundingClientRect(); return r.bottom > a.top + 2 && r.top < a.bottom - 2; })
+      .sort((x, y) => x.getBoundingClientRect().left - y.getBoundingClientRect().left);
+  }
+  /** El más cercano en esa dirección. A los lados, solo en la misma fila; arriba y abajo, el que está más debajo/encima,
+   *  prefiriendo lo que queda en la misma columna. */
+  function vecino(act, k, todos) {
+    const a = act.getBoundingClientRect(), acx = (a.left + a.right) / 2, acy = (a.top + a.bottom) / 2;
+    let mejor = null, nota = Infinity;
+    for (const el of todos) {
+      if (el === act) continue;
+      const r = el.getBoundingClientRect(), cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+      let hueco, lado, centro;
+      if (k === "ArrowRight" || k === "ArrowLeft") {
+        if (!(r.bottom > a.top + 2 && r.top < a.bottom - 2)) continue;   // otra fila
+        if (k === "ArrowRight" ? r.left < a.right - 8 : r.right > a.left + 8) continue;
+        hueco = k === "ArrowRight" ? r.left - a.right : a.left - r.right; lado = 0; centro = Math.abs(cy - acy);
+      } else {
+        if (k === "ArrowDown" ? r.top < a.bottom - 8 : r.bottom > a.top + 8) continue;
+        hueco = k === "ArrowDown" ? r.top - a.bottom : a.top - r.bottom;
+        lado = Math.max(0, r.left - a.right, a.left - r.right); centro = Math.abs(cx - acx);
+      }
+      const n = Math.max(0, hueco) + lado * 3 + centro * 0.3;
+      if (n < nota) { nota = n; mejor = el; }
+    }
+    return mejor;
   }
 
   // ---------------------------------------------------------------- 2. letras encima de los botones (F)
@@ -460,6 +543,9 @@ const Teclado = (() => {
     return (typeof Presentacion !== "undefined" && Presentacion.abierta()) || (window.anotMoviendo && window.anotMoviendo()) || !$("cargando").hidden;
   }
   const usado = e => { e.preventDefault(); e.stopImmediatePropagation(); };
+  // Mayús+Tab en GTK es «ISO_Left_Tab»; según la versión de WebKitGTK llega así o como «Tab». Si se escapara, el navegador
+  // haría su Tab normal (miniatura a miniatura, o a sitios que no se ven: el «Tab perdido»)
+  const esTab = e => e.key === "Tab" || e.key === "ISO_Left_Tab" || e.keyCode === 9;
 
   document.addEventListener("keydown", e => {
     if (e.isComposing || ocupado()) return;
@@ -477,8 +563,8 @@ const Teclado = (() => {
     if (cursor && teclaCursorSincrono(e)) return;
 
     // Tab y F6: de zona en zona (también desde un cuadro de texto, para no quedarse atrapado)
-    if ((k === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) || (k === "F6" && !mod)) {
-      if (tab(e.shiftKey, k === "F6")) usado(e);
+    if ((esTab(e) && !e.ctrlKey && !e.metaKey && !e.altKey) || (k === "F6" && !mod)) {
+      if (tab(e.shiftKey || k === "ISO_Left_Tab", k === "F6")) usado(e);
       return;
     }
     if (capa()) {   // con una ventana encima solo F (letras) y lo suyo
@@ -494,6 +580,10 @@ const Teclado = (() => {
     if (act && act.getAttribute && act.getAttribute("role") === "button" && act.tagName !== "BUTTON" && !mod && (k === "Enter" || k === " ")) { usado(e); act.click(); return; }
     if (teclaOrganizar(e)) { usado(e); return; }
     if (!mod && flechaEnBarra(e)) { usado(e); return; }
+    // Escape en una barra del visor o en las miniaturas: de vuelta al documento (la búsqueda y los paneles cierran con lo suyo)
+    if (k === "Escape" && !mod && pantalla() === "visor" && Visor.abierto() && act && act.closest && act.closest(MARCO + ", #minis") && !enCampo(act)) {
+      usado(e); area().focus({ preventScroll: true }); return;
+    }
 
     if ((e.ctrlKey || e.metaKey) && !e.altKey) { atajoCtrl(e); return; }
     if (e.altKey || enCampo(act)) return;
@@ -543,14 +633,34 @@ const Teclado = (() => {
   const alCambiarPantalla = () => {
     if (!encendido()) return;
     const act = document.activeElement;
-    if (!$("visor").hidden && (!act || act === document.body || !visible(act))) setTimeout(() => { if (!capa() && Visor.abierto()) area().focus({ preventScroll: true }); }, 50);
+    if (!$("visor").hidden && (!act || act === document.body || !visible(act) || act.closest("#inicio"))) setTimeout(() => {
+      if (capa() || !Visor.abierto()) return;
+      const b = $("bminis");   // se empieza en «Páginas»; desde ahí, Tab al documento (o a las miniaturas si están abiertas)
+      if (b && visible(b)) enfocar(b); else area().focus({ preventScroll: true });
+    }, 50);
     if ($("visor").hidden) { salirCursor(); anotVista = null; }
   };
   new MutationObserver(alCambiarPantalla).observe($("visor"), { attributes: true, attributeFilter: ["hidden"] });
-  // al cerrarse una ventana o un menú el foco se queda en nada: en el visor vuelve al documento
+  // menús (⋮, «Más herramientas», desplegables…): al abrirse con el teclado el foco entra en la primera opción (dentro, flechas);
+  // al cerrarse sin que la opción lleve el foco a otro sitio (Escape, o una opción que no abre nada) vuelve al botón que lo abrió
+  let abridor = null, volverA = null;
+  new MutationObserver(() => {
+    if (!encendido()) return;
+    const m = $("menu");
+    if (!m.hidden) {
+      abridor = typeof menuBoton !== "undefined" && menuBoton instanceof Element ? menuBoton : null;
+      if (!m.contains(document.activeElement) && (!abridor || document.activeElement === abridor || document.activeElement === document.body)) {
+        const b = m.querySelector("button.este:not(:disabled)") || m.querySelector("button:not(:disabled)");
+        if (b) b.focus({ preventScroll: true });
+      }
+    } else { volverA = abridor; abridor = null; setTimeout(() => { volverA = null; }, 300); }
+  }).observe($("menu"), { attributes: true, attributeFilter: ["hidden"] });
+  // al cerrarse una ventana o un menú el foco se queda en nada: vuelve al botón del menú o, en el visor, al documento
   document.addEventListener("focusout", () => encendido() && setTimeout(() => {
     const act = document.activeElement;
-    if ((!act || act === document.body) && pantalla() === "visor" && !capa() && Visor.abierto() && !letras) area().focus({ preventScroll: true });
+    if ((act && act !== document.body) || capa() || letras) return;
+    if (vale(volverA)) { enfocar(volverA); volverA = null; return; }
+    if (pantalla() === "visor" && Visor.abierto()) area().focus({ preventScroll: true });
   }, 0));
 
   /** app.js (aplicarAjustes): se ha puesto o quitado el modo teclado. */
@@ -559,7 +669,8 @@ const Teclado = (() => {
     const on = encendido();
     if (on === antes) return;
     antes = on;
-    if (!on) { cerrarLetras(); salirCursor(); cerrarAyuda(); anotVista = null; pendiente = null; recordado.clear(); return; }
+    if (!on) { cerrarLetras(); salirCursor(); cerrarAyuda(); anotVista = null; pendiente = null; recordado.clear(); $q("#minis .mini").forEach(b => b.removeAttribute("tabindex")); return; }
+    $q("#minis .mini").forEach(b => { b.tabIndex = -1; });
     aviso(t("tcModoAviso"));
     if (pantalla() === "visor" && Visor.abierto() && $("ajustes").hidden) area().focus({ preventScroll: true });
   }

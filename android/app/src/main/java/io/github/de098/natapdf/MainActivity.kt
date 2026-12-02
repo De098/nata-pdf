@@ -62,6 +62,7 @@ class MainActivity : Activity() {
     private var camaraPendiente: PermissionRequest? = null   // la página pidió la cámara y se espera al permiso del sistema
     private var heicEntrada: ByteArrayOutputStream? = null   // bytes de una foto HEIC que llegan por trozos desde la página
     private var salida: OutputStream? = null           // escritura en curso (se abre en el primer trozo)
+    private var escritos = 0L   // bytes escritos en «salida» (para cortar lo que sobre)
     private val copiando = java.util.concurrent.ConcurrentHashMap<String, CountDownLatch>()   // copias propias a medias
     private val origenDe = java.util.concurrent.ConcurrentHashMap<String, String>()           // copia → URI de la otra app
     private val nuevas: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet() // copias de esta sesión (no se limpian)
@@ -126,8 +127,19 @@ class MainActivity : Activity() {
                         try { contentResolver.openOutputStream(u, modo) } catch (_: Exception) { null }
                     } ?: throw Exception("sin acceso")
                 }
-                salida?.write(Base64.decode(datos, Base64.DEFAULT))
-                if (ultimo) { salida?.close(); salida = null; responder(JSONObject().put("tipo", "guardado").put("id", id)) }
+                if (primero) escritos = 0L
+                val bytes = Base64.decode(datos, Base64.DEFAULT)
+                salida?.write(bytes); escritos += bytes.size
+                if (ultimo) {
+                    // 2-dic: si el proveedor no vació el archivo (abierto con «w» o sin hacer caso a la «t»), se corta
+                    // al tamaño nuevo para que no queden restos del PDF anterior al final. Si es una tubería, no se puede
+                    // ni hace falta (se escribe desde cero).
+                    try {
+                        salida?.flush()
+                        (salida as? java.io.FileOutputStream)?.channel?.let { if (it.size() > escritos) it.truncate(escritos) }
+                    } catch (_: Exception) {}
+                    salida?.close(); salida = null; responder(JSONObject().put("tipo", "guardado").put("id", id))
+                }
             } catch (e: Exception) { try { salida?.close() } catch (_: Exception) {}; salida = null; error(id, e) }
         }
 

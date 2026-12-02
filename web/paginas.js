@@ -395,8 +395,7 @@ async function quitarAnotaciones() {
         const ap = dic && dic.lookupMaybe(N("AP"), L.PDFDict);
         if (ap) ["N", "D", "R"].forEach(x => { const rr = ap.get(N(x)); if (rr instanceof L.PDFRef) d.context.delete(rr); });   // su apariencia, para que no quede suelta
       }
-      if (!arr.size()) p.node.delete(N("Annots"));
-    });
+    });   // la lista /Annots se queda aunque esté vacía: pdf-lib la necesita para poner campos o anotaciones después
     if (!quitadas) return false;
   });
   if (ok) { if (window.olvidarAnotaciones) window.olvidarAnotaciones(); aviso(t("hdLimpiado")); }
@@ -558,8 +557,10 @@ async function igualarTamano() {
       const o = aNuevo(cb.x, cb.y), ex = aNuevo(cb.x + 1, cb.y), ey = aNuevo(cb.x, cb.y + 1);
       const m = [ex[0] - o[0], ex[1] - o[1], ey[0] - o[0], ey[1] - o[1], o[0], o[1]].map(x => +x.toFixed(6));
       if (emb) {
-        p.node.set(N("Contents"), d.context.register(d.context.stream(`q ${m.join(" ")} cm /NataP Do Q`)));
-        p.node.set(N("Resources"), d.context.obj({ XObject: { NataP: emb.ref } }));
+        // en lista y con Font/ExtGState vacíos: pdf-lib ya preparó la página al leerla y los da por hechos (si faltan, el
+        // siguiente cambio en el mismo documento, como una marca de agua o un campo, falla)
+        p.node.set(N("Contents"), d.context.obj([d.context.register(d.context.stream(`q ${m.join(" ")} cm /NataP Do Q`))]));
+        p.node.set(N("Resources"), d.context.obj({ XObject: { NataP: emb.ref }, Font: {}, ExtGState: {} }));
       } else p.node.delete(N("Contents"));
       p.setMediaBox(0, 0, W, H); p.setCropBox(0, 0, W, H);
       ["TrimBox", "BleedBox", "ArtBox", "Thumb"].forEach(k => p.node.delete(N(k)));

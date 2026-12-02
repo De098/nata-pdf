@@ -456,14 +456,14 @@ async function aplicarCensura(sinPreguntar) {
         }
         for (let k = arr.size() - 1; k >= 0; k--) { const ref = arr.get(k); if (ref instanceof L.PDFRef && quitarRefs.has(ref.tag)) arr.remove(k); }
         quitarRefs.forEach(x => quitadas.add(x));
-        if (!arr.size()) p.node.delete(N("Annots"));
+        // /Annots se queda aunque esté vacía: pdf-lib la necesita para añadir campos o anotaciones en el mismo documento
       }
       // 3. el MISMO objeto de página: contenido nuevo (la imagen en la caja visible + el texto) y recursos nuevos
       const img = await dd.embedJpg(P.jpg);
       const [x0, y0, x1, y1] = P.view;
       const cont = `q ${f2(x1 - x0)} 0 0 ${f2(y1 - y0)} ${f2(x0)} ${f2(y0)} cm /Im0 Do Q\n` + texto;
-      p.node.set(N("Resources"), ctx.obj({ XObject: { Im0: img.ref }, Font: { F1: font.ref } }));
-      p.node.set(N("Contents"), ctx.register(ctx.flateStream(cont)));
+      p.node.set(N("Resources"), ctx.obj({ XObject: { Im0: img.ref }, Font: { F1: font.ref }, ExtGState: {} }));   // ExtGState y lista: pdf-lib los da por hechos
+      p.node.set(N("Contents"), ctx.obj([ctx.register(ctx.flateStream(cont))]));
       ["Thumb", "Metadata", "PieceInfo"].forEach(x => p.node.delete(N(x)));   // la miniatura vieja enseñaría lo tapado
     }
     // las etiquetas de accesibilidad pueden guardar el texto tapado (/ActualText, /Alt): fuera las de todo el documento

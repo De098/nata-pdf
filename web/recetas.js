@@ -86,7 +86,6 @@ const Recetas = (() => {
           if (sub === "Link" || sub === "Widget") continue;
           arr.remove(k); n++;
         }
-        if (!arr.size()) pg.node.delete(N(L, "Annots"));
       });
       if (!n) return false;
     }),

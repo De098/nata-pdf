@@ -529,7 +529,7 @@ async function docDe(bytes, pocoAPoco) {
 /** Adelanta la lectura con pdf-lib del documento abierto (al elegir Anotar): el primer trazo ya no espera a leer el PDF entero. */
 function precargarDoc() { if (esPdf && bytesDoc) setTimeout(() => { docDe(bytesDoc, true).catch(() => {}); }, 50); }
 async function editarDoc(fn, opc) {
-  if (ocupadoOrg) return false;
+  if (ocupadoOrg || !bytesDoc) return false;   // sin documento (cerrado mientras se respondía un diálogo): nada que cambiar
   const suave = !!(opc && opc.suave);
   if (suave) ocupadoOrg = true; else ocupado(true);
   let d = null, guardado = false;

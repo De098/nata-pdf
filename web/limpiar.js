@@ -63,7 +63,7 @@ const Limpiar = (() => {
           }
           if (quitar) arr.remove(k);
         }
-        if (!arr.size()) p.node.delete(N("Annots"));
+        // /Annots se queda aunque esté vacía: pdf-lib la necesita para añadir campos o anotaciones en el mismo documento
       }
     }
     if (o.datos) {

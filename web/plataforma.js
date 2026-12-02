@@ -225,6 +225,11 @@ const Plataforma = (() => {
           ev.preventDefault();
           if (preguntando) return;   // ya hay un diálogo abierto
           preguntando = true;
+          // al cerrar con la X del marco (XFCE, i3…) el teclado se queda en el marco: se devuelve a la ventana y a la página
+          // para que el aviso de «sin guardar» se maneje con flechas, Tab e Intro
+          try { await w.setFocus(); } catch (e) { /* sin permiso o sin gestor: se sigue igual */ }
+          try { const wv = window.__TAURI__.webview && window.__TAURI__.webview.getCurrentWebview && window.__TAURI__.webview.getCurrentWebview(); if (wv && wv.setFocus) await wv.setFocus(); } catch (e) { /* idem */ }
+          try { window.focus(); } catch (e) { /* idem */ }
           try { if (await fn()) await w.destroy(); }
           catch (e) { /* si algo falla, la ventana se queda abierta con sus cambios */ }
           finally { preguntando = false; }

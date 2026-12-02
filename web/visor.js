@@ -32,6 +32,7 @@ const Visor = (() => {
   let verGeom = 0;                           // sube cada vez que puede cambiar dónde están las páginas (las capas de Anotar se recolocan solo entonces)
   let cola = [], activos = 0;
   let tops = [], altoTotal = 0;
+  let arriba = 12;                           // px por encima de la primera página: MARGEN + el hueco libre (ver recolocar)
   // Vista de libro: pliegos de dos páginas (desplazamiento vertical igual). filaTop[i] = arriba de la fila de la página i
   // (en una sola columna es tops[i]); tops[i] es dónde empieza de verdad la página (centrada en su fila).
   let libro = { on: false, portada: true, rtl: false }, filaTop = [], anchoCont = 0;
@@ -109,12 +110,15 @@ const Visor = (() => {
     cont.addEventListener("scroll", () => { ultimoScroll = performance.now(); if (!pendiente && !gesto) { pendiente = true; requestAnimationFrame(() => { pendiente = false; actualizar(); }); } }, { passive: true });
     gestos();
     if (minis) { let rafM = 0; minis.addEventListener("scroll", () => { if (!rafM) rafM = requestAnimationFrame(() => { rafM = 0; minisVisibles(); }); }, { passive: true }); }
-    let anchoPrev = 0, t = null, fx = null, cabia = false;
+    let anchoPrev = 0, altoPrev = 0, t = null, fx = null, cabia = false;
     new ResizeObserver(() => {
       verGeom++;
       const a = cont.clientWidth;
       if (!doc && modo !== "imagen") return;
-      if (a === 0 || a === anchoPrev) { if (a) actualizar(); return; }
+      const h = cont.clientHeight, cambioAlto = h !== altoPrev; altoPrev = h;
+      // solo cambió el alto (una barra que sale o se va, el teclado del móvil…): la hoja no cambia, pero sí el hueco libre
+      // de arriba y abajo (centrada si cabe entera)
+      if (a === 0 || a === anchoPrev) { if (a) { if (cambioAlto && P.length) recolocar(true); else actualizar(); } return; }
       // qué parte del documento estaba en el centro a lo ancho (0,5 si cabía entero): se mantiene en el centro
       if (fx == null && anchoPrev && P.length) {
         cabia = anchoCont + 2 * MARGEN <= anchoPrev + 1;   // las líneas se veían enteras de izquierda a derecha
@@ -186,7 +190,7 @@ const Visor = (() => {
     // con las páginas puestas sale la barra de desplazamiento y el hueco encoge: se vuelve a encajar (si no, la hoja
     // quedaba unos px más ancha que el hueco, descentrada y con barra horizontal)
     if (cont.clientWidth !== anchoAntes) { calcularBase(); zoom = zoomInicial(); recolocar(false); }
-    cont.scrollTop = 0; cont.scrollLeft = 0;
+    cont.scrollTop = arriba - MARGEN; cont.scrollLeft = 0;   // la hoja arriba (el hueco libre de encima queda para bajarla)
     crearMiniaturas();
     actualizar();
     cb.abierto && cb.abierto();
@@ -357,7 +361,7 @@ const Visor = (() => {
     if (!P.length) return;
     let ancla = 0, frac = 0;
     if (conservar && tops.length) { ancla = paginaEn(cont.scrollTop); frac = (cont.scrollTop - tops[ancla]) / Math.max(1, P[ancla].ph || 1); }
-    const e = esc(); let y = MARGEN;
+    const e = esc(); let y = 0;
     // las páginas se centran: si al ancho disponible le sobra un número impar de píxeles, la página queda a medio
     // píxel y se ve un poco borrosa. Se ajusta el ancho en 1 px para que el sobrante sea par.
     if (enLibro()) {
@@ -392,7 +396,17 @@ const Visor = (() => {
       });
       filaTop = tops; anchoCont = Math.max(...P.map(p => p.pw));
     }
-    altoTotal = y - HUECO + MARGEN; verGeom++;
+    // hueco libre arriba y abajo: si todo cabe en la pantalla (una imagen apaisada, por ejemplo) se centra en vertical;
+    // si no cabe, se puede bajar la primera página (o subir la última) hasta un 40 % de la pantalla, para no tener que
+    // mirar siempre el borde de arriba pegado al techo
+    const alto = y - HUECO, sitio = ch => alto + 2 * MARGEN <= ch ? Math.floor((ch - alto - 2 * MARGEN) / 2) : Math.round(ch * 0.4);
+    let ch = cont.clientHeight, libre = sitio(ch);
+    lienzo.style.paddingTop = lienzo.style.paddingBottom = (MARGEN + libre) + "px";
+    // con el relleno nuevo puede salir o irse una barra de desplazamiento y cambiar el alto útil: se mide otra vez
+    if (cont.clientHeight !== ch) { ch = cont.clientHeight; libre = sitio(ch); lienzo.style.paddingTop = lienzo.style.paddingBottom = (MARGEN + libre) + "px"; }
+    arriba = MARGEN + libre;
+    for (let i = 0; i < tops.length; i++) { tops[i] += arriba; if (filaTop !== tops) filaTop[i] += arriba; }
+    altoTotal = alto + 2 * arriba; verGeom++;
     if (conservar) { const y = tops[ancla] + frac * P[ancla].ph; if (Math.abs(cont.scrollTop - y) >= 1) cont.scrollTop = y; }
     // si cambió la escala, lo dibujado ya no vale (pero la imagen vieja se queda estirada hasta que llegue la nueva)
     P.forEach((p, i) => { if (p.vivo && (p.escDibujada !== e || p.anchoDibujado !== p.pw)) caducar(i); });
@@ -1177,7 +1191,7 @@ const Visor = (() => {
   function posicion() {
     if (!P.length || !tops.length) return null;
     const i = paginaEn(cont.scrollTop), p = P[i];
-    return { p: i, fy: Math.max(-MARGEN / p.ph, (cont.scrollTop - tops[i]) / p.ph), x: cont.scrollLeft / Math.max(1, lienzo.offsetWidth), z: zoom, zb: 2, n: P.length };   // zb 2: zoom contado desde «página entera»
+    return { p: i, fy: Math.max(-arriba / p.ph, (cont.scrollTop - tops[i]) / p.ph), x: cont.scrollLeft / Math.max(1, lienzo.offsetWidth), z: zoom, zb: 2, n: P.length };   // zb 2: zoom contado desde «página entera»
   }
   /** Vuelve a una posición guardada con posicion() (si el documento sigue teniendo esas páginas). */
   function irAPosicion(o) {

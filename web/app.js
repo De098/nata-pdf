@@ -729,6 +729,7 @@ function abrirGrupo(id, destacar) {
   const caja = $("caja-bandeja");
   caja.innerHTML = `<h2>${eh(t(id))}</h2>`;
   GRUPOS[id].rellenar(caja);
+  if (id === "convertir" && cvVista && esPdf) subirTituloVista(caja);   // Anotar y Firmar ya lo hacen en rellenarVistaGrupo (paginas.js)
   $("bandeja").hidden = false;
   $("grupos").querySelectorAll("button[data-g]").forEach(b => b.classList.toggle("este", b.dataset.g === id));
   // en el móvil, tocar fuera de la caja la cierra
@@ -939,7 +940,7 @@ function aplicarHerramienta(id) {
 function destacarHerramienta(id) {
   const h = HERRAMIENTAS[id]; if (!h) return;
   const cont = $("caja-bandeja");
-  const el = h.h ? cont.querySelector(`button[data-h="${h.h}"]`) : h.el ? $(h.el) : cont.querySelector(".cv-sub, h3");
+  const el = h.h ? cont.querySelector(`button[data-h="${h.h}"]`) : h.el ? $(h.el) : cont.querySelector(":scope > h2, .cv-sub, h3");   // en una subvista su nombre es ya el título de arriba
   if (!el) return;
   el.scrollIntoView({ block: "nearest" });
   el.classList.add("destacada"); setTimeout(() => el.classList.remove("destacada"), 1500);

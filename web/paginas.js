@@ -25,6 +25,13 @@ function botonVolverVista(c, grupo) {
     if (grupo === "anotar" && esAncho()) cerrarGrupo(); else abrirGrupo(grupo);
   };
 }
+/** En una subvista, arriba sale su nombre («Números de página», «Membrete»…) en vez del de la bandeja («Anotar»):
+ *  su primer subtítulo pasa a ser el título (los demás subtítulos, si los hay, se quedan). */
+function subirTituloVista(c) {
+  const h2 = c.querySelector(":scope > h2"), sub = c.querySelector(".cv-sub");
+  if (!h2 || !sub) return;
+  h2.textContent = sub.textContent; sub.remove();
+}
 /** Abre una subvista de una bandeja (los botones de la lista la usan; HERRAMIENTAS lo hace desde app.js). */
 function abrirVista(grupo, vista) { vistaGrupo[grupo] = vista; abrirGrupo(grupo); }
 /** Rellena la bandeja con la subvista que toque. Devuelve true si había una. */
@@ -35,6 +42,7 @@ function rellenarVistaGrupo(grupo, c) {
   if (!f) { vistaGrupo[grupo] = null; return false; }
   botonVolverVista(c, grupo);
   f(c);
+  subirTituloVista(c);
   return true;
 }
 
@@ -85,7 +93,9 @@ async function aplicarEnPaginas(pre, uso, tarea) {
   if (!idx) return;
   if (!idx.length) { aviso(t("hdNingunaPag")); return; }
   contarUso(uso);
-  const ok = await editarDoc((d, L) => tarea(d, L, idx));
+  // cambio suave: solo cambia el contenido de esas páginas, así el visor no se cierra ni se vuelve a encajar (sin parpadeo)
+  // y deshacerlo tampoco; si no se puede hacer así, editarDoc lo vuelve a abrir como siempre, quedándose donde se mira
+  const ok = await editarDoc((d, L) => tarea(d, L, idx), { suave: true, paginas: idx });
   if (ok) aviso(t("hdAplicadoN", idx.length));
   return ok ? idx : null;
 }
@@ -359,17 +369,43 @@ function rectRedondo(w, h, r) {
   return `M${r},0 L${w - r},0 C${w - r + k},0 ${w},${r - k} ${w},${r} L${w},${h - r} C${w},${h - r + k} ${w - r + k},${h} ${w - r},${h} ` +
     `L${r},${h} C${r - k},${h} 0,${h - r + k} 0,${h - r} L0,${r} C0,${r - k} ${r - k},0 ${r},0 Z`;
 }
-/** Lo llama firmar.js al fijar un sello: (u, v, w, h) es el recuadro tal como se ve, en pt de la página. */
+/** Lo llama firmar.js al fijar un sello: (u, v, w, h) es el recuadro tal como se ve, en pt de la página.
+ *  El sello es una anotación /Stamp (no se mezcla con el contenido de la página): «Quitar anotaciones» lo quita, Anotar lo puede
+ *  seleccionar, mover o borrar, y los demás lectores lo muestran como sello. Su apariencia se escribe en coordenadas de la página
+ *  (BBox = Rect, como las de anotar.js) y ya girada como la página, para que se vea derecho. */
 async function dibujarSello(d, L, pagina, u, v, w, h, item) {
-  const { aPdf, giro } = conversorPagina(pagina);
-  const font = await d.embedFont(L.StandardFonts.HelveticaBold), col = L.rgb(item.color[0], item.color[1], item.color[2]);
+  const { aPdf } = conversorPagina(pagina), ctx = d.context, N = n => L.PDFName.of(n), r3 = x => +(+x).toFixed(3);
+  const font = await d.embedFont(L.StandardFonts.HelveticaBold);
   const s = h / ALTO_SELLO, grosor = s * 0.09, m = grosor / 2;
-  // drawSvgPath pone el origen del camino (arriba a la izquierda, y hacia abajo) en (x, y) y lo gira con «rotate»:
-  // se parte de la esquina superior izquierda vista y se mete medio grosor hacia dentro para que el borde no se salga del recuadro
-  const a = giro * Math.PI / 180, [x0, y0] = aPdf(u, v);
-  const x = x0 + m * Math.cos(a) + m * Math.sin(a), y = y0 + m * Math.sin(a) - m * Math.cos(a);
-  pagina.drawSvgPath(rectRedondo(w - grosor, h - grosor, s * 0.35), { x, y, rotate: L.degrees(giro), borderColor: col, borderWidth: grosor });
-  textoVisto(pagina, L, font, item.texto, s, u + w / 2, v + h / 2, 0.5, 0, col);
+  // ejes locales del recuadro: origen abajo a la izquierda tal como se ve, x a la derecha, y hacia arriba
+  const o = aPdf(u, v + h), ex = aPdf(u + 1, v + h), ey = aPdf(u, v + h - 1);
+  const cm = [ex[0] - o[0], ex[1] - o[1], ey[0] - o[0], ey[1] - o[1], o[0], o[1]].map(r3).join(" ");
+  const [cr, cg, cb] = item.color.map(r3), tw = font.widthOfTextAtSize(item.texto, s);
+  // borde: el camino de rectRedondo (origen arriba, y hacia abajo; es simétrico, así que vale igual con la y hacia arriba)
+  // pasado a operadores PDF y metido medio grosor hacia dentro para que el trazo no se salga del recuadro
+  const OP = { M: [1, "m"], L: [1, "l"], C: [3, "c"] }, piezas = rectRedondo(w - grosor, h - grosor, s * 0.35).match(/[MLCZ]|-?[\d.]+(?:e-?\d+)?/g);
+  let ops = "";
+  for (let k = 0; k < piezas.length;) {
+    const c = piezas[k++];
+    if (c === "Z") { ops += "h "; continue; }
+    for (let n = 0; n < OP[c][0]; n++, k += 2) ops += r3(+piezas[k] + m) + " " + r3(+piezas[k + 1] + m) + " ";
+    ops += OP[c][1] + " ";
+  }
+  const cont = `q ${cm} cm\n${cr} ${cg} ${cb} RG ${r3(grosor)} w ${ops}S\n` +
+    `BT /NataHB ${r3(s)} Tf ${cr} ${cg} ${cb} rg ${r3(w / 2 - tw / 2)} ${r3(h / 2 - 0.33 * s)} Td ${font.encodeText(item.texto).toString()} Tj ET\nQ`;
+  const esq = [aPdf(u, v), aPdf(u + w, v + h)];
+  const rect = [Math.min(esq[0][0], esq[1][0]), Math.min(esq[0][1], esq[1][1]), Math.max(esq[0][0], esq[1][0]), Math.max(esq[0][1], esq[1][1])].map(r3);
+  const ap = ctx.register(ctx.stream(cont, { Type: "XObject", Subtype: "Form", BBox: rect, Resources: { Font: { NataHB: font.ref } } }));
+  const fecha = new Date(), dd = n => String(n).padStart(2, "0");
+  const dic = ctx.obj({
+    Type: "Annot", Subtype: "Stamp", Rect: rect, F: 4, Name: "Draft",
+    NM: L.PDFString.of("nata-sello-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7)), T: L.PDFString.of("Nata PDF"),
+    M: L.PDFString.of(`D:${fecha.getUTCFullYear()}${dd(fecha.getUTCMonth() + 1)}${dd(fecha.getUTCDate())}${dd(fecha.getUTCHours())}${dd(fecha.getUTCMinutes())}${dd(fecha.getUTCSeconds())}Z`),
+    Contents: L.PDFHexString.fromText(item.texto), C: [cr, cg, cb], CA: 1, P: pagina.ref, AP: { N: ap }
+  });
+  let a = pagina.node.lookupMaybe(N("Annots"), L.PDFArray);
+  if (!a) { a = ctx.obj([]); pagina.node.set(N("Annots"), a); }
+  a.push(ctx.register(dic));
 }
 
 // ---------------------------------------------------------------- quitar todas las anotaciones
@@ -397,7 +433,7 @@ async function quitarAnotaciones() {
       }
     });   // la lista /Annots se queda aunque esté vacía: pdf-lib la necesita para poner campos o anotaciones después
     if (!quitadas) return false;
-  });
+  }, { suave: true });   // no cambia páginas ni tamaños: el visor repinta sin parpadeo y sin moverse
   if (ok) { if (window.olvidarAnotaciones) window.olvidarAnotaciones(); aviso(t("hdLimpiado")); }
   else if (!quitadas) aviso(t("hdLimpiarNada"));
 }

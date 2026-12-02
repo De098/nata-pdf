@@ -36,7 +36,8 @@ const MbAlmacen = (() => {
   };
 })();
 
-function leerAjustesMb() { try { return { delante: false, ...JSON.parse(localStorage.getItem(MB_CLAVE) || "{}") }; } catch (e) { return { delante: false }; } }
+// pos: dónde va el membrete si no tiene la forma de la página y sobra hueco (arriba, centro o abajo; por defecto arriba, como un membrete)
+function leerAjustesMb() { const b = { delante: false, pos: "arriba" }; try { return { ...b, ...JSON.parse(localStorage.getItem(MB_CLAVE) || "{}") }; } catch (e) { return b; } }
 function guardarAjustesMb(a) { try { localStorage.setItem(MB_CLAVE, JSON.stringify(a)); } catch (e) { /* sin almacenamiento */ } }
 
 // ---------------------------------------------------------------- la subvista de Anotar
@@ -45,12 +46,14 @@ function formularioMembrete(c) {
   c.insertAdjacentHTML("beforeend",
     hdSub("mb", "mbTitulo") + `<p class="nota">${eh(t("mbAyuda"))}</p>` +
     interruptor("mb-delante", "mbDelante", a.delante) +
+    campoCv("mb-pos", "hdPosVert", [["arriba", t("hdArriba")], ["centro", t("hdCentro")], ["abajo", t("hdAbajo")]], a.pos) +
     campoPaginas("mb") +
     `<div class="org-fila"><button id="mb-elegir" class="primario">${eh(t("mbElegir"))}</button></div>` +
     hdTit("mbFavoritos") + `<div id="mb-fav"></div>` +
     hdTit("mbUltimos") + `<div id="mb-ult"></div>`);
   enlazarPaginas("mb");
   $("mb-delante").onchange = () => guardarAjustesMb({ ...leerAjustesMb(), delante: $("mb-delante").checked });
+  $("mb-pos").onchange = () => guardarAjustesMb({ ...leerAjustesMb(), pos: $("mb-pos").value });
   $("mb-elegir").onclick = elegirMembrete;
   pintarListasMb();
 }
@@ -128,12 +131,13 @@ async function elegirMembrete() {
   ponerMembrete(reg);
 }
 
-/** Matriz [a b c d e f] que lleva el formulario de la página «sp» del membrete a la página «p», encajado y centrado tal como se ven. */
-function matrizMembrete(sp, p) {
+/** Matriz [a b c d e f] que lleva el formulario de la página «sp» del membrete a la página «p», encajado sin deformar tal como se ven:
+ *  centrado a lo ancho y, si sobra alto (un membrete más apaisado que la hoja), arriba, en el centro o abajo según «pos». */
+function matrizMembrete(sp, p, pos) {
   const scb = sp.getCropBox(), sg = ((sp.getRotation().angle % 360) + 360) % 360, scw = scb.width, sch = scb.height;
   const svw = sg % 180 ? sch : scw, svh = sg % 180 ? scw : sch;
   const { aPdf, vw, vh } = conversorPagina(p);
-  const s = Math.min(vw / svw, vh / svh), ou = (vw - svw * s) / 2, ov = (vh - svh * s) / 2;
+  const s = Math.min(vw / svw, vh / svh), ou = (vw - svw * s) / 2, ov = (vh - svh * s) * (pos === "abajo" ? 1 : pos === "centro" ? 0.5 : 0);
   // punto del formulario (origen en la esquina del CropBox del membrete) → punto visto del membrete → punto visto de la página → PDF
   const f = (x, y) => {
     const [u, v] = sg === 90 ? [y, x] : sg === 180 ? [scw - x, y] : sg === 270 ? [sch - y, scw - x] : [x, sch - y];
@@ -147,6 +151,7 @@ function matrizMembrete(sp, p) {
 async function ponerMembrete(reg) {
   if (!Visor.abierto() || !esPdf) return;
   const delante = $("mb-delante") ? $("mb-delante").checked : leerAjustesMb().delante;
+  const pos = $("mb-pos") ? $("mb-pos").value : leerAjustesMb().pos;
   let vacio = false;
   const hecho = await aplicarEnPaginas("mb", "membrete", async (d, L, idx) => {
     const N = n => L.PDFName.of(n);
@@ -166,7 +171,7 @@ async function ponerMembrete(reg) {
       const m = embs[k === 0 ? 0 : embs.length - 1];
       if (!m) continue;
       const p = d.getPage(idx[k]), nombre = p.node.newXObject("NataMb", m.e.ref);
-      const nuevo = d.context.register(d.context.stream(`q ${matrizMembrete(m.sp, p).join(" ")} cm ${nombre} Do Q`));
+      const nuevo = d.context.register(d.context.stream(`q ${matrizMembrete(m.sp, p, pos).join(" ")} cm ${nombre} Do Q`));
       const crudo = p.node.get(N("Contents"));
       let viejos = [];
       if (crudo instanceof L.PDFRef) { const o = d.context.lookup(crudo); viejos = o instanceof L.PDFArray ? o.asArray() : [crudo]; }

@@ -399,7 +399,7 @@ async function pintarRecientes() {
     const f = document.createElement("div"); f.className = "fila";
     const pags = r.tipo === "imagen" ? t("imagen") : (r.paginas === 1 ? t("unaPagina") : t("paginas", r.paginas));
     f.innerHTML = ic(r.tipo === "imagen" ? "imagen" : "doc") +
-      `<div class="info"><div class="t">${eh(r.nombre)}</div><div class="s">${eh(pags)} · ${eh(fechaCorta(r.fecha))}</div></div>` +
+      `<div class="info" tabindex="0" role="button"><div class="t">${eh(r.nombre)}</div><div class="s">${eh(pags)} · ${eh(fechaCorta(r.fecha))}</div></div>` +
       `<button class="mas" aria-label="${eh(t("mas"))}">▾</button>`;
     f.querySelector(".info").onclick = () => abrirReciente(r);
     const mas = f.querySelector(".mas");
@@ -581,6 +581,7 @@ function menuVisor(boton) {
     { texto: t(AJ.libro ? "vistaUna" : "vistaLibro"), icono: "libro", desactivado: !esPdf || Visor.total() < 2, accion: () => { AJ.libro = !AJ.libro; guardarAjustes(); aplicarAjustes(); } },
     { texto: t("compartir"), icono: "compartir", accion: compartirDoc },
     { texto: t("ajustes"), icono: "rueda", accion: () => irAjustes() },
+    ...(ancho && typeof Teclado !== "undefined" ? [{ texto: t("tcAtajos"), icono: "cursor", accion: () => Teclado.abrirAyuda() }] : []),   // teclado.js (también con «?»)
     "sep",
     ...(ancho ? [] : [   // PC: deshacer y rehacer ya están en la fila de arriba
       { texto: t("deshacer"), icono: "deshacer", desactivado: !hayDeshacer(), accion: deshacerDoc },

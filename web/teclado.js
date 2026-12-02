@@ -1,0 +1,529 @@
+// Nata PDF: todo con el teclado (0.8). Ideas sacadas de zathura, sioyek, Vimium, el visor de PDF de Firefox y Acrobat (F6).
+//  1. Tab / Mayús+Tab (y F6) saltan de ZONA en zona: pestañas, cabecera, fila de herramientas, miniaturas, documento, barrita,
+//     pastillas, panel y columna de iconos. Dentro de una barra se va con las flechas; en un panel con formulario, Tab va campo a campo
+//     y al llegar al final pasa a la zona siguiente. Con una ventana encima (diálogo, Ajustes, paleta…) Tab da vueltas solo dentro de ella.
+//  2. F = letras: sale una letra (o dos) encima de cada botón que se ve; al escribirla se pulsa (como Vimium o el «f» de zathura).
+//  3. Teclas sueltas en el documento: J/K, N/P, G, A/E, +/−/0, 1…7 (barrita), /, I, M y ' (sitios recordados), S (anotaciones), F7 (cursor).
+//  4. Cursor de texto (F7): seleccionar texto con flechas y Mayús, y resaltar/subrayar/tachar/copiar sin ratón.
+//  5. Organizar páginas: flechas, Espacio marca, Ctrl+flechas mueve, R gira, Supr borra, Ctrl+A todas.
+//  6. «?» enseña la lista de atajos. Ctrl+K (paleta) busca también estas acciones.
+// Se carga el último: usa de los demás archivos $, t, eh, ic, aviso, dialogo, menu, cerrarMenu, abrirSelect, Visor, VisorPc, doc, esPdf,
+// pests, activarPestana, irAjustes, abrirBusqueda, irAPagina, pantallaCompletaVisor, Presentacion, guardarCambios, guardarCopiaCambios,
+// deshacerDoc, rehacerDoc, copiarTexto, selOrg, girarMarcadas, borrarMarcadas, moverMarcadas, y de anotar.js window.anotTeclado.
+"use strict";
+
+const Teclado = (() => {
+  const $q = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const FOCO = 'button, a[href], input:not([type="hidden"]), select, textarea, [tabindex], [contenteditable="true"], .pt[data-id]';
+  const zoomDoc = () => parseFloat(document.documentElement.style.zoom) || 1;
+  const enCampo = el => !!el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) && !(el.tagName === "INPUT" && /^(checkbox|radio|button|submit|range|color|file)$/.test(el.type));
+  const visible = el => {
+    if (!el || !el.isConnected || !el.getClientRects().length) return false;
+    const cs = getComputedStyle(el);
+    return cs.visibility !== "hidden" && cs.display !== "none";
+  };
+  const enfocables = raiz => (raiz.matches && raiz.matches(FOCO) ? [raiz] : []).concat($q(FOCO, raiz)).filter(el => !el.disabled && (el.tabIndex >= 0 || el.matches(".pt[data-id]")) && visible(el) && !el.closest("#lienzo"));
+  const vale = el => el && el.isConnected && visible(el) && !el.disabled;
+  function enfocar(el) {
+    if (!el) return;
+    if (el.matches(".pt[data-id]") && !el.hasAttribute("tabindex")) el.tabIndex = -1;   // las pestañas son <div>: se pueden enfocar sin entrar en el Tab normal
+    el.focus({ preventScroll: true });
+    if (el.scrollIntoView && !el.closest("#area")) el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
+  // ---------------------------------------------------------------- capas y zonas
+  /** La ventana que está encima (Tab no sale de ella) o null. */
+  function capa() {
+    if (!$("menu").hidden) return $("menu");
+    const fc = $q(".fondo-caja").filter(e => !e.hidden && visible(e));
+    return fc.length ? fc[fc.length - 1] : null;
+  }
+  // zonas de cada pantalla, en el orden en que se ven: barra = flechas dentro; form = Tab campo a campo; doc = el documento
+  const ZONAS = {
+    visor: [["#pestanas", "barra"], ["#visor .vcab", "barra"], ["#vbuscar", "form"], ["#grupos", "barra"], ["#minis", "minis"], ["#area", "doc"],
+      ["#bflot", "barra"], ["#pastillas", "barra"], ["#bandeja", "form"], ["#pcol", "form"], ["#colicon", "barra"]],
+    inicio: [["#pestanas", "barra"], ["#panelherr", "barra"], ["#inicio .vistas", "barra"], ["#filtro", "form"], ["#tgithub", "barra"], ["#hcards", "barra"],
+      ["#babrir", "barra"], ["#lista", "barra"], ["#bfirma", "barra"]],
+    crear: [["#crear .vcab", "barra"], ["#crcuerpo", "form"]],
+    escanear: [["#escanear .vcab", "barra"], ["#esccuerpo", "form"]]
+  };
+  const COMPACTAS = ["#org-grid"];   // dentro de un panel cuentan como UN paso de Tab (pueden ser cientos de páginas); dentro, flechas
+  const pantalla = () => ["visor", "inicio", "crear", "escanear"].find(p => !$(p).hidden);
+
+  function zonas() {
+    const p = pantalla(); if (!p) return [];
+    return ZONAS[p].map(([s, tipo]) => ({ s, tipo, el: document.querySelector(s) }))
+      .filter(z => z.el && visible(z.el) && (z.tipo === "doc" ? Visor.abierto() : enfocables(z.el).length > 0));
+  }
+  const zonaDe = (zs, el) => zs.findIndex(z => z.el === el || z.el.contains(el));
+  const recordado = new Map();   // zona → último elemento con foco (al volver a la zona se vuelve a él)
+  document.addEventListener("focusin", e => {
+    const zs = zonas(), i = zonaDe(zs, e.target);
+    if (i >= 0) recordado.set(zs[i].s, e.target);
+  });
+
+  /** Lista de Tab de una zona con cada rejilla compacta reducida a un solo paso: la que tiene el foco, la última que lo tuvo o la primera. */
+  const ultimaCompacta = new Map();   // rejilla → último elemento suyo con foco
+  document.addEventListener("focusin", e => { const c = e.target.closest && e.target.closest(COMPACTAS.join(",")); if (c) ultimaCompacta.set(c, e.target); });
+  function compactar(lista, act) {
+    const out = [], vistas = new Set();
+    lista.forEach(el => {
+      const c = COMPACTAS.map(s => el.closest(s)).find(Boolean);
+      if (!c) { out.push(el); return; }
+      if (vistas.has(c)) return;
+      vistas.add(c);
+      const u = ultimaCompacta.get(c);
+      out.push(c.contains(act) ? act : (vale(u) && c.contains(u) ? u : el));
+    });
+    return out;
+  }
+
+  function entrar(z, atras) {
+    if (z.tipo === "doc") { $("area").focus({ preventScroll: true }); return; }
+    const l = enfocables(z.el);
+    if (z.tipo === "form") { const c = compactar(l, null); enfocar(atras ? c[c.length - 1] : c[0]); return; }
+    const r = recordado.get(z.s);
+    if (vale(r) && z.el.contains(r)) { enfocar(r); return; }
+    const marcado = l.find(el => el.matches(".este, .actual, .marcada, [aria-pressed='true'], [aria-selected='true']"));
+    enfocar(marcado || l[0]);
+  }
+
+  /** Tab / F6: siguiente (o anterior) zona; dentro de un formulario o de una ventana, siguiente campo. */
+  function tab(atras, saltarZona) {
+    const act = document.activeElement;
+    const ly = capa();
+    if (ly) {
+      const l = compactar(enfocables(ly), act);
+      if (!l.length) return true;
+      const i = l.indexOf(act);
+      enfocar(l[i < 0 ? (atras ? l.length - 1 : 0) : (i + (atras ? -1 : 1) + l.length) % l.length]);
+      return true;
+    }
+    const zs = zonas(); if (!zs.length) return false;
+    const zi = zonaDe(zs, act);
+    if (zi >= 0 && zs[zi].tipo === "form" && !saltarZona) {
+      const l = compactar(enfocables(zs[zi].el), act), i = l.indexOf(act), j = i + (atras ? -1 : 1);
+      if (i >= 0 && j >= 0 && j < l.length) { enfocar(l[j]); return true; }
+    }
+    let k;
+    if (zi < 0) { const d = zs.findIndex(z => z.tipo === "doc"); k = d >= 0 ? d : (atras ? zs.length - 1 : 0); }
+    else k = (zi + (atras ? -1 : 1) + zs.length) % zs.length;
+    entrar(zs[k], atras);
+    return true;
+  }
+
+  /** Flechas dentro de una barra (y de la columna de miniaturas, que además va a esa página). */
+  function flechaEnBarra(e) {
+    const act = document.activeElement;
+    if (!act || enCampo(act)) return false;
+    const zs = zonas(), zi = zonaDe(zs, act); if (zi < 0) return false;
+    const z = zs[zi]; if (z.tipo !== "barra" && z.tipo !== "minis") return false;
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return false;
+    const l = enfocables(z.el), i = l.indexOf(act);
+    let j = e.key === "Home" ? 0 : e.key === "End" ? l.length - 1 : i + (e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1);
+    if (z.tipo === "minis") j = Math.max(0, Math.min(l.length - 1, j)); else j = (j + l.length) % l.length;
+    const b = l[j]; if (!b) return false;
+    enfocar(b);
+    if (z.tipo === "minis") b.click();
+    return true;
+  }
+
+  // ---------------------------------------------------------------- 2. letras encima de los botones (F)
+  const ABC = "asdghjklqwertyuiopzxcvbnm";   // sin la f: la f cierra las letras
+  let letras = null;   // {caja, objetivos: [{el, cod, et}], escrito}
+  function abrirLetras() {
+    const raiz = capa() || document.body;
+    const W = innerWidth, H = innerHeight;
+    const vistos = new Set();
+    const cand = $q(FOCO + ", label.calarma", raiz).filter(el => {
+      if (el.disabled || el.id === "area" || !visible(el)) return false;
+      if (el.matches("label.calarma")) return false;   // se usa su interruptor de dentro
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2 || r.bottom < 0 || r.right < 0 || r.top > H || r.left > W) return false;
+      const x = Math.min(W - 1, Math.max(0, r.left + r.width / 2)), y = Math.min(H - 1, Math.max(0, r.top + r.height / 2));
+      const encima = document.elementFromPoint(x, y);   // tapado por otra cosa (un panel encima, el menú…): no
+      let ok = !!encima && (el === encima || el.contains(encima) || encima.contains(el));
+      if (!ok && el.matches("input[type=checkbox], input[type=radio]")) ok = !!(encima && encima.closest("label") && encima.closest("label").contains(el));
+      if (!ok || vistos.has(el)) return false;
+      vistos.add(el); return true;
+    });
+    if (!cand.length) { aviso(t("tcNadaQuePulsar")); return; }
+    const dos = cand.length > ABC.length;
+    const cods = [];
+    if (!dos) for (let i = 0; i < cand.length; i++) cods.push(ABC[i]);
+    else for (const a of ABC) for (const b of ABC) { if (cods.length < cand.length) cods.push(a + b); }
+    const caja = document.createElement("div"); caja.id = "tec-letras";
+    const z = zoomDoc();
+    const objetivos = cand.slice(0, cods.length).map((el, i) => {
+      const r = el.getBoundingClientRect();
+      const et = document.createElement("span"); et.className = "tec-letra"; et.textContent = cods[i].toUpperCase();
+      et.style.left = Math.max(0, r.left / z - 4) + "px"; et.style.top = Math.max(0, r.top / z - 4) + "px";
+      caja.appendChild(et);
+      return { el, cod: cods[i], et };
+    });
+    document.body.appendChild(caja);
+    letras = { caja, objetivos, escrito: "" };
+  }
+  function cerrarLetras() { if (letras) { letras.caja.remove(); letras = null; } }
+  function teclaLetras(e) {
+    if (e.key === "Escape" || (e.key.toLowerCase() === "f" && !letras.escrito)) { cerrarLetras(); return; }
+    if (e.key === "Backspace") { letras.escrito = letras.escrito.slice(0, -1); }
+    else if (e.key.length === 1 && ABC.includes(e.key.toLowerCase())) letras.escrito += e.key.toLowerCase();
+    else return;
+    const quedan = letras.objetivos.filter(o => o.cod.startsWith(letras.escrito));
+    if (!quedan.length) { letras.escrito = ""; letras.caja.classList.add("tec-mal"); setTimeout(() => letras && letras.caja.classList.remove("tec-mal"), 250); }
+    letras.objetivos.forEach(o => { const si = o.cod.startsWith(letras.escrito); o.et.hidden = !si; o.et.classList.toggle("tec-medio", si && !!letras.escrito); });
+    const uno = quedan.find(o => o.cod === letras.escrito);
+    if (uno) { cerrarLetras(); pulsar(uno.el); }
+  }
+  function pulsar(el) {
+    if (el.tagName === "SELECT") { el.focus({ preventScroll: true }); if (typeof abrirSelect === "function") abrirSelect(el, true); return; }
+    if (enCampo(el)) { el.focus(); if (el.select && el.type !== "number") el.select(); return; }
+    enfocar(el);
+    el.click();
+  }
+
+  // ---------------------------------------------------------------- 3. teclas del documento
+  const marcas = new Map();   // documento → {letra: posición}
+  let pendiente = null;       // «m» o «'» esperando la letra del sitio
+  const claveDoc = () => (typeof doc !== "undefined" && doc ? String(doc.ref != null ? doc.ref : doc.nombre) : "");
+  const area = () => $("area");
+  function desplazar(dy, dx = 0) { area().scrollBy({ top: dy, left: dx }); }
+  const pantallaDoc = () => area().clientHeight * 0.9;
+  function pagina(d) { Visor.irA(Visor.pagina() + d, false); }
+  function barrita(n) { const b = $q("#bflot button")[n - 1]; if (b && !b.disabled) b.click(); }
+  function panelColumna(id) { const b = document.querySelector(`#colicon button[data-p="${id}"]`); if (b && visible(b)) b.click(); }
+
+  function teclaDocumento(e) {
+    const k = e.key;
+    if (pendiente) {
+      const tipo = pendiente; pendiente = null;
+      if (k.length !== 1 || !/[a-z0-9]/i.test(k)) return true;
+      const m = marcas.get(claveDoc()) || {};
+      if (tipo === "m") { m[k] = Visor.posicion(); marcas.set(claveDoc(), m); aviso(t("tcMarcaHecha", k)); }
+      else if (m[k]) Visor.irAPosicion(m[k]);
+      else aviso(t("tcMarcaNo", k));
+      return true;
+    }
+    switch (k) {
+      case "j": case "ArrowDown": desplazar(60); return true;
+      case "k": case "ArrowUp": desplazar(-60); return true;
+      case "h": case "ArrowLeft": desplazar(0, -60); return true;
+      case "l": case "ArrowRight": desplazar(0, 60); return true;
+      case " ": desplazar(e.shiftKey ? -pantallaDoc() : pantallaDoc()); return true;
+      case "PageDown": desplazar(pantallaDoc()); return true;
+      case "PageUp": desplazar(-pantallaDoc()); return true;
+      case "n": pagina(1); return true;
+      case "p": pagina(-1); return true;
+      case "Home": Visor.irA(0); return true;
+      case "End": Visor.irA(Visor.total() - 1); return true;
+      case "g": irAPagina(); return true;
+      case "+": Visor.zoomMas(); return true;
+      case "-": Visor.zoomMenos(); return true;
+      case "0": Visor.zoomA100(); return true;
+      case "a": Visor.ajustar("ancho"); return true;
+      case "e": Visor.ajustar("pagina"); return true;
+      case "/": abrirBusqueda(); return true;
+      case "i": panelColumna("indice"); return true;
+      case "m": pendiente = "m"; aviso(t("tcMarcaAviso")); return true;
+      case "'": case "`": pendiente = "'"; aviso(t("tcVolverAviso")); return true;
+      case "s": case "S": recorrerAnot(k === "S" ? -1 : 1); return true;
+    }
+    if (/^[1-7]$/.test(k)) { barrita(+k); return true; }
+    return false;
+  }
+
+  // anotaciones de la página con S: Intro abre su menú, Supr la borra (anotar.js), Escape la suelta
+  let anotVista = null;   // {pag, lista, i}
+  async function recorrerAnot(d) {
+    if (!window.anotTeclado || !esPdf || !Visor.abierto()) return;
+    const pag = Visor.pagina();
+    const lista = await window.anotTeclado.lista(pag);
+    if (!lista.length) { anotVista = null; aviso(t("tcSinAnot")); return; }
+    let i = anotVista && anotVista.pag === pag ? anotVista.i + d : (d > 0 ? 0 : lista.length - 1);
+    i = (i + lista.length) % lista.length;
+    anotVista = { pag, lista, i };
+    window.anotTeclado.marcar(lista[i].id);
+    asomar(pag, lista[i].caja);
+    aviso(t("tcAnotAviso", i + 1, lista.length));
+  }
+  /** Que la caja (fracciones de la página) se vea dentro del documento. */
+  function asomar(pag, c) {
+    const g = Visor.geomPagina(pag); if (!g) return;
+    const r = g.el.getBoundingClientRect(), a = area().getBoundingClientRect();
+    const top = r.top + c.y * r.height, bot = r.top + (c.y + c.h) * r.height;
+    if (top < a.top + 20) desplazar(top - a.top - 40); else if (bot > a.bottom - 20) desplazar(bot - a.bottom + 40);
+  }
+  function menuAnot() {
+    if (!anotVista || !window.anotTeclado || !window.anotTeclado.seleccionada()) return false;
+    const { pag, lista, i } = anotVista, it = lista[i];
+    const g = Visor.geomPagina(pag); if (!g) return false;
+    const ops = window.anotTeclado.opciones(it.id); if (!ops || !ops.length) return false;
+    const r = g.el.getBoundingClientRect(), x = r.left + (it.caja.x + it.caja.w / 2) * r.width, y = r.top + (it.caja.y + it.caja.h) * r.height;
+    menu({ getBoundingClientRect: () => ({ left: x, right: x, top: y, bottom: y }) }, ops, true);
+    const b = $("menu").querySelector("button:not(:disabled)"); if (b) b.focus();
+    return true;
+  }
+
+  // ---------------------------------------------------------------- 4. cursor de texto (F7)
+  let cursor = null;   // {div}
+  function textosDePagina(pag) {
+    const g = Visor.geomPagina(pag); if (!g) return [];
+    const out = [];
+    g.el.querySelectorAll(".textLayer").forEach(tl => {
+      const w = document.createTreeWalker(tl, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.nodeValue.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
+      for (let n = w.nextNode(); n; n = w.nextNode()) out.push(n);
+    });
+    return out;
+  }
+  function entrarCursor() {
+    if (!Visor.abierto() || !esPdf) { aviso(t("orgSoloPdf")); return; }
+    VisorPc.soltarModo();   // con la mano o el recorte no se puede seleccionar texto
+    const a = area().getBoundingClientRect();
+    let nodos = [];
+    for (let p = Visor.pagina(); p < Math.min(Visor.total(), Visor.pagina() + 3) && !nodos.length; p++) nodos = textosDePagina(p);
+    if (!nodos.length) { aviso(t("tcSinTexto")); return; }
+    const n = nodos.find(x => x.parentElement.getBoundingClientRect().top >= a.top) || nodos[0];
+    getSelection().collapse(n, 0);
+    cursor = { div: document.createElement("div") };
+    cursor.div.className = "tec-cursor";
+    document.body.appendChild(cursor.div);
+    document.body.classList.add("tec-con-cursor");
+    area().focus({ preventScroll: true });
+    pintarCursor();
+    aviso(t("tcCursorAviso"));
+  }
+  function salirCursor(dejarSeleccion) {
+    if (!cursor) return;
+    cursor.div.remove(); cursor = null;
+    document.body.classList.remove("tec-con-cursor");
+    if (!dejarSeleccion) { const s = getSelection(); if (s) s.removeAllRanges(); }
+  }
+  function pintarCursor() {
+    const s = getSelection();
+    if (!cursor || !s.focusNode || !s.focusNode.isConnected) { salirCursor(); return; }
+    const r = document.createRange();
+    try { r.setStart(s.focusNode, s.focusOffset); r.collapse(true); } catch (e) { return; }
+    let rc = r.getClientRects()[0] || r.getBoundingClientRect();
+    if (!rc || (!rc.height && s.focusNode.parentElement)) rc = s.focusNode.parentElement.getBoundingClientRect();
+    const z = zoomDoc();
+    Object.assign(cursor.div.style, { left: rc.left / z + "px", top: rc.top / z + "px", height: Math.max(10, rc.height) / z + "px" });
+    const a = area().getBoundingClientRect();
+    if (rc.top < a.top + 30) desplazar(rc.top - a.top - 60);
+    else if (rc.bottom > a.bottom - 30) desplazar(rc.bottom - a.bottom + 60);
+    requestAnimationFrame(() => {   // tras desplazar, el cursor se vuelve a poner en su sitio
+      if (!cursor) return;
+      const rr = r.getClientRects()[0] || (s.focusNode.parentElement && s.focusNode.parentElement.getBoundingClientRect());
+      if (rr) Object.assign(cursor.div.style, { left: rr.left / z + "px", top: rr.top / z + "px" });
+    });
+  }
+  async function teclaCursor(e) {
+    const s = getSelection(), k = e.key;
+    const mover = (dir, gran) => { s.modify(e.shiftKey ? "extend" : "move", dir, gran); pintarCursor(); };
+    if (k === "Escape" || k === "F7") { salirCursor(k === "F7"); return true; }
+    if (k === "ArrowLeft") { mover("backward", e.ctrlKey ? "word" : "character"); return true; }
+    if (k === "ArrowRight") { mover("forward", e.ctrlKey ? "word" : "character"); return true; }
+    if (k === "ArrowUp") { mover("backward", "line"); return true; }
+    if (k === "ArrowDown") { mover("forward", "line"); return true; }
+    if (k === "Home") { mover("backward", "lineboundary"); return true; }
+    if (k === "End") { mover("forward", "lineboundary"); return true; }
+    const marca = { r: "resaltar", s: "subrayar", t: "tachar" }[k.toLowerCase()];
+    if (marca || k.toLowerCase() === "c") {
+      if (s.isCollapsed || !String(s).trim()) { aviso(t("tcSelecciona")); return true; }
+      if (k.toLowerCase() === "c") { copiarTexto(String(s)); aviso(t("tcCopiado")); return true; }
+      const n = s.focusNode, o = s.focusOffset;
+      salirCursor(true);
+      if (window.marcarSeleccion) await window.marcarSeleccion(marca);
+      if (n && n.isConnected) { getSelection().collapse(n, o); entrarCursorEn(n, o); }
+      return true;
+    }
+    return k.length === 1;   // el resto de letras no hacen nada mientras está el cursor
+  }
+  function entrarCursorEn(n, o) {
+    cursor = { div: document.createElement("div") };
+    cursor.div.className = "tec-cursor";
+    document.body.appendChild(cursor.div);
+    document.body.classList.add("tec-con-cursor");
+    getSelection().collapse(n, o);
+    pintarCursor();
+  }
+
+  // ---------------------------------------------------------------- 5. organizar páginas
+  function teclaOrganizar(e) {
+    const act = document.activeElement; if (!act || !act.matches(".org-pag")) return false;
+    const grid = act.parentElement, l = $q(".org-pag", grid), i = l.indexOf(act), k = e.key;
+    const cols = Math.max(1, l.filter(p => p.offsetTop === l[0].offsetTop).length);
+    const ir = j => { const p = l[Math.max(0, Math.min(l.length - 1, j))]; if (p) { p.focus(); p.scrollIntoView({ block: "nearest" }); } };
+    const marcarSiNada = () => { if (!selOrg.size) { selOrg.add(i); act.classList.add("marcada"); } };
+    const volver = (j, prom) => Promise.resolve(prom).then(() => setTimeout(() => {
+      const p = document.querySelector(`#org-grid .org-pag[data-i="${Math.max(0, j)}"]`); if (p) { p.focus(); p.scrollIntoView({ block: "nearest" }); }
+    }, 120));
+    const flecha = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[k];
+    if (flecha && (e.ctrlKey || e.metaKey)) { marcarSiNada(); volver(i + Math.sign(flecha), moverMarcadas(Math.sign(flecha))); return true; }
+    if (flecha) { ir(i + flecha); return true; }
+    if (k === "Home") { ir(0); return true; }
+    if (k === "End") { ir(l.length - 1); return true; }
+    if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === "a") { const b = $("org-todas"); if (b) b.click(); return true; }
+    if (k === "Delete") { marcarSiNada(); volver(i, borrarMarcadas()); return true; }
+    if (k.toLowerCase() === "r" && !e.ctrlKey) { marcarSiNada(); volver(i, girarMarcadas(e.shiftKey ? -90 : 90)); return true; }
+    return false;
+  }
+
+  // ---------------------------------------------------------------- 6. lista de atajos (?)
+  function teclas() { const p = t("tcTeclas").split("|"); return { may: p[0], intro: p[1], supr: p[2], ini: p[3], fin: p[4], esp: p[5], flechas: p[6] }; }
+  function abrirAyuda() {
+    if ($("tec-ayuda")) { cerrarAyuda(); return; }
+    const K = teclas();
+    const kb = s => s.split(" / ").map(o => o.split(" · ").map(x => `<kbd>${eh(x)}</kbd>`).join(" ")).join(" / ");   // « / » = o; « · » = una y luego otra
+    const sec = (tit, filas) => `<h3>${eh(t(tit))}</h3><table>${filas.map(([k, d]) => `<tr><td>${kb(k)}</td><td>${eh(t(d))}</td></tr>`).join("")}</table>`;
+    const html =
+      sec("tcSecMover", [["Tab / " + K.may + "+Tab", "tcAyTab"], [K.flechas, "tcAyFlechas"], [K.intro + " / " + K.esp, "tcAyIntro"], ["Esc", "tcAyEsc"],
+        ["F", "tcAyF"], ["Ctrl+K", "tcAyK"], ["?", "tcAyAyuda"]]) +
+      sec("tcSecGeneral", [["Ctrl+O", "abrirArchivo"], ["Ctrl+Tab", "tcAyPest"], ["Ctrl+1…9", "tcAyPestN"], ["Ctrl+W", "pestCerrar"], ["Ctrl+S", "guardar"],
+        ["Ctrl+" + K.may + "+S", "guardarCopia"], ["Ctrl+Z / Ctrl+Y", "tcAyDeshacer"], ["Ctrl+,", "ajustes"], ["Alt+← / Alt+→", "tcAyAtras"]]) +
+      sec("tcSecDoc", [["J / K", "tcAyJK"], [K.esp + " / " + K.may + "+" + K.esp, "tcAyEspacio"], ["N / P", "tcAyNP"], [K.ini + " / " + K.fin, "tcAyIniFin"],
+        ["G / Ctrl+G", "irPaginaTitulo"], ["+ / − / 0", "tcAyZoom"], ["A / E", "tcAyAjuste"], ["/ / Ctrl+F", "buscar"], ["I", "pcIndice"],
+        ["M · a-z", "tcMarcar"], ["' · a-z", "tcVolverMarca"], ["F11", "cpMenu"], ["F5", "prMenu"]]) +
+      sec("tcSecHerr", [["1 … 7", "tcAyBarrita"]]) +
+      sec("tcSecTexto", [["F7", "tcCursor"], [K.may + "+" + K.flechas, "tcAySelec"], ["Ctrl+" + K.flechas, "tcAyPalabras"], ["R / S / T", "tcAyRST"], ["C", "tcAyCopiar"],
+        ["S / " + K.may + "+S", "tcAnotSig"], [K.intro, "tcAyMenuAnot"], [K.supr, "anBorrar"]]) +
+      sec("tcSecPaginas", [[K.flechas, "tcAyPagFlechas"], [K.esp, "tcAyPagMarcar"], ["Ctrl+" + K.flechas, "tcAyPagMover"], ["R / " + K.may + "+R", "tcAyPagGirar"],
+        [K.supr, "tcAyPagBorrar"], ["Ctrl+A", "tcAyPagTodas"]]);
+    const f = document.createElement("section");
+    f.id = "tec-ayuda"; f.className = "fondo-caja";
+    f.innerHTML = `<div class="caja"><h2>${eh(t("tcAtajos"))}</h2><div class="tec-ay-cuerpo">${html}</div>` +
+      `<div class="botones"><button class="primario" id="tec-ay-cerrar">${eh(t("cerrar"))}</button></div></div>`;
+    document.body.appendChild(f);
+    f.onclick = e => { if (e.target === f) cerrarAyuda(); };
+    $("tec-ay-cerrar").onclick = cerrarAyuda;
+    $("tec-ay-cerrar").focus();
+  }
+  function cerrarAyuda() { const f = $("tec-ayuda"); if (f) f.remove(); }
+
+  // ---------------------------------------------------------------- acciones para la paleta (Ctrl+K)
+  /** Acciones que no son herramientas, con su atajo: [{id, ic, nom, atajo, hacer}]. «q» ya normalizada; numero = página pedida. */
+  function acciones(q, norm) {
+    const enVisor = pantalla() === "visor" && Visor.abierto();
+    const K = teclas();
+    const L = [
+      ["irpag", "pagina", t("irPaginaTitulo"), "G", enVisor, () => irAPagina()],
+      ["primera", "pagina", t("tcPrimera"), K.ini, enVisor, () => Visor.irA(0)],
+      ["ultima", "pagina", t("tcUltima"), K.fin, enVisor, () => Visor.irA(Visor.total() - 1)],
+      ["ancho", "ver", t("tcAncho"), "A", enVisor, () => Visor.ajustar("ancho")],
+      ["entera", "ver", t("tcEntera"), "E", enVisor, () => Visor.ajustar("pagina")],
+      ["zoom100", "ver", t("tcZoom100"), "0", enVisor, () => Visor.zoomA100()],
+      ["buscar", "lupa", t("buscar"), "Ctrl+F", enVisor, () => abrirBusqueda()],
+      ["completa", "completa", t("cpMenu"), "F11", enVisor, () => pantallaCompletaVisor(true)],
+      ["presentacion", "presentacion", t("prMenu"), "F5", enVisor && esPdf, () => Presentacion.abrir()],
+      ["cursor", "cursor", t("tcCursor"), "F7", enVisor && esPdf, () => entrarCursor()],
+      ["anot", "notaan", t("tcAnotSig"), "S", enVisor && esPdf, () => recorrerAnot(1)],
+      ["indicep", "indice", t("pcIndice"), "I", enVisor && esPdf, () => panelColumna("indice")],
+      ["comentp", "comentarios", t("pcComentarios"), "", enVisor && esPdf, () => panelColumna("comentarios")],
+      ["adjp", "adjunto", t("adTitulo"), "", enVisor && esPdf, () => panelColumna("adjuntos")],
+      ["deshacer", "deshacer", t("deshacer"), "Ctrl+Z", enVisor, () => deshacerDoc()],
+      ["rehacer", "rehacer", t("rehacer"), "Ctrl+Y", enVisor, () => rehacerDoc()],
+      ["guardar", "editar", t("guardar"), "Ctrl+S", enVisor, () => guardarCambios()],
+      ["copia", "doc", t("guardarCopia"), "Ctrl+" + K.may + "+S", enVisor, () => guardarCopiaCambios()],
+      ["abrir", "doc", t("abrirArchivo"), "Ctrl+O", true, () => elegirYAbrir()],
+      ["letras", "cursor", t("tcLetras"), "F", true, () => setTimeout(abrirLetras, 60)],
+      ["ajustes", "rueda", t("ajustes"), "Ctrl+,", true, () => irAjustes()],
+      ["atajos", "rueda", t("tcAtajos"), "?", true, () => abrirAyuda()]
+    ].filter(a => a[4]).map(([id, icono, nom, atajo, , hacer]) => ({ id, ic: icono, nom, atajo, hacer }));
+    if (!q) return [];
+    const num = /^\d+$/.test(q) ? parseInt(q, 10) : 0;
+    const out = L.filter(a => norm(a.nom).includes(q));
+    if (enVisor && num >= 1 && num <= Visor.total()) out.unshift({ id: "irpagn", ic: "pagina", nom: t("tcIrPaginaN", num), atajo: "", hacer: () => Visor.irA(num - 1) });
+    return out;
+  }
+
+  // ---------------------------------------------------------------- reparto de teclas
+  function ocupado() {
+    return (typeof Presentacion !== "undefined" && Presentacion.abierta()) || (window.anotMoviendo && window.anotMoviendo()) || !$("cargando").hidden;
+  }
+  const usado = e => { e.preventDefault(); e.stopImmediatePropagation(); };
+
+  document.addEventListener("keydown", e => {
+    if (e.isComposing || ocupado()) return;
+    if (letras) { usado(e); teclaLetras(e); return; }
+    const act = document.activeElement, k = e.key;
+    const mod = e.ctrlKey || e.metaKey || e.altKey;
+
+    if ($("tec-ayuda") && (k === "Escape" || (k === "?" && !enCampo(act)))) { usado(e); cerrarAyuda(); return; }
+    if (cursor && teclaCursorSincrono(e)) return;
+
+    // Tab y F6: de zona en zona (en un cuadro de texto de una sola línea también, para no quedarse atrapado)
+    if ((k === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) || (k === "F6" && !mod)) {
+      if (act && act.tagName === "TEXTAREA" && k === "Tab") return;
+      if (tab(e.shiftKey, k === "F6")) usado(e);
+      return;
+    }
+    if (capa()) {   // con una ventana encima solo F (letras) y lo suyo
+      if (k === "f" && !mod && !enCampo(act) && capa() !== $("menu")) { usado(e); abrirLetras(); }
+      return;
+    }
+    // pestañas (son <div>): Intro o Espacio la abren, Supr la cierra
+    if (act && act.matches(".pt[data-id]") && !mod) {
+      if (k === "Enter" || k === " ") { usado(e); act.click(); return; }
+      if (k === "Delete") { usado(e); const x = act.querySelector("[data-cerrar]"); if (x) x.click(); return; }
+    }
+    // cosas que hacen de botón sin serlo (filas de recientes…): Intro o Espacio las pulsan
+    if (act && act.getAttribute && act.getAttribute("role") === "button" && act.tagName !== "BUTTON" && !mod && (k === "Enter" || k === " ")) { usado(e); act.click(); return; }
+    if (teclaOrganizar(e)) { usado(e); return; }
+    if (!mod && flechaEnBarra(e)) { usado(e); return; }
+
+    // atajos con Ctrl
+    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+      const p = pantalla();
+      if (k.toLowerCase() === "g" && p === "visor" && Visor.abierto()) { usado(e); irAPagina(); return; }
+      if (k === "," && (p === "visor" || p === "inicio")) { usado(e); irAjustes(); return; }
+      if (/^[1-9]$/.test(k) && typeof pests !== "undefined" && pests.length && (p === "visor" || p === "inicio")) {
+        usado(e); const x = k === "9" ? pests[pests.length - 1] : pests[+k - 1]; if (x) activarPestana(x.id); return;
+      }
+      return;
+    }
+    if (e.altKey || enCampo(act)) return;
+
+    if (k === "F7" && pantalla() === "visor") { usado(e); entrarCursor(); return; }
+    if (k === "?") { usado(e); abrirAyuda(); return; }
+    if (k === "f") { usado(e); abrirLetras(); return; }
+
+    if (pantalla() !== "visor" || !Visor.abierto() || !$("ajustes").hidden) return;
+    // la anotación marcada con S: Intro (o la tecla de menú) abre su menú; Escape la suelta
+    if (anotVista && window.anotTeclado && window.anotTeclado.seleccionada()) {
+      if (k === "Enter" || k === "ContextMenu") { if (menuAnot()) { usado(e); return; } }
+      if (k === "Escape") { usado(e); window.anotTeclado.soltar(); anotVista = null; return; }
+    }
+    // las teclas del documento valen con el foco en el documento o en ningún sitio; en una barra, las flechas y la barra espaciadora son de la barra
+    const enDoc = !act || act === document.body || act === area() || act.closest("#area");
+    if (!enDoc && (/^Arrow|^Page|^Home$|^End$/.test(k) || k === " " || k === "Enter")) return;
+    if (enDoc && act !== area() && (/^Arrow|^Page/.test(k) || k === " ")) area().focus({ preventScroll: true });
+    if (teclaDocumento(e)) usado(e);
+  }, true);
+
+  // el cursor necesita respuesta en la misma tecla (preventDefault) aunque marcar sea asíncrono
+  function teclaCursorSincrono(e) {
+    const k = e.key;
+    const propia = ["Escape", "F7", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(k) || (!e.ctrlKey && !e.metaKey && !e.altKey && k.length === 1);
+    if (!propia) return false;
+    usado(e);
+    teclaCursor(e);
+    return true;
+  }
+  // clic con el ratón: fuera el cursor de teclado y las letras
+  document.addEventListener("pointerdown", () => { if (cursor) salirCursor(true); cerrarLetras(); }, true);
+
+  // al abrir el visor (o volver a él) el teclado va al documento, si no estaba ya en otro sitio
+  const alCambiarPantalla = () => {
+    const act = document.activeElement;
+    if (!$("visor").hidden && (!act || act === document.body || !visible(act))) setTimeout(() => { if (!capa() && Visor.abierto()) area().focus({ preventScroll: true }); }, 50);
+    if ($("visor").hidden) { salirCursor(); anotVista = null; }
+  };
+  new MutationObserver(alCambiarPantalla).observe($("visor"), { attributes: true, attributeFilter: ["hidden"] });
+  // al cerrarse una ventana o un menú el foco se queda en nada: en el visor vuelve al documento
+  document.addEventListener("focusout", () => setTimeout(() => {
+    const act = document.activeElement;
+    if ((!act || act === document.body) && pantalla() === "visor" && !capa() && Visor.abierto() && !letras) area().focus({ preventScroll: true });
+  }, 0));
+
+  return { acciones, abrirAyuda, abrirLetras, entrarCursor };
+})();

@@ -540,14 +540,19 @@ async function anotEnPunto(e) {
 // menú de una anotación: clic derecho en el PC, mantener pulsado en el móvil
 window.menuAnotacion = async e => {
   const hit = await anotEnPunto(e); if (!hit) return null;
-  const { it } = hit, dedo = e.pointerType === "touch";
+  const { it } = hit;
   sel = it.id; refrescar();
+  return opcionesAnot(it, hit, e.pointerType === "touch" ? "dedo" : "raton");
+};
+/** Opciones del menú de una anotación. como: «raton», «dedo» o «teclado» (Mover se hace con las flechas). */
+function opcionesAnot(it, hit, como) {
+  const dedo = como === "dedo";
   const texto = it.texto || "";
   const out = [];
   if (esNota(it)) out.push({ texto: t("anMenuAbrirNota"), icono: "notaan", accion: () => abrirNotaDe(it) });
   if (esTexto(it) || esNota(it)) out.push({ texto: t("anMenuCopiarTexto"), icono: "doc", desactivado: !texto, accion: () => copiarTexto(texto) });
   if (it.tipo === "texto") out.push({ texto: t("anMenuEditarTexto"), icono: "textoan", accion: () => editarTexto(it) });
-  out.push({ texto: t("anMenuMover"), icono: "mover", accion: () => (dedo ? moverConDedo(it) : moverConRaton(it, hit.fx, hit.fy)) });
+  out.push({ texto: t("anMenuMover"), icono: "mover", accion: () => (como === "teclado" ? moverConTeclado(it) : dedo ? moverConDedo(it) : moverConRaton(it, hit.fx, hit.fy)) });
   if (it.tipo !== "ext") {   // copiar y duplicar: solo lo hecho con la app (lo que traía el PDF no se sabe rehacer)
     out.push({ texto: t("anMenuCopiar"), icono: "copiar", accion: () => { portaAnot = JSON.parse(JSON.stringify(it)); aviso(t(dedo ? "anCopiadaDedo" : "anCopiadaPc")); } });
     out.push({ texto: t("anMenuDuplicar"), icono: "duplicar", accion: () => duplicar(it) });
@@ -555,7 +560,7 @@ window.menuAnotacion = async e => {
   if (portaAnot) out.push({ texto: t("anMenuPegar"), icono: "pegar", accion: () => pegarEn(hit.pag, hit.fx, hit.fy) });
   out.push({ texto: t("anBorrar"), icono: "borrar", accion: async () => { sel = it.id; await borrarSeleccion(); } });
   return out;
-};
+}
 /** Menú «Pegar aquí» en un sitio vacío de la página (si hay una anotación copiada). */
 window.menuPegar = e => {
   if (!portaAnot) return null;
@@ -728,11 +733,86 @@ function moverConRaton(it, fx0, fy0) {
   aviso(t("anMoverAviso"));
 }
 
+/** «Mover» con el teclado (teclado.js): flechas (con Mayús, más rápido), Intro la deja, Escape cancela. */
+function moverConTeclado(it) {
+  if (moviendo) moviendo.cancelar();
+  const cp = capaDe(it.pag), g = Visor.geomPagina(it.pag); if (!cp || !g) return;
+  const b = cajaDe(it), lz = $("lienzo");
+  const fan = document.createElement("div");
+  fan.className = "an-fantasma";
+  Object.assign(fan.style, { left: b.x * 100 + "%", top: b.y * 100 + "%", width: b.w * 100 + "%", height: b.h * 100 + "%" });
+  cp.appendChild(fan);
+  let dib = null;
+  if (it.tipo !== "ext") {
+    dib = ns("svg", { class: "an-fantasma-svg" });
+    cp.appendChild(dib);
+    dibujoDe(it, dib, cp.offsetWidth, cp.offsetHeight);
+    dib.setAttribute("viewBox", `0 0 ${cp.offsetWidth} ${cp.offsetHeight}`);
+  }
+  let dx = 0, dy = 0;
+  const pintar = () => {
+    const r = g.el.getBoundingClientRect();
+    const tr = `translate(${dx * r.width}px, ${dy * r.height}px)`;
+    fan.style.transform = tr; if (dib) dib.style.transform = tr;
+  };
+  const fin = () => { document.removeEventListener("keydown", tecla, true); lz.classList.remove("an-moviendo"); moviendo = null; };
+  const cancelar = () => { fin(); fan.remove(); if (dib) dib.remove(); };
+  const tecla = async e => {
+    const paso = e.shiftKey ? 0.04 : 0.005;
+    const d = { ArrowLeft: [-paso, 0], ArrowRight: [paso, 0], ArrowUp: [0, -paso], ArrowDown: [0, paso] }[e.key];
+    if (d) {
+      dx = Math.min(Math.max(dx + d[0], -b.x), 1 - b.x - b.w); dy = Math.min(Math.max(dy + d[1], -b.y), 1 - b.y - b.h);
+      pintar();
+    } else if (e.key === "Escape") cancelar();
+    else if (e.key === "Enter") {
+      fin(); fan.remove(); if (dib) dib.remove();
+      if (Math.abs(dx) > 1e-4 || Math.abs(dy) > 1e-4) await cambiar([it], [trasladar(it, dx, dy)]);
+    } else if (e.key !== "Shift") return;
+    e.preventDefault(); e.stopImmediatePropagation();
+  };
+  lz.classList.add("an-moviendo");
+  document.addEventListener("keydown", tecla, true);
+  moviendo = { it, cancelar };
+  aviso(t("tcMoverAviso"));
+}
+
 // ---------------------------------------------------------------- deshacer y borrar
 // Deshacer y rehacer son los comunes (organizar.js); aquí solo se guarda y se repone la lista de anotaciones de
 // esta sesión, para que mover y borrar sigan funcionando con lo que haya en cada versión.
 async function deshacer() { await colaCambios; await deshacerDoc(); }   // lo que esté en cola se escribe antes
-window.borrarAnotSel = () => { if (activo) borrarSeleccion(); };   // botón borrar de la fila de arriba (PC)
+window.borrarAnotSel = () => { if (activo) borrarSeleccion(); };
+// teclado.js: recorrer las anotaciones de una página con S, abrir su menú con Intro y moverlas con las flechas
+window.anotMoviendo = () => !!moviendo;
+window.anotTeclado = {
+  async lista(pag) {
+    if (!esPdf) return [];
+    await escanearYa();
+    return items.concat(externas).filter(it => it.pag === pag).map(it => ({ id: it.id, caja: cajaDe(it) }))
+      .sort((a, b) => (a.caja.y - b.caja.y) || (a.caja.x - b.caja.x));
+  },
+  marcar(id) { if (!activo) activar(); sel = id; refrescar(); },
+  seleccionada: () => (activo ? sel : null),
+  soltar() { if (activo && sel) { sel = null; refrescar(); } },
+  opciones(id) {
+    const it = items.concat(externas).find(x => x.id === id); if (!it) return null;
+    const b = cajaDe(it);
+    return opcionesAnot(it, { pag: it.pag, fx: b.x + b.w / 2, fy: b.y + b.h / 2 }, "teclado");
+  }
+};
+/** teclado.js: resalta, subraya o tacha el texto seleccionado (con el cursor de teclado) sin cambiar de herramienta. */
+window.marcarSeleccion = async id => {
+  if (!esPdf || !HERR[id] || !HERR[id].marca) return false;
+  if (!seleccionPorPagina()) { aviso(t("anSinSeleccion")); return false; }
+  if (!activo) activar();
+  const antes = herr;
+  herr = id;
+  if (color === "negro") color = "amarillo";
+  const p = aplicarMarca();   // lee la herramienta al empezar
+  herr = antes;
+  await p;
+  actualizarModo(); refrescar();
+  return true;
+};   // botón borrar de la fila de arriba (PC)
 window.anotSel = () => (activo ? sel : null);
 window.fotoAnotar = () => (activo ? items.map(x => ({ ...x })) : null);
 window.ponerFotoAnotar = f => { if (!activo) return; items = f ? f.map(x => ({ ...x })) : []; sel = null; refrescar(); };

@@ -275,15 +275,18 @@ async function abrirPaleta() {
     const abiertos = new Set(pests.map(p => posId(p)));
     recientes.filter(r => !abiertos.has(String(r.ref != null ? r.ref : "nombre:" + r.nombre)) || !q)
       .filter(r => !q || normBusca(r.nombre).includes(q)).slice(0, q ? 8 : 5).forEach(r => docs.push({ k: "reciente", r }));
-    return { herr, docs };
+    const acc = (typeof Teclado !== "undefined" ? Teclado.acciones(q, normBusca) : []).map(a => ({ k: "acc", a }));   // teclado.js: ir a página, zoom, cursor…
+    const pagN = acc.length && acc[0].a.id === "irpagn" ? [acc.shift()] : [];   // un número: «Ir a la página N» lo primero
+    return { herr: pagN.concat(herr), acc, docs };
   };
   const pintar = () => {
-    const { herr, docs } = calcular();
-    filas = [...herr, ...docs];
+    const { herr, acc, docs } = calcular();
+    filas = [...herr, ...acc, ...docs];
     if (marcada >= filas.length) marcada = Math.max(0, filas.length - 1);
     let i = 0, h = "";
     const fila = (icono, nombre, sub) => `<button class="pa-fila${i === marcada ? " marcada" : ""}" data-i="${i++}">${ic(icono)}<span class="pa-t">${eh(nombre)}</span><small>${eh(sub)}</small></button>`;
-    if (herr.length) h += `<div class="pa-sec">${eh(t("paletaHerr"))}</div>` + herr.map(x => fila(HERRAMIENTAS[x.id].ic, t(HERRAMIENTAS[x.id].nom), t(HERRAMIENTAS[x.id].grupo))).join("");
+    if (herr.length) h += `<div class="pa-sec">${eh(t("paletaHerr"))}</div>` + herr.map(x => (x.k === "acc" ? fila(x.a.ic, x.a.nom, x.a.atajo) : fila(HERRAMIENTAS[x.id].ic, t(HERRAMIENTAS[x.id].nom), t(HERRAMIENTAS[x.id].grupo)))).join("");
+    if (acc.length) h += `<div class="pa-sec">${eh(t("tcAcciones"))}</div>` + acc.map(x => fila(x.a.ic, x.a.nom, x.a.atajo)).join("");
     if (docs.length) h += `<div class="pa-sec">${eh(t("paletaDocs"))}</div>` + docs.map(x => x.k === "pestana"
       ? fila(x.p.tipo === "imagen" ? "imagen" : "doc", x.p.nombre, t("paletaAbierto"))
       : fila(x.r.tipo === "imagen" ? "imagen" : "doc", x.r.nombre, fechaCorta(x.r.fecha))).join("");
@@ -293,6 +296,7 @@ async function abrirPaleta() {
   };
   const elegir = x => {
     cierraPaleta();
+    if (x.k === "acc") { x.a.hacer(); return; }
     if (x.k === "herr") {
       const h = HERRAMIENTAS[x.id];
       if (doc && !$("visor").hidden && h.grupo !== "crear") { contarUso(x.id); aplicarHerramienta(x.id); }

@@ -1203,11 +1203,61 @@ const Visor = (() => {
     actualizar();
   }
 
+  /** Foto de lo que se ve, encima del visor, para cambios que obligan a volver a abrir el documento (girar, borrar, recortar,
+   *  deshacerlos…): abrir() vacía el lienzo y pinta de cero, y sin la foto se veía un instante el fondo vacío (parpadeo).
+   *  congelar() la pone justo antes de abrir; descongelar() la quita en cuanto las páginas que se ven ya están pintadas
+   *  (o a los 3 s como mucho, o enseguida si algo falla). La foto no recibe clics: lo de debajo ya se puede usar. */
+  let foto = null;
+  function congelar() {
+    quitarFoto();
+    if (!P.length || !cont || !cont.clientWidth || !cont.clientHeight) return;
+    const padre = cont.parentElement, r = cont.getBoundingClientRect(), rp = padre.getBoundingClientRect(), k = window.devicePixelRatio || 1;
+    const cv = document.createElement("canvas");
+    cv.width = Math.max(1, Math.round(r.width * k)); cv.height = Math.max(1, Math.round(r.height * k));
+    const g = cv.getContext("2d", { alpha: false });
+    g.scale(k, k);
+    g.fillStyle = getComputedStyle(cont).backgroundColor || "#e9e8e9"; g.fillRect(0, 0, r.width, r.height);
+    const dentro = b => b.width > 0 && b.height > 0 && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom;
+    for (const p of P) {
+      if (!p.el) continue;
+      const b = p.el.getBoundingClientRect(); if (!dentro(b)) continue;
+      g.fillStyle = "#fff"; g.fillRect(b.left - r.left, b.top - r.top, b.width, b.height);
+      for (const c of p.el.querySelectorAll("canvas, img")) {   // img: una imagen abierta (no PDF)
+        const bc = c.getBoundingClientRect();
+        if (!(c.width || c.naturalWidth) || (c.tagName === "IMG" && !c.complete) || !dentro(bc) || getComputedStyle(c).visibility === "hidden") continue;
+        try { g.drawImage(c, bc.left - r.left, bc.top - r.top, bc.width, bc.height); } catch (e) { /* lienzo soltado */ }
+      }
+    }
+    Object.assign(cv.style, { position: "absolute", left: (r.left - rp.left) + "px", top: (r.top - rp.top) + "px", width: r.width + "px", height: r.height + "px", zIndex: 4, pointerEvents: "none" });
+    cv.className = "foto-visor";
+    padre.appendChild(cv);
+    foto = { cv, hasta: Date.now() + 3000, raf: 0 };
+  }
+  function quitarFoto() {
+    if (!foto) return;
+    cancelAnimationFrame(foto.raf); foto.cv.remove(); soltarLienzo(foto.cv); foto = null;
+  }
+  const soltarLienzo = c => { c.width = c.height = 0; };
+  /** Quita la foto cuando lo que se ve ya está pintado (al momento si «ya»). */
+  function descongelar(ya) {
+    if (!foto) return;
+    if (ya || !P.length) { quitarFoto(); return; }
+    const mirar = () => {
+      if (!foto) return;
+      const y0 = cont.scrollTop, y1 = y0 + cont.clientHeight, a = paginaEn(y0), b = finFila(paginaEn(y1));
+      let listo = true;
+      for (let i = a; i <= b && listo; i++) { const p = P[i]; const im = p && p.el.querySelector("img");
+        if (!p || !p.vivo || p.tarea || p.refrescar || !(p.el.querySelector("canvas") || (im && im.complete && im.naturalWidth))) listo = false; }
+      if (listo || Date.now() > foto.hasta) quitarFoto(); else foto.raf = requestAnimationFrame(mirar);
+    };
+    foto.raf = requestAnimationFrame(mirar);
+  }
+
   /** Bytes del PDF abierto (para compartir/guardar cuando no hay ref). */
   async function bytesPdf() { return doc ? await doc.getData() : null; }
 
   return {
-    iniciar, precalentar, abrir, recargar, cerrar, soltar, destruirRetenido, irA, marcarActual, ajustar, ponerLibro, ponerLigero, enLigero: () => ligero, enLibro, bytesPdf, miniatura, posicion, irAPosicion, tipoPorBytes,
+    iniciar, precalentar, abrir, recargar, congelar, descongelar, cerrar, soltar, destruirRetenido, irA, marcarActual, ajustar, ponerLibro, ponerLigero, enLigero: () => ligero, enLibro, bytesPdf, miniatura, posicion, irAPosicion, tipoPorBytes,
     zoomMas, zoomMenos, zoomA100, ponerZoomPct: pct => ponerZoom(pct / 100), relayout: () => { calcularBase(); recolocar(true); crearMiniaturasSiHaceFalta(); setTimeout(minisVisibles, 60); }, repintar,
     buscar, siguienteResultado, anteriorResultado, numResultados, indiceResultado, limpiarBusqueda,
     geomPagina: i => (P[i] ? { el: P[i].el, w: P[i].w, h: P[i].h } : null),   // marco en pantalla y tamaño en puntos (con giro) de la página i

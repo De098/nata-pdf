@@ -153,7 +153,7 @@ async function borrarCampoCF(f) {
     const form = d.getForm(), campo = form.getFieldMaybe(f.nombre);
     if (!campo) return false;
     form.removeField(campo);   // en los botones de opción se va el grupo entero
-  });
+  }, { suave: true });
   if (ok) aviso(t("cfBorrado"));
 }
 

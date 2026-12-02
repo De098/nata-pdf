@@ -114,7 +114,7 @@ const Limpiar = (() => {
     const ok = await editarDoc((d, L) => {
       cuenta = limpiarDoc(L, d, o);
       if (!OPCIONES.some(k => cuenta[k])) return false;
-    }, { sitio: true });
+    }, { suave: true, entero: true, sitio: true });   // no cambia páginas ni tamaños: sin reabrir ni parpadeo
     if (!cuenta) return;
     if (!ok) { aviso(t("lpNada")); return; }
     const partes = OPCIONES.filter(k => cuenta[k]).map(k => t("lpHecho_" + k, cuenta[k]));

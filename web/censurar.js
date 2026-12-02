@@ -471,7 +471,7 @@ async function aplicarCensura(sinPreguntar) {
     dd.getPages().forEach(pp => pp.node.delete(N("StructParents")));
     podarCampos(dd, L, quitadas);
     barrer(dd, L);
-  });
+  }, { suave: true, entero: true, paginas: [...prep.keys()] });   // solo cambia el contenido de esas páginas: sin reabrir ni parpadeo
   if (ok) { refrescar(); aviso(t("cenHecho", prep.size)); }
   else { lista().push(...guardados); refrescar(); }
   return !!ok;

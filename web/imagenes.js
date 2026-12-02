@@ -122,11 +122,14 @@ const Imagenes = (() => {
       bytesDoc = bytes; sucio = true;
       if (fmt !== antes) { doc.nombre = cambiarExt(doc.nombre, fmt); doc.nuevo = true; }   // WEBP que salió PNG: se guarda como archivo nuevo
       refrescarSucio();
-      await Visor.abrir(bytes.slice(), { tamAbrir: AJ.tamAbrir });
-      if (!reiniciarVista) {
-        if (Visor.zoomPct() !== pct && Visor.ponerZoomPct) Visor.ponerZoomPct(pct);
-        area.scrollTop = st; area.scrollLeft = sl;
-      }
+      Visor.congelar();   // sin parpadeo: lo de antes se ve hasta que lo nuevo está pintado
+      try {
+        await Visor.abrir(bytes.slice(), { tamAbrir: AJ.tamAbrir });
+        if (!reiniciarVista) {
+          if (Visor.zoomPct() !== pct && Visor.ponerZoomPct) Visor.ponerZoomPct(pct);
+          area.scrollTop = st; area.scrollLeft = sl;
+        }
+      } finally { Visor.descongelar(); }
       Visor.limpiarBusqueda(); cerrarBusqueda();
       textoCabecera();
       if (grupoAbierto === "organizar") abrirGrupo("organizar");

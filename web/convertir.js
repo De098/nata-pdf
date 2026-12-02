@@ -724,12 +724,10 @@ async function coloresAGris(L, pdf, texto) {
 
 /** Aplica el resultado como documento abierto con cambios sin guardar (igual que el resto de herramientas del visor). */
 async function aplicarSalida(salida, mensaje) {
-  const pag = Visor.pagina();
+  const sitio = Visor.posicion();
   apuntarCambio();
   bytesDoc = salida; sucio = true; refrescarSucio();
-  await Visor.abrir(salida.slice(), { tamAbrir: AJ.tamAbrir });
-  Visor.limpiarBusqueda(); cerrarBusqueda();
-  Visor.irA(Math.min(pag, Visor.total() - 1));
+  await reabrirQuieto(salida, sitio);   // organizar.js: sin parpadeo y en el mismo sitio y zoom
   textoCabecera();
   aviso(mensaje);
 }

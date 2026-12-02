@@ -187,11 +187,15 @@ function cargarPdfLib() {
 
 const nombreBase = () => ((doc && doc.nombre) || "documento").replace(/\.(pdf|jpe?g|png|webp|tiff?|heic|heif)$/i, "");
 const marcadas = () => Array.from(selOrg).sort((a, b) => a - b);
+// «Trabajando…» oscurece toda la pantalla: si el cambio acaba enseguida, ese destello era un parpadeo más. Solo sale si tarda
+// más de medio segundo (mientras, ocupadoOrg ya impide hacer otra cosa a la vez).
+let relojOcupado = 0;
 function ocupado(si) {
   ocupadoOrg = si;
+  clearTimeout(relojOcupado);
   const sp = $("cargando").firstElementChild;
-  if (sp) sp.textContent = si ? t("orgTrabajando") : t("cargando");
-  $("cargando").hidden = !si;
+  if (!si) { $("cargando").hidden = true; if (sp) sp.textContent = t("cargando"); return; }
+  relojOcupado = setTimeout(() => { if (!ocupadoOrg) return; if (sp) sp.textContent = t("orgTrabajando"); $("cargando").hidden = false; }, 500);
 }
 
 // ---------------------------------------------------------------- pantalla del grupo
@@ -473,7 +477,7 @@ async function moverHistorial(desde, hacia, nada) {
   const v = desde.pop();
   hacia.push({ ...fotoDoc(), suave: v.suave || null });
   ocupadoHist = true; if (!v.suave) ocupado(true);
-  const area = $("area"), st = area.scrollTop, sl = area.scrollLeft, pct = Visor.zoomPct(), pag = Visor.pagina();
+  const sitioAntes = Visor.posicion();
   try {
     proteccion = v.prot || null;   // proteger.js: deshacer también devuelve la contraseña de antes
     bytesDoc = v.bytes; sucio = bytesDoc !== hist.guardado; refrescarSucio(); selOrg = new Set(v.sel);
@@ -484,15 +488,12 @@ async function moverHistorial(desde, hacia, nada) {
       return;
     }
     if (v.suave) ocupado(true);
-    await Visor.abrir(bytesDoc.slice(), { tamAbrir: AJ.tamAbrir });
-    Visor.limpiarBusqueda(); cerrarBusqueda();
-    if (Visor.zoomPct() !== pct && Visor.ponerZoomPct) Visor.ponerZoomPct(pct);
-    if (pag < Visor.total()) { area.scrollTop = st; area.scrollLeft = sl; } else Visor.irA(Visor.total() - 1);
+    await reabrirQuieto(bytesDoc, sitioAntes);
     textoCabecera();
     if (window.ponerFotoAnotar) window.ponerFotoAnotar(v.anotar);
     if (grupoAbierto === "firmar" && vistaGrupo.firmar === "proteger") abrirGrupo("firmar");
     if (grupoAbierto === "organizar") { const g = $("org-grid"), sc = g ? g.scrollTop : 0; abrirGrupo("organizar"); const g2 = $("org-grid"); if (g2) g2.scrollTop = sc; }
-  } catch (e) { aviso(t("orgError")); }
+  } catch (e) { Visor.descongelar(true); aviso(t("orgError")); }
   finally { ocupadoHist = false; ocupado(false); }
 }
 const deshacerDoc = () => moverHistorial(hist.atras, hist.adelante, "nadaDeshacer");
@@ -503,6 +504,7 @@ const rehacerDoc = () => moverHistorial(hist.adelante, hist.atras, "nadaRehacer"
  *  Entonces no se tapa la pantalla con «Trabajando…» y el visor solo repinta en
  *  segundo plano las páginas de opc.paginas (índices; sin ellas, todas), sin volver a abrir el documento ni mover el zoom o el scroll.
  *  opc.sitio: si hay que volver a abrirlo, se queda donde se está mirando (zoom y scroll).
+ *  opc.entero: con opc.suave, se guarda el PDF entero en vez de añadir lo cambiado al final (lo quitado no queda dentro).
  *  opc.diferir: solo se AÑADIÓ algo que ya se ve con su vista previa: el visor no repinta esas páginas todavía (Visor.recargar). */
 let docListo = null;   // {bytes, d}: el PDFDocument de pdf-lib que corresponde a esos bytes (tras el último editarDoc o ya leído)
 let leyendoDoc = null;   // {bytes, p}: lectura en marcha
@@ -545,28 +547,37 @@ async function editarDoc(fn, opc) {
     if (nueva === false) { tirar(); return false; }   // no había nada que hacer (d puede estar a medias: no se guarda para la próxima)
     // cambio suave: se añade al final solo lo que cambió (ver guardarIncremental); si no se puede, entero como siempre
     let salida = null;
-    if (suave) { try { salida = await guardarIncremental(d, L, bytesDoc); } catch (e) { salida = null; } }
+    // opc.entero: censurar, limpiar o borrar datos: se repinta igual de suave, pero se guarda ENTERO, sin la versión de antes dentro
+    if (suave && !opc.entero) { try { salida = await guardarIncremental(d, L, bytesDoc); } catch (e) { salida = null; } }
     const incremental = !!salida;
     if (!salida) salida = await d.save();
     docListo = { bytes: salida, d }; guardado = true;
-    const pag = Visor.pagina(), cuadricula = $("org-grid"), scroll = cuadricula ? cuadricula.scrollTop : 0;
+    const cuadricula = $("org-grid"), scroll = cuadricula ? cuadricula.scrollTop : 0;
     apuntarCambio(suave ? { paginas: opc.paginas } : null);
     if (incremental && salida.buffer !== bytesDoc.buffer) rebasarHistorial(bytesDoc, salida);   // en el mismo búfer ya lo comparten
     bytesDoc = salida; sucio = true; refrescarSucio();
     if (nueva) selOrg = new Set(nueva);
     if (window.olvidarCensura) window.olvidarCensura();
     if (suave && await Visor.recargar(salida.slice(), { paginas: opc.paginas, diferir: !!opc.diferir })) { textoCabecera(); return true; }
-    // hay que volver a abrirlo: un cambio suave (o con opc.sitio) se queda donde está la vista AHORA (no donde estaba al empezar
-    // a guardar: entretanto se ha podido seguir bajando); los demás, al principio de la página
-    const sitio = suave || (opc && opc.sitio) ? Visor.posicion() : null;
-    await Visor.abrir(salida.slice(), { tamAbrir: AJ.tamAbrir });
-    Visor.limpiarBusqueda(); cerrarBusqueda();
-    if (sitio && sitio.n === Visor.total()) Visor.irAPosicion(sitio); else Visor.irA(Math.min(pag, Visor.total() - 1));
+    // hay que volver a abrirlo (cambian páginas o tamaños): sin parpadeo y quedándose donde está la vista AHORA (no donde estaba al
+    // empezar a guardar: entretanto se ha podido seguir bajando), con el mismo zoom
+    await reabrirQuieto(salida, Visor.posicion());
     textoCabecera();
     if (grupoAbierto === "organizar") { abrirGrupo("organizar"); const g = $("org-grid"); if (g) g.scrollTop = scroll; }
     return true;
-  } catch (e) { tirar(); aviso(t("orgError")); return false; }
+  } catch (e) { tirar(); Visor.descongelar(true); aviso(t("orgError")); return false; }
   finally { if (suave) ocupadoOrg = false; else ocupado(false); }
+}
+/** Vuelve a abrir el documento tras un cambio de páginas sin que parpadee: una foto de lo que se ve tapa el visor hasta que lo
+ *  nuevo está pintado, y se mantienen el zoom y el sitio (si ahora hay menos páginas, se queda en la última). */
+async function reabrirQuieto(bytes, sitio) {
+  Visor.congelar();
+  try {
+    await Visor.abrir(bytes.slice(), { tamAbrir: AJ.tamAbrir });
+    Visor.limpiarBusqueda(); cerrarBusqueda();
+    const n = Visor.total();
+    if (sitio && n) Visor.irAPosicion({ ...sitio, n, p: Math.min(sitio.p, n - 1), fy: sitio.p < n ? sitio.fy : 0 });
+  } finally { Visor.descongelar(); }
 }
 
 function hayMarcadas() { if (selOrg.size) return true; aviso(t("orgNadaSel")); return false; }

@@ -511,7 +511,7 @@ async function guardarDatos(alTerminar) {
   const ok = await editarDoc(d => {
     d.setTitle(titulo); d.setAuthor(autor); d.setSubject(asunto);
     d.setKeywords(claves ? [claves] : []);   // el texto tal cual, sin partirlo
-  });
+  }, { suave: true });   // solo datos: el visor no se reabre
   if (ok) { aviso(t("dtGuardado")); if (alTerminar) alTerminar(); }
 }
 
@@ -528,7 +528,7 @@ async function borrarDatos(alTerminar) {
     const xmp = d.catalog.get(N("Metadata"));
     d.catalog.delete(N("Metadata"));
     if (xmp instanceof L.PDFRef) d.context.delete(xmp);
-  });
+  }, { suave: true, entero: true });
   if (ok) { aviso(t("dtBorrado")); if (alTerminar) alTerminar(); }
 }
 
@@ -701,7 +701,7 @@ function cambiarIndice(fn) {
     const raiz = raizIndice(d, L, true), items = listaIndice(d, L, raiz);
     if (fn(items, d, L) === false) return false;
     enlazarIndice(d, L, raiz, items);
-  });
+  }, { suave: true });   // el índice no cambia las páginas: sin reabrir (el panel se rehace solo)
 }
 const pedirNombreMarcador = (titulo, valor) => dialogo({ titulo, campo: { valor }, botones: [{ texto: t("cancelar"), valor: null }, { texto: t("aceptar"), valor: "ok", clase: "primario" }] });
 

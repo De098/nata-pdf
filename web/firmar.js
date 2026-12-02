@@ -122,7 +122,7 @@ async function aplicarFormulario() {
       } catch (e) { fallos++; }
     });
     if (aplanar) form.flatten();
-  });
+  }, { suave: true });   // el visor pinta los campos como imagen: basta repintar, sin reabrir ni parpadeo
   if (!hecho) return;   // editarDoc ya avisó del error
   aviso(fallos ? t("firAplicadoFallos", fallos) : t("firAplicado"));
   if (grupoAbierto === "firmar") abrirGrupo("firmar");   // vuelve a leer los campos (si se aplanó, ya no hay)
@@ -406,7 +406,8 @@ async function fijarCaja() {
   // lo recién puesto se queda a la vista, pegado a la página, hasta que el visor termine de repintarla (el visor lo quita): se ve al instante
   const previa = item.tipo === "campo" ? null : ponerPrevia(caja);
   cancelarColocacion();
-  const suave = item.tipo !== "campo" ? { suave: true, paginas: item.tipo === "imagen" && item.paginas ? undefined : [pag] } : undefined;   // un campo de formulario sí rehace todo
+  // un campo de formulario (nuevo o movido de otra página) o una imagen en varias páginas: se repintan todas las que se ven
+  const suave = { suave: true, paginas: item.tipo === "campo" || (item.tipo === "imagen" && item.paginas) ? undefined : [pag] };
   const ok = await editarDoc(async (d, L) => {
     const pagina = d.getPage(pag), { aPdf, vw, vh, giro } = conversorPagina(pagina);
     const u = fx * vw, v = fy * vh, w = fw * vw, h = fh * vh;

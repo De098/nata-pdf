@@ -140,6 +140,7 @@ function refrescar() {
   marcarFila();
   pintarCapas();
   if (typeof VisorPc !== "undefined") VisorPc.sincronizar();   // la barrita flotante del visor de PC marca la herramienta elegida
+  if (window.alCambiarHerrAnotar) window.alCambiarHerrAnotar(activo && herr ? herr : null);   // teclado.js: puntero de teclado
 }
 
 /** Color y grosor (o tamaño de letra) de la herramienta h, como HTML. Lo usan el panel (móvil) y la barrita de abajo (PC). */
@@ -213,6 +214,7 @@ function salirAnotar() {
   if (window.medirOlvidar) window.medirOlvidar();
   if (barra) { barra.remove(); barra = null; }
   marcarFila();
+  if (window.alCambiarHerrAnotar) window.alCambiarHerrAnotar(null);
 }
 
 /** Con ratón (PC) resaltar/subrayar/tachar es automático: al soltar tras seleccionar texto de las páginas se marca solo.
@@ -793,6 +795,28 @@ window.anotTeclado = {
   },
   marcar(id) { if (!activo) activar(); sel = id; refrescar(); },
   seleccionada: () => (activo ? sel : null),
+  // puntero de teclado (teclado.js): color y grosor de la herramienta puesta, y tirar el dibujo a medias sin escribirlo
+  estado() {
+    const h = activo && herr && HERR[herr]; if (!h) return null;
+    const nota = herr === "nota";
+    return { herr, tinta: !!h.tinta, arrastra: !!h.arrastra, toca: !!h.toca, conColor: !!h.color, conGrosor: !!(h.grosor || h.tam),
+      hex: nota ? Notas.hex(Notas.COLORES[colorNota] || Notas.COLORES.amarillo) : hexDe(COLORES[color]), grosor,
+      nombreColor: t("anC_" + (nota ? colorNota : color)) };
+  },
+  cambiarColor(d) {
+    const h = activo && herr && HERR[herr]; if (!h || !h.color) return;
+    if (herr === "nota") { const l = Object.keys(Notas.COLORES); colorNota = l[(l.indexOf(colorNota) + d + l.length) % l.length]; }
+    else { const l = Object.keys(COLORES).filter(n => !(h.marca && n === "negro")); color = l[(l.indexOf(color) + d + l.length) % l.length]; }
+    refrescar();
+  },
+  cambiarGrosor() { const h = activo && herr && HERR[herr]; if (!h || !(h.grosor || h.tam)) return; grosor = (grosor + 1) % 3; refrescar(); },
+  hayTinta: () => !!tinta || !!gesto,
+  tirarTinta() {
+    clearTimeout(temporizadorTinta);
+    if (gesto && gesto.cancelar) gesto.cancelar();
+    const tt = tinta; tinta = null;
+    if (tt) document.querySelectorAll(`#lienzo .an-capa[data-pag="${tt.pag}"] .an-svg polyline:not(.previa-edicion)`).forEach(p => p.remove());
+  },
   soltar() { if (activo && sel) { sel = null; refrescar(); } },
   opciones(id) {
     const it = items.concat(externas).find(x => x.id === id); if (!it) return null;

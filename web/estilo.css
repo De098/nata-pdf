@@ -965,3 +965,21 @@ html:is(.con-teclado, .solo-teclado) .campo :is(select, input[role="switch"]):fo
 #tec-ayuda td:first-child { white-space: nowrap; width: 1%; }
 #tec-ayuda kbd, #pres kbd { font: inherit; font-size: .82rem; padding: 1px 6px; border: 1px solid var(--borde); border-radius: 6px; background: var(--fondo); }
 #tec-ayuda .botones { display: flex; justify-content: flex-end; margin-top: 12px; }
+/* puntero de teclado para dibujar, escribir y poner notas (teclado.js, 0.8) */
+.tec-puntero { position: fixed; z-index: 30; width: 0; height: 0; pointer-events: none; }
+.tec-puntero i { position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; border-radius: 50%; background: var(--pc, #3584e4);
+  border: 2px solid #fff; box-shadow: 0 0 0 1.5px #241f31, 0 1px 4px rgba(0,0,0,.35); box-sizing: border-box; }
+.tec-puntero[data-g="0"] i { transform: scale(.75); }
+.tec-puntero[data-g="2"] i { transform: scale(1.35); }
+.tec-puntero.abajo i { border-color: var(--pc, #3584e4); box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px #241f31; }
+/* texto y nota: cruz fina con el punto de color en medio (se ve dónde empieza) */
+.tec-puntero.cruz::before, .tec-puntero.cruz::after { content: ""; position: absolute; background: #241f31; }
+.tec-puntero.cruz::before { left: -14px; top: -.75px; width: 28px; height: 1.5px; }
+.tec-puntero.cruz::after { top: -14px; left: -.75px; height: 28px; width: 1.5px; }
+.tec-puntero.cruz i { left: -5px; top: -5px; width: 10px; height: 10px; border-width: 1.5px; }
+.tec-puntero span { position: absolute; left: 14px; top: 12px; white-space: nowrap; padding: 1px 7px; border-radius: 8px; background: #fff; color: #241f31;
+  border: 1px solid var(--borde); font: 700 .75rem/1.4 var(--letra, sans-serif); box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+.tec-puntero span:empty { display: none; }
+/* nombre de un icono al pararse en él con el teclado */
+.tec-globo { position: fixed; z-index: 70; pointer-events: none; padding: 4px 10px; border-radius: 8px; background: var(--tarjeta); color: var(--texto);
+  border: 1.5px solid var(--acento); font: 700 .85rem/1.3 var(--letra, sans-serif); box-shadow: 0 2px 8px rgba(0,0,0,.2); white-space: nowrap; }

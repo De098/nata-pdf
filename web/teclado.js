@@ -545,6 +545,161 @@ const Teclado = (() => {
     return false;
   }
 
+  // ---------------------------------------------------------------- 5b. puntero de teclado para dibujar, escribir y poner notas (3-dic, lo pidió D)
+  // Con una herramienta de Anotar que va con el ratón (dibujar, texto, nota, formas, enlace, censurar) sale un punto del color
+  // elegido en medio de lo que se ve. Flechas lo mueven (Mayús = deprisa; dos a la vez = en diagonal), Espacio o Intro baja el
+  // lápiz y otra vez lo sube (o mantener Espacio y soltar), en Texto y Nota lo pone ahí. Tab cambia de color, G de grosor.
+  // Escape pregunta si se guarda lo hecho o se tira. Por dentro se mandan al documento los mismos «pointerdown/move/up» que el
+  // ratón: así se reutiliza todo lo de anotar.js (trazos, formas, cuadro de texto y notas) sin repetirlo.
+  const CON_PUNTERO = ["dibujar", "texto", "nota", "rect", "circulo", "flecha", "enlace", "censurar"];
+  const ID_PUNTERO = 9471;   // pointerId inventado (no choca con el del ratón ni con los dedos)
+  let pt = null;   // {herr, x, y (coordenadas de getBoundingClientRect), abajo, bajadoA, teclas:Set, raf, div, marcador, t0}
+  function puntoInicial() {
+    const a = area().getBoundingClientRect();
+    let x = (a.left + a.right) / 2, y = (a.top + a.bottom) / 2;
+    if (!paginaEn(x, y)) {   // en medio cae entre dos páginas: al centro de lo que se ve de la página actual
+      const g = Visor.geomPagina(Visor.pagina());
+      if (g) { const r = g.el.getBoundingClientRect(); x = Math.min(Math.max((r.left + r.right) / 2, a.left + 10), a.right - 10);
+        y = (Math.max(r.top, a.top) + Math.min(r.bottom, a.bottom)) / 2; }
+    }
+    return [x, y];
+  }
+  /** La página (.pagina) que hay bajo ese punto, o null. */
+  function paginaEn(x, y) {
+    for (const el of document.elementsFromPoint(x, y)) { const p = el.closest && el.closest(".pagina"); if (p) return p; }
+    return null;
+  }
+  function empezarPuntero(h) {
+    if (pt) { pt.herr = h; pintarPuntero(); return; }
+    const [x, y] = puntoInicial();
+    pt = { herr: h, x, y, abajo: false, bajadoA: 0, teclas: new Set(), raf: 0, t0: 0, div: document.createElement("div"),
+      marcador: hist.atras.length ? hist.atras[hist.atras.length - 1] : null };
+    pt.div.className = "tec-puntero"; pt.div.innerHTML = "<i></i><span></span>";
+    document.body.appendChild(pt.div);
+    area().focus({ preventScroll: true });
+    pintarPuntero();
+    aviso(t("tcPunteroAviso"));
+  }
+  function acabarPuntero() {
+    if (!pt) return;
+    if (pt.abajo) levantar();
+    cancelAnimationFrame(pt.raf); pt.div.remove(); pt = null;
+  }
+  function pintarPuntero() {
+    if (!pt) return;
+    const st = window.anotTeclado && window.anotTeclado.estado();
+    if (!st) { acabarPuntero(); return; }
+    const z = zoomDoc();
+    pt.div.style.left = pt.x / z + "px"; pt.div.style.top = pt.y / z + "px";
+    pt.div.style.setProperty("--pc", st.conColor ? st.hex : "#3584e4");
+    pt.div.classList.toggle("abajo", pt.abajo);
+    pt.div.classList.toggle("cruz", st.toca);
+    pt.div.dataset.g = st.grosor;
+    pt.div.querySelector("span").textContent = st.conColor ? st.nombreColor : "";
+  }
+  function evento(tipo, el) {
+    const ev = new PointerEvent(tipo, { bubbles: true, cancelable: true, composed: true, clientX: pt.x, clientY: pt.y, screenX: pt.x, screenY: pt.y,
+      pointerId: ID_PUNTERO, pointerType: "pen", isPrimary: true, button: tipo === "pointermove" ? -1 : 0, buttons: tipo === "pointerup" ? 0 : 1 });
+    (el || $("lienzo")).dispatchEvent(ev);
+  }
+  function bajar() {
+    const st = window.anotTeclado && window.anotTeclado.estado(); if (!st) return;
+    const pag = paginaEn(pt.x, pt.y);
+    if (!pag) { aviso(t("tcPunteroFuera")); return; }
+    evento("pointerdown", pag);
+    if (st.toca) { evento("pointerup"); return; }   // texto y nota: se pone ahí (sale su cuadro)
+    pt.abajo = true; pt.bajadoA = performance.now(); pintarPuntero();
+  }
+  function levantar() { if (!pt || !pt.abajo) return; pt.abajo = false; evento("pointerup"); pintarPuntero(); }
+  /** Mueve el punto mientras haya flechas pulsadas (uno por fotograma: suave, y con dos flechas en diagonal). */
+  function moverPuntero(ahora) {
+    if (!pt) return;
+    pt.raf = 0;
+    const k = pt.teclas; if (!k.size) return;
+    let dx = (k.has("ArrowRight") ? 1 : 0) - (k.has("ArrowLeft") ? 1 : 0), dy = (k.has("ArrowDown") ? 1 : 0) - (k.has("ArrowUp") ? 1 : 0);
+    if (dx && dy) { dx *= 0.7071; dy *= 0.7071; }
+    const tiempo = (ahora - pt.t0) / 1000;   // empieza despacio (para afinar) y acelera si se deja pulsada
+    const v = (pt.rapido ? 9 : 1.6) * (1 + Math.min(2, Math.max(0, tiempo - 0.35) * 2.5));
+    const a = area().getBoundingClientRect();
+    let x = pt.x + dx * v, y = pt.y + dy * v;
+    if (!pt.abajo) {   // con el lápiz arriba, al llegar al borde se desplaza el documento
+      const m = 24;
+      const sx = x < a.left + m ? x - (a.left + m) : x > a.right - m ? x - (a.right - m) : 0;
+      const sy = y < a.top + m ? y - (a.top + m) : y > a.bottom - m ? y - (a.bottom - m) : 0;
+      if (sx || sy) desplazar(sy * 2, sx * 2);
+    }
+    // con el lápiz abajo no se desplaza nada (el trazo va medido con la página quieta): el punto no sale de lo que se ve
+    pt.x = Math.min(Math.max(x, a.left + 4), a.right - 4); pt.y = Math.min(Math.max(y, a.top + 4), a.bottom - 4);
+    pintarPuntero();
+    if (pt.abajo) evento("pointermove");
+    pt.raf = requestAnimationFrame(moverPuntero);
+  }
+  function teclaPuntero(e) {
+    const k = e.key;
+    if (e.ctrlKey || e.metaKey || e.altKey) return false;   // Ctrl+Z y compañía siguen valiendo
+    pt.rapido = e.shiftKey;
+    if (/^Arrow/.test(k)) {
+      if (!pt.teclas.size) pt.t0 = performance.now();
+      pt.teclas.add(k);
+      if (!pt.raf) pt.raf = requestAnimationFrame(moverPuntero);
+      return true;
+    }
+    if (k === " " || k === "Enter") { if (!e.repeat) { if (pt.abajo) levantar(); else bajar(); } return true; }
+    if (esTab(e)) { if (window.anotTeclado) window.anotTeclado.cambiarColor(e.shiftKey || k === "ISO_Left_Tab" ? -1 : 1); pintarPuntero(); return true; }
+    if (k.toLowerCase() === "g") { if (window.anotTeclado) window.anotTeclado.cambiarGrosor(); pintarPuntero(); return true; }
+    if (k === "Escape") { if (pt.abajo) levantar(); else salirPuntero(); return true; }
+    if (k === "Shift") return true;
+    return k.length === 1;   // las demás letras no hacen nada (no se escapan a las teclas del documento)
+  }
+  document.addEventListener("keyup", e => {
+    if (!pt) return;
+    pt.teclas.delete(e.key);
+    if (e.key === "Shift") pt.rapido = false;
+    // Espacio mantenido: al soltarlo se sube el lápiz (un toque corto lo deja abajo hasta el siguiente)
+    if (e.key === " " && pt.abajo && performance.now() - pt.bajadoA > 350) levantar();
+  }, true);
+  window.addEventListener("blur", () => { if (pt) { pt.teclas.clear(); levantar(); } });
+  /** Escape: si se ha hecho algo, ¿guardar o tirar? */
+  let saliendo = false;
+  async function salirPuntero() {
+    if (saliendo) return;
+    const marcador = pt.marcador;
+    const hecho = (window.anotTeclado && window.anotTeclado.hayTinta()) || (hist.atras.length ? hist.atras[hist.atras.length - 1] : null) !== marcador;
+    if (!hecho) { soltarHerr(); return; }
+    saliendo = true;
+    const r = await dialogo({ titulo: t("tcPunteroGuardar"), texto: t("tcPunteroGuardarTexto"), botones: [
+      { texto: t("descartar"), valor: "no", clase: "peligro" }, { texto: t("tcSeguir"), valor: null }, { texto: t("guardar"), valor: "si", clase: "primario" }] });
+    saliendo = false;
+    if (!pt) return;
+    if (r.boton === "si") { if (window.vaciarAnotar) await window.vaciarAnotar(); soltarHerr(); aviso(t("tcPunteroGuardado")); return; }
+    if (r.boton !== "no") { area().focus({ preventScroll: true }); return; }   // seguir dibujando
+    if (window.anotTeclado) window.anotTeclado.tirarTinta();
+    if (window.vaciarAnotar) await window.vaciarAnotar();
+    for (let n = 0; n < 60 && hist.atras.length && hist.atras[hist.atras.length - 1] !== marcador; n++) {
+      const antes = hist.atras.length;
+      await deshacerDoc();
+      if (hist.atras.length >= antes) break;   // no ha podido deshacer (ocupado): no se insiste
+    }
+    soltarHerr();
+    aviso(t("tcPunteroTirado"));
+  }
+  function soltarHerr() {
+    acabarPuntero();
+    const h = window.herrAnotarActual && window.herrAnotarActual();
+    if (h && window.elegirHerrAnotar) window.elegirHerrAnotar(h);   // otra vez la misma = se suelta
+    area().focus({ preventScroll: true });
+  }
+  /** anotar.js: ha cambiado la herramienta (o se ha salido de Anotar). */
+  window.alCambiarHerrAnotar = h => {
+    if (!encendido() || pantalla() !== "visor" || !Visor.abierto()) { acabarPuntero(); return; }
+    if (h && CON_PUNTERO.includes(h)) {
+      if (!pt || pt.herr !== h) setTimeout(() => { const a = window.herrAnotarActual && window.herrAnotarActual(); if (a === h) empezarPuntero(h); }, 0);
+      else pintarPuntero();
+    } else acabarPuntero();
+  };
+  // con el ratón de verdad el puntero de teclado se esconde (la herramienta sigue puesta y se usa con el ratón)
+  document.addEventListener("pointerdown", e => { if (pt && e.isTrusted && e.pointerType === "mouse") acabarPuntero(); }, true);
+
   // ---------------------------------------------------------------- 6. lista de atajos (?)
   function teclas() { const p = t("tcTeclas").split("|"); return { may: p[0], intro: p[1], supr: p[2], ini: p[3], fin: p[4], esp: p[5], flechas: p[6] }; }
   function abrirAyuda() {
@@ -564,7 +719,8 @@ const Teclado = (() => {
       sec("tcSecTexto", [["F7", "tcCursor"], [K.may + "+" + K.flechas, "tcAySelec"], ["Ctrl+" + K.flechas, "tcAyPalabras"], ["R / S / T", "tcAyRST"], ["C", "tcAyCopiar"],
         ["S / " + K.may + "+S", "tcAnotSig"], [K.intro, "tcAyMenuAnot"], [K.supr, "anBorrar"]]) +
       sec("tcSecPaginas", [[K.flechas, "tcAyPagFlechas"], [K.esp, "tcAyPagMarcar"], ["Ctrl+" + K.flechas, "tcAyPagMover"], ["R / " + K.may + "+R", "tcAyPagGirar"],
-        [K.supr, "tcAyPagBorrar"], ["Ctrl+A", "tcAyPagTodas"]]);
+        [K.supr, "tcAyPagBorrar"], ["Ctrl+A", "tcAyPagTodas"]]) +
+      sec("tcSecPuntero", [[K.flechas, "tcAyPuntero"], [K.esp + " / " + K.intro, "tcAyPunteroEsp"], ["Tab / " + K.may + "+Tab", "tcAyPunteroTab"], ["G", "tcAyPunteroG"], ["Esc", "tcAyPunteroEsc"]]);
     const f = document.createElement("section");
     f.id = "tec-ayuda"; f.className = "fondo-caja";
     f.innerHTML = `<div class="caja"><h2>${eh(t("tcAtajos"))}</h2><div class="tec-ay-cuerpo">${html}</div>` +
@@ -638,6 +794,7 @@ const Teclado = (() => {
     if ($("tec-ayuda") && (k === "Escape" || (k === "?" && !enCampo(act)))) { usado(e); cerrarAyuda(); return; }
     if (cursor && !(act === area() || (act && act.closest && act.closest("#area")))) salirCursor(true);   // el foco se ha ido a otro sitio (Tab, paleta…): fuera el cursor, que no se coma lo que se escribe
     if (cursor && teclaCursorSincrono(e)) return;
+    if (pt && !capa() && $("ajustes").hidden && teclaPuntero(e)) { usado(e); return; }
 
     // Tab y F6: de zona en zona (también desde un cuadro de texto, para no quedarse atrapado)
     if ((esTab(e) && !e.ctrlKey && !e.metaKey && !e.altKey) || (k === "F6" && !mod)) {
@@ -732,7 +889,7 @@ const Teclado = (() => {
   function alCambiarPestana() {
     if (typeof pests !== "undefined") for (const id of focoPest.keys()) if (!pests.some(p => p.id === id)) focoPest.delete(id);
     if (!encendido() || pantalla() !== "visor") return;
-    salirCursor(); anotVista = null; pendiente = null; cerrarLetras();
+    salirCursor(); acabarPuntero(); anotVista = null; pendiente = null; cerrarLetras();
     setTimeout(volverAlFoco, 60);   // después del focusout de abajo, que mandaría el foco al documento
   }
 
@@ -741,7 +898,7 @@ const Teclado = (() => {
     if (!encendido()) return;
     const act = document.activeElement;
     if (!$("visor").hidden && (!act || act === document.body || !visible(act) || act.closest("#inicio"))) setTimeout(volverAlFoco, 50);
-    if ($("visor").hidden) { salirCursor(); anotVista = null; }
+    if ($("visor").hidden) { salirCursor(); acabarPuntero(); anotVista = null; }
   };
   new MutationObserver(alCambiarPantalla).observe($("visor"), { attributes: true, attributeFilter: ["hidden"] });
   // menús (⋮, «Más herramientas», desplegables…): al abrirse con el teclado el foco entra en la primera opción (dentro, flechas);
@@ -766,13 +923,69 @@ const Teclado = (() => {
     if (pantalla() === "visor" && Visor.abierto()) area().focus({ preventScroll: true });
   }, 0));
 
+  // al abrirse un panel a la derecha (Organizar, Marca de agua, Índice…) el teclado entra ya en él, en su primer bloque
+  // (3-dic, lo pidió D): sin ir dándole al Tab hasta llegar. Solo cuando se abre o cambia de grupo/subvista, no en cada repintado.
+  let clavePanel = "";
+  function alPanel() {
+    if (!encendido() || pantalla() !== "visor") { clavePanel = ""; return; }
+    const b = $("bandeja"), p = $("pcol");
+    const abierto = !b.hidden && visible(b) ? b : (p && !p.hidden && visible(p)) ? p : null;
+    const h2 = abierto && abierto.querySelector("h2");
+    const clave = abierto ? abierto.id + ":" + (typeof grupoAbierto !== "undefined" ? grupoAbierto : "") + ":" + (h2 ? h2.textContent : "") : "";
+    if (clave === clavePanel) return;
+    clavePanel = clave;
+    if (abierto && !pt) entrarPanel(abierto, 0);
+  }
+  function entrarPanel(el, n) {
+    setTimeout(() => {
+      if (!el.isConnected || el.hidden || capa() || !$("ajustes").hidden || pt) return;
+      if (el.contains(document.activeElement) && document.activeElement.id !== "hd-volver") return;   // ya está dentro
+      if (!hayEnfocable(el)) { if (n < 10) entrarPanel(el, n + 1); return; }   // se rellena después (Índice, Adjuntos…)
+      const bs = bloques({ tipo: "panel", els: [el] }); if (!bs.length) return;
+      // en una subvista lo primero es la flecha de volver: se empieza en lo que viene después
+      const b0 = bs[0], i = b0.els[0] && b0.els[0].id === "hd-volver" ? 1 : 0;
+      if (!b0.lista && b0.els[i]) enfocar(b0.els[i]); else if (bs[1] && i) entrarBloque(bs[1]); else entrarBloque(b0);
+      el.scrollTop = 0;
+    }, n ? 100 : 40);
+  }
+  ["bandeja", "pcol"].forEach(id => { const el = $(id); if (el) new MutationObserver(alPanel).observe(el, { attributes: true, attributeFilter: ["hidden"] }); });
+  ["caja-bandeja", "caja-pcol"].forEach(id => { const el = $(id); if (el) new MutationObserver(alPanel).observe(el, { childList: true }); });
+
+  // nombre de los iconos sin texto (columna de la derecha y demás barras con solo icono): con el teclado no hay ratón que deje
+  // ver su «title», así que al pararse un momento en uno sale su nombre al lado (3-dic, lo pidió D). En la columna de la derecha,
+  // a su izquierda; en las demás, debajo.
+  let globo = null, relojGlobo = 0;
+  function quitarGlobo() { clearTimeout(relojGlobo); if (globo) { globo.remove(); globo = null; } }
+  document.addEventListener("focusin", e => {
+    quitarGlobo();
+    if (!encendido()) return;
+    const el = e.target;
+    if (!el.matches || !el.matches("button[title], button[aria-label]") || capa()) return;
+    if ((el.textContent || "").trim()) return;   // ya enseña su nombre
+    const nom = el.getAttribute("title") || el.getAttribute("aria-label"); if (!nom) return;
+    relojGlobo = setTimeout(() => {
+      if (document.activeElement !== el || !visible(el)) return;
+      const r = el.getBoundingClientRect(), z = zoomDoc();
+      globo = document.createElement("div"); globo.className = "tec-globo"; globo.textContent = nom;
+      document.body.appendChild(globo);
+      const w = globo.offsetWidth * z, h = globo.offsetHeight * z;
+      let x, y;
+      if (el.closest("#colicon")) { x = r.left - w - 8; y = r.top + (r.height - h) / 2; globo.classList.add("izq"); }
+      else { x = Math.min(Math.max(4, r.left + (r.width - w) / 2), innerWidth - w - 4); y = r.bottom + 6; if (y + h > innerHeight - 4) y = r.top - h - 6; }
+      globo.style.left = Math.max(4, x) / z + "px"; globo.style.top = Math.max(4, y) / z + "px";
+    }, 700);
+  });
+  document.addEventListener("focusout", quitarGlobo);
+  document.addEventListener("pointerdown", quitarGlobo, true);
+  document.addEventListener("wheel", quitarGlobo, { capture: true, passive: true });
+
   /** app.js (aplicarAjustes): se ha puesto o quitado el modo teclado. */
   let antes = encendido();   // app.js ya ha leído los ajustes (iniciar) antes de cargarse este archivo
   function alAjustes() {
     const on = encendido();
     if (on === antes) return;
     antes = on;
-    if (!on) { cerrarLetras(); salirCursor(); cerrarAyuda(); anotVista = null; pendiente = null; recordado.clear(); focoPest.clear(); $q("#minis .mini").forEach(b => b.removeAttribute("tabindex")); return; }
+    if (!on) { cerrarLetras(); salirCursor(); acabarPuntero(); cerrarAyuda(); anotVista = null; pendiente = null; recordado.clear(); focoPest.clear(); $q("#minis .mini").forEach(b => b.removeAttribute("tabindex")); return; }
     $q("#minis .mini").forEach(b => { b.tabIndex = -1; });
     aviso(t("tcModoAviso"));
     if (pantalla() === "visor" && Visor.abierto() && $("ajustes").hidden) area().focus({ preventScroll: true });

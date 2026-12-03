@@ -365,7 +365,18 @@ const Teclado = (() => {
   const claveDoc = () => (typeof doc !== "undefined" && doc ? String(doc.ref != null ? doc.ref : doc.nombre) : "");
   const area = () => $("area");
   function desplazar(dy, dx = 0) { area().scrollBy({ top: dy, left: dx }); }
-  const pantallaDoc = () => area().clientHeight * 0.9;
+  /** Salto de Re/Av Pág y Espacio: lo que se ve sin lo que tapan las barras flotantes de abajo,
+   *  menos unas 3 líneas que se repiten para no perder el hilo (en pantallas bajas como la del i3 no se leía lo de abajo). */
+  const pantallaDoc = () => {
+    const a = area(), r = a.getBoundingClientRect();
+    let tapado = 0;
+    for (const el of document.querySelectorAll("#an-barra, #bflot")) {
+      if (!visible(el)) continue;
+      const b = el.getBoundingClientRect();
+      if (b.bottom > r.top + r.height / 2 && b.top < r.bottom) tapado = Math.max(tapado, r.bottom - b.top);
+    }
+    return Math.max(80, a.clientHeight - tapado - 72);
+  };
   function pagina(d) { Visor.irA(Visor.pagina() + d, false); }
   function barrita(n) { const b = $q("#bflot button")[n - 1]; if (b && !b.disabled) b.click(); }
   function panelColumna(id) { const b = document.querySelector(`#colicon button[data-p="${id}"]`); if (b && visible(b)) b.click(); }

@@ -44,6 +44,39 @@ const Teclado = (() => {
     el.focus({ preventScroll: true });
     if (el.scrollIntoView && !el.closest("#area")) { (el.closest("#ajustes .campo, #propsdlg .campo, #acercadlg .campo") || el).scrollIntoView({ block: "nearest", inline: "nearest" }); sinLado(el); }   // fila entera con su marco
   }
+  // ---- Escape vuelve a donde estabas (3-dic, lo pidió D): el puntero de dibujar, el cursor de texto, la búsqueda, el panel,
+  // la notita y los diálogos recuerdan desde dónde se entró, y al salir con Escape el foco vuelve ahí y no al documento.
+  /** Lo necesario para volver a un sitio: el elemento y, por si se ha vuelto a pintar, cómo encontrar otro igual. */
+  function senas(el) {
+    if (!el || el === document.body || el === $("area") || !el.isConnected) return null;
+    const d = el.dataset || {};
+    const sel = el.id ? "#" + CSS.escape(el.id) : d.h ? `[data-h="${CSS.escape(d.h)}"]` : d.p ? `#colicon button[data-p="${CSS.escape(d.p)}"]` : null;
+    return { el, sel };
+  }
+  /** Foco al sitio guardado (o a uno igual que se haya pintado de nuevo); si ya no está, al documento. */
+  function irAlOrigen(o) {
+    let el = o && o.el;
+    if (!(el && el.isConnected && visible(el))) el = o && o.sel ? $q(o.sel).find(visible) : null;
+    if (el) enfocar(el); else if ($("area")) $("area").focus({ preventScroll: true });
+  }
+  // zonas que se cierran con Escape y dejan el foco perdido: al entrar en una se apunta de dónde se venía
+  const ZONAS_VUELTA = "#vbuscar, #pcol, .nota-pop, #dialogo";
+  let vuelta = null;   // {zona, el, sel}
+  document.addEventListener("focusin", e => {
+    const z = e.target.closest && e.target.closest(ZONAS_VUELTA);
+    if (z && !(e.relatedTarget && z.contains(e.relatedTarget))) vuelta = { zona: z, ...(senas(e.relatedTarget) || {}) };
+  }, true);
+  /** Tras un Escape dentro de una de esas zonas: si la zona se ha cerrado y el foco se ha perdido, de vuelta a donde se estaba. */
+  function trasEscape() {
+    const act = document.activeElement, v = vuelta;
+    if (!v || !act || !v.zona.contains(act)) return;
+    setTimeout(() => {
+      const a = document.activeElement;
+      if (a && a !== document.body && visible(a)) return;   // la zona sigue abierta o el foco ya tiene sitio: nada
+      if (vuelta === v) vuelta = null;
+      irAlOrigen(v);
+    }, 0);
+  }
   /** scrollIntoView también desplaza de lado lo que tiene overflow-x: hidden (los paneles): se devuelve a su sitio. */
   function sinLado(el) {
     for (let p = el.parentElement; p && p !== document.body; p = p.parentElement)
@@ -472,7 +505,7 @@ const Teclado = (() => {
     if (!nodos.length) { aviso(t("tcSinTexto")); return; }
     const n = nodos.find(x => x.parentElement.getBoundingClientRect().top >= a.top) || nodos[0];
     getSelection().collapse(n, 0);
-    cursor = { div: document.createElement("div") };
+    cursor = { div: document.createElement("div"), origen: senas(document.activeElement) };
     cursor.div.className = "tec-cursor";
     document.body.appendChild(cursor.div);
     document.body.classList.add("tec-con-cursor");
@@ -507,7 +540,8 @@ const Teclado = (() => {
   async function teclaCursor(e) {
     const s = getSelection(), k = e.key;
     const mover = (dir, gran) => { s.modify(e.shiftKey ? "extend" : "move", dir, gran); pintarCursor(); };
-    if (k === "Escape" || k === "F7") { salirCursor(k === "F7"); return true; }
+    if (k === "Escape") { const o = cursor.origen; salirCursor(false); if (o) irAlOrigen(o); return true; }   // Escape: vuelta a donde se estaba
+    if (k === "F7") { salirCursor(true); return true; }
     if (k === "ArrowLeft") { mover("backward", e.ctrlKey ? "word" : "character"); return true; }
     if (k === "ArrowRight") { mover("forward", e.ctrlKey ? "word" : "character"); return true; }
     if (k === "ArrowUp") { mover("backward", "line"); return true; }
@@ -518,16 +552,16 @@ const Teclado = (() => {
     if (marca || k.toLowerCase() === "c") {
       if (s.isCollapsed || !String(s).trim()) { aviso(t("tcSelecciona")); return true; }
       if (k.toLowerCase() === "c") { copiarTexto(String(s)); aviso(t("tcCopiado")); return true; }
-      const n = s.focusNode, o = s.focusOffset;
+      const n = s.focusNode, o = s.focusOffset, origen = cursor.origen;
       salirCursor(true);
       if (window.marcarSeleccion) await window.marcarSeleccion(marca);
-      if (n && n.isConnected) { getSelection().collapse(n, o); entrarCursorEn(n, o); }
+      if (n && n.isConnected) { getSelection().collapse(n, o); entrarCursorEn(n, o, origen); }
       return true;
     }
     return k.length === 1;   // el resto de letras no hacen nada mientras está el cursor
   }
-  function entrarCursorEn(n, o) {
-    cursor = { div: document.createElement("div") };
+  function entrarCursorEn(n, o, origen = null) {
+    cursor = { div: document.createElement("div"), origen };
     cursor.div.className = "tec-cursor";
     document.body.appendChild(cursor.div);
     document.body.classList.add("tec-con-cursor");
@@ -588,7 +622,7 @@ const Teclado = (() => {
   function empezarPuntero(h) {
     if (pt) { pt.herr = h; pintarPuntero(); return; }
     const [x, y] = puntoInicial();
-    pt = { herr: h, x, y, abajo: false, bajadoA: 0, teclas: new Set(), raf: 0, t0: 0, div: document.createElement("div"),
+    pt = { herr: h, origen: senas(document.activeElement), x, y, abajo: false, bajadoA: 0, teclas: new Set(), raf: 0, t0: 0, div: document.createElement("div"),
       marcador: hist.atras.length ? hist.atras[hist.atras.length - 1] : null };
     pt.div.className = "tec-puntero"; pt.div.innerHTML = "<i></i><span></span>";
     document.body.appendChild(pt.div);
@@ -700,10 +734,11 @@ const Teclado = (() => {
     aviso(t("tcPunteroTirado"));
   }
   function soltarHerr() {
+    const origen = pt && pt.origen;   // el botón de la herramienta (u otro sitio) desde el que se empezó
     acabarPuntero();
     const h = window.herrAnotarActual && window.herrAnotarActual();
     if (h && window.elegirHerrAnotar) window.elegirHerrAnotar(h);   // otra vez la misma = se suelta
-    area().focus({ preventScroll: true });
+    irAlOrigen(origen);   // sin sitio guardado (se empezó desde el documento), al documento
   }
   /** anotar.js: ha cambiado la herramienta (o se ha salido de Anotar). */
   window.alCambiarHerrAnotar = h => {
@@ -824,6 +859,7 @@ const Teclado = (() => {
   document.addEventListener("keydown", e => {
     if (e.isComposing || ocupado()) return;
     if (pasarPagina(e)) { usado(e); return; }
+    if (e.key === "Escape") trasEscape();
     const act = document.activeElement, k = e.key;
     const mod = e.ctrlKey || e.metaKey || e.altKey;
     if (!encendido()) {   // sin el modo teclado: solo los atajos con Ctrl y las filas de Recientes

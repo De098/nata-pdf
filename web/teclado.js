@@ -432,7 +432,7 @@ const Teclado = (() => {
       case "l": case "ArrowRight": desplazar(0, 60); return true;
       case " ": desplazar(e.shiftKey ? -pantallaDoc() : pantallaDoc()); return true;
       case "PageDown": desplazar(pantallaDoc()); return true;
-      case "PageUp": desplazar(-pantallaDoc()); return true;
+      case "PageUp": if (!rePagArriba(e)) desplazar(-pantallaDoc()); return true;
       case "n": pagina(1); return true;
       case "p": pagina(-1); return true;
       case "Home": Visor.irA(0); return true;
@@ -843,6 +843,22 @@ const Teclado = (() => {
   /** Re/Av Pág mueven el PDF estés donde estés en el visor (barras, miniaturas, paneles, búsqueda), con el modo teclado
    *  y sin él, y sin quitar el foco de donde está (3-dic, lo pidió D). No en ventanas encima, en la rejilla de Organizar,
    *  en textos de varias líneas ni en desplegables, que usan esas teclas para lo suyo. */
+  /** Re Pág arriba del todo del PDF (3-dic, lo pidió D): para ir a Inicio y cambiar de documento, pero a propósito, nunca de
+   *  rebote. Llegar arriba no hace nada más; otra Re Pág ya arriba solo avisa; y una tercera antes de 3 s lleva a Inicio.
+   *  Dejarla pulsada (repetición) no cuenta, así no se sale por pasarse. Con Av Pág al final no pasa nada. true = usada. */
+  let rePagTope = 0;
+  function rePagArriba(e) {
+    if (area().scrollTop > 1) { rePagTope = 0; return false; }
+    if (e.repeat) return true;
+    const ahora = performance.now();
+    if (rePagTope && ahora - rePagTope < 3000) {
+      rePagTope = 0;
+      if (typeof hayPestanas === "function" && hayPestanas()) irAInicioPestana(); else volverAlInicio();
+      return true;
+    }
+    rePagTope = ahora; aviso(t("tcRePagInicio"));
+    return true;
+  }
   function pasarPagina(e) {
     const k = e.key; if (k !== "PageDown" && k !== "PageUp") return false;
     if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
@@ -852,6 +868,7 @@ const Teclado = (() => {
     if (enDoc && encendido()) return false;   // en el documento con el modo teclado: lo de siempre (teclaDocumento, cursor)
     if (act && (act.isContentEditable || /^(TEXTAREA|SELECT)$/.test(act.tagName) || (act.matches && act.matches(".org-pag")))) return false;
     if (cursor) salirCursor(true);   // el foco ya no está en el documento: fuera el cursor, como con cualquier otra tecla
+    if (k === "PageUp" && rePagArriba(e)) return true;
     desplazar(k === "PageDown" ? pantallaDoc() : -pantallaDoc());
     return true;
   }

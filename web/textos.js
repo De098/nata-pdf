@@ -2709,3 +2709,11 @@ Object.assign(TEXTOS.it, { tcPunteroAviso: "Le frecce spostano il punto (Maiusc 
 Object.assign(TEXTOS.pt, { tcPunteroAviso: "As setas movem o ponto (Shift para ir depressa). Espaço ou Enter: pousar e levantar a caneta, ou pôr ali o texto ou a nota. Tab muda a cor, G a espessura. Esc para terminar.",
   tcPunteroFuera: "Põe o ponto em cima de uma página.", tcPunteroGuardar: "Queres guardar o que fizeste?", tcPunteroGuardarTexto: "Se descartares, sai tudo o que desenhaste ou escreveste desde que pegaste na ferramenta.",
   tcSeguir: "Continuar", tcPunteroGuardado: "Guardado no documento.", tcPunteroTirado: "Descartado.", tcAyPuntero: "Com Desenhar, Texto, Nota ou uma forma: mover o ponto", tcAyPunteroEsp: "Pousar ou levantar a caneta / pôr o texto ou a nota", tcAyPunteroTab: "Mudar a cor", tcAyPunteroG: "Mudar a espessura", tcAyPunteroEsc: "Terminar (pergunta se queres guardar)", tcSecPuntero: "Desenhar com o teclado" });
+// Re Pág arriba del todo → Inicio (3-dic)
+Object.assign(TEXTOS.es, { tcRePagInicio: "Estás al principio. Pulsa otra vez Re Pág para ir a Inicio." });
+Object.assign(TEXTOS.en, { tcRePagInicio: "You're at the top. Press Page Up again to go to Home." });
+Object.assign(TEXTOS.fr, { tcRePagInicio: "Vous êtes au début. Appuyez encore sur Pg préc. pour aller à l’Accueil." });
+Object.assign(TEXTOS.ca, { tcRePagInicio: "Ets al principi. Torna a prémer Re Pàg per anar a l’Inici." });
+Object.assign(TEXTOS.de, { tcRePagInicio: "Du bist am Anfang. Drück noch einmal Bild ↑, um zur Startseite zu gehen." });
+Object.assign(TEXTOS.it, { tcRePagInicio: "Sei all’inizio. Premi di nuovo Pag ↑ per andare alla Home." });
+Object.assign(TEXTOS.pt, { tcRePagInicio: "Estás no início. Carrega outra vez em Page Up para ir para o Início." });

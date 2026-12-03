@@ -601,15 +601,20 @@ async function borrarMarcadas() {
   return editarDoc(d => { sel.slice().reverse().forEach(i => d.removePage(i)); return []; });
 }
 
-/** Sube (-1) o baja (+1) un puesto las páginas marcadas, conservando su orden entre sí. */
-function moverMarcadas(dir) {
-  if (!hayMarcadas()) return;
-  const sel = marcadas(), n = Visor.total();
-  if (dir < 0 ? sel[0] === 0 : sel[sel.length - 1] === n - 1) return;   // ya están en el borde
-  return editarDoc(d => {
-    (dir < 0 ? sel : sel.slice().reverse()).forEach(i => { const p = d.getPage(i); d.removePage(i); d.insertPage(i + dir, p); });
-    return sel.map(i => i + dir);
-  });
+/** Sube (-1) o baja (+1) las páginas marcadas «pasos» puestos (con Ctrl+↑/↓ una fila entera de la cuadrícula), conservando
+ *  su orden entre sí. Cerca del borde se mueven lo que quepa. Devuelve una promesa con los puestos movidos (0 si ninguno). */
+function moverMarcadas(dir, pasos = 1) {
+  if (!hayMarcadas()) return Promise.resolve(0);
+  let sel = marcadas();
+  const n = Visor.total(), cabe = dir < 0 ? sel[0] : n - 1 - sel[sel.length - 1], veces = Math.min(pasos, cabe);
+  if (veces <= 0) return Promise.resolve(0);   // ya están en el borde
+  return Promise.resolve(editarDoc(d => {
+    for (let v = 0; v < veces; v++) {
+      (dir < 0 ? sel : sel.slice().reverse()).forEach(i => { const p = d.getPage(i); d.removePage(i); d.insertPage(i + dir, p); });
+      sel = sel.map(i => i + dir);
+    }
+    return sel;
+  })).then(r => r === false ? 0 : dir * veces);   // false: ocupado con otro cambio, no se movió nada
 }
 
 // ---------------------------------------------------------------- insertar, duplicar, invertir, intercalar, partir y recortar

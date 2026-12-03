@@ -535,7 +535,12 @@ const Teclado = (() => {
       const p = document.querySelector(`#org-grid .org-pag[data-i="${Math.max(0, j)}"]`); if (p) enfocar(p);
     }, 120));
     const flecha = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[k];
-    if (flecha && (e.ctrlKey || e.metaKey)) { marcarSiNada(); volver(i + Math.sign(flecha), moverMarcadas(Math.sign(flecha))); return true; }
+    if (flecha && (e.ctrlKey || e.metaKey)) {   // ←/→ un puesto, ↑/↓ una fila; el foco va con las marcadas (con la suya si es una de ellas)
+      marcarSiNada();
+      const guia = selOrg.has(i) ? i : Math.min(...selOrg);
+      moverMarcadas(Math.sign(flecha), Math.abs(flecha)).then(d => volver(d ? guia + d : i));
+      return true;
+    }
     if (flecha) { ir(i + flecha); return true; }
     if (k === "Home") { ir(0); return true; }
     if (k === "End") { ir(l.length - 1); return true; }
@@ -724,13 +729,22 @@ const Teclado = (() => {
     const f = document.createElement("section");
     f.id = "tec-ayuda"; f.className = "fondo-caja";
     f.innerHTML = `<div class="caja"><h2>${eh(t("tcAtajos"))}</h2><div class="tec-ay-cuerpo">${html}</div>` +
-      `<div class="botones"><button class="primario" id="tec-ay-cerrar">${eh(t("cerrar"))}</button></div></div>`;
+      `<div class="apie"><button id="tec-ay-cerrar">${eh(t("cerrar"))}</button></div></div>`;
     document.body.appendChild(f);
     f.onclick = e => { if (e.target === f) cerrarAyuda(); };
     $("tec-ay-cerrar").onclick = cerrarAyuda;
     $("tec-ay-cerrar").focus();
   }
   function cerrarAyuda() { const f = $("tec-ayuda"); if (f) f.remove(); }
+  /** Flechas, Re/Av Pág, Espacio, Inicio y Fin mueven la lista de atajos (el foco se queda en «Cerrar»). */
+  function desplazarAyuda(k, may) {
+    const c = document.querySelector("#tec-ayuda .tec-ay-cuerpo"); if (!c) return false;
+    const linea = 40, pag = Math.max(linea, c.clientHeight - linea);
+    const d = { ArrowDown: linea, ArrowUp: -linea, PageDown: pag, PageUp: -pag, " ": may ? -pag : pag, Home: -c.scrollHeight, End: c.scrollHeight }[k];
+    if (d === undefined) return false;
+    c.scrollBy({ top: d, behavior: "smooth" });
+    return true;
+  }
 
   // ---------------------------------------------------------------- acciones para la paleta (Ctrl+K)
   /** Acciones que no son herramientas, con su atajo: [{id, ic, nom, atajo, hacer}]. «q» ya normalizada; numero = página pedida. */
@@ -792,6 +806,7 @@ const Teclado = (() => {
     if (letras) { usado(e); teclaLetras(e); return; }
 
     if ($("tec-ayuda") && (k === "Escape" || (k === "?" && !enCampo(act)))) { usado(e); cerrarAyuda(); return; }
+    if ($("tec-ayuda") && !mod && desplazarAyuda(k, e.shiftKey)) { usado(e); return; }   // leer la lista con el teclado, como un documento
     if (cursor && !(act === area() || (act && act.closest && act.closest("#area")))) salirCursor(true);   // el foco se ha ido a otro sitio (Tab, paleta…): fuera el cursor, que no se coma lo que se escribe
     if (cursor && teclaCursorSincrono(e)) return;
     if (pt && !capa() && $("ajustes").hidden && teclaPuntero(e)) { usado(e); return; }

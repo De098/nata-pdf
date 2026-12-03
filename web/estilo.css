@@ -198,11 +198,11 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 .textLayer :is(span, br) { z-index: 1; }
 /* el azul del navegador sale span a span (alturas distintas, rayas y huecos): se esconde y visor.js lo pinta por renglones */
 .textLayer ::selection, .textLayer span::selection { background: transparent; }
-.textLayer:is([data-main-rotation="90"], [data-main-rotation="270"]) ::selection { background: color-mix(in srgb, #3584e4 13%, transparent); }
+.textLayer:is([data-main-rotation="90"], [data-main-rotation="270"]) ::selection { background: rgba(53, 132, 228, .13); }
 /* sin mix-blend-mode: en gráficas viejas (Intel HD 4000, WebKitGTK por GPU) la mezcla «multiplicar» sale opaca y la selección
    tapa la letra. Este azul al 13 % da en blanco el mismo tono que antes (#e6effb) y la letra negra queda casi igual de negra */
 .sel-pintada { position: absolute; inset: 0; pointer-events: none; user-select: none; -webkit-user-select: none; }
-.sel-pintada > div { position: absolute; background: color-mix(in srgb, #3584e4 13%, transparent); }
+.sel-pintada > div { position: absolute; background: rgba(53, 132, 228, .13); }   /* = color-mix(#3584e4 13 %), que los WebView viejos no entienden */
 .textLayer .endOfContent { display: block; position: absolute; top: 100%; right: 0; bottom: 0; left: 0; z-index: 0; cursor: default; user-select: none; -webkit-user-select: none; }
 .textLayer.selecting .endOfContent { top: 0; }   /* mientras se arrastra tapa el blanco: la selección no salta (visor.js) */
 /* páginas giradas: la capa de texto gira con la página (reglas de pdf.js) */
@@ -216,7 +216,7 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 /* texto de los cuadros de texto (FreeText): invisible, solo para seleccionar y copiar */
 .texto-anot { position: absolute; z-index: 2; box-sizing: border-box; overflow: hidden; color: transparent; line-height: 1.2; cursor: text;
   font-family: Helvetica, Arial, sans-serif; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
-.texto-anot::selection { background: color-mix(in srgb, #3584e4 13%, transparent); color: transparent; }
+.texto-anot::selection { background: rgba(53, 132, 228, .13); color: transparent; }
 #lienzo.an-herr .texto-anot, #lienzo.an-dib .texto-anot, #lienzo.an-moviendo .texto-anot, #lienzo.an-moviendo .nota-pdf { pointer-events: none; }
 .textLayer .resalte { background: rgba(255, 213, 0, .55); border-radius: 2px; }
 /* barra de 4 grupos: abajo en el móvil */
@@ -973,6 +973,8 @@ html:is(.con-teclado, .solo-teclado) .campo :is(select, input[role="switch"]):fo
 #tec-ayuda kbd, #pres kbd { font: inherit; font-size: .82rem; padding: 1px 6px; border: 1px solid var(--borde); border-radius: 6px; background: var(--fondo); }
 /* puntero de teclado para dibujar, escribir y poner notas (teclado.js, 0.8) */
 .tec-puntero { position: fixed; z-index: 30; width: 0; height: 0; pointer-events: none; }
+/* 3-dic: con una ventana encima (¿Guardar lo hecho?, enlace…) el punto y el nombre del color no la tapan */
+body:has(#dialogo:not([hidden])) .tec-puntero { visibility: hidden; }
 .tec-puntero i { position: absolute; left: -8px; top: -8px; width: 16px; height: 16px; border-radius: 50%; background: var(--pc, #3584e4);
   border: 2px solid #fff; box-shadow: 0 0 0 1.5px #241f31, 0 1px 4px rgba(0,0,0,.35); box-sizing: border-box; }
 .tec-puntero[data-g="0"] i { transform: scale(.75); }

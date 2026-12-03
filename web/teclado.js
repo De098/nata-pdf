@@ -723,10 +723,14 @@ const Teclado = (() => {
     const hecho = (window.anotTeclado && window.anotTeclado.hayTinta()) || (hist.atras.length ? hist.atras[hist.atras.length - 1] : null) !== marcador;
     if (!hecho) { soltarHerr(); return; }
     saliendo = true;
+    // 3-dic: el punto y el nombre del color («Amarillo») quedaban encima de la ventana y tapaban el botón del medio:
+    // se esconden mientras se pregunta y vuelven si se sigue dibujando
+    pt.div.hidden = true;
     const r = await dialogo({ titulo: t("tcPunteroGuardar"), texto: t("tcPunteroGuardarTexto"), botones: [
       { texto: t("descartar"), valor: "no", clase: "peligro" }, { texto: t("tcSeguir"), valor: null }, { texto: t("guardar"), valor: "si", clase: "primario" }] });
     saliendo = false;
     if (!pt) return;
+    pt.div.hidden = false;
     if (r.boton === "si") { if (window.vaciarAnotar) await window.vaciarAnotar(); soltarHerr(); aviso(t("tcPunteroGuardado")); return; }
     if (r.boton !== "no") { area().focus({ preventScroll: true }); return; }   // seguir dibujando
     if (window.anotTeclado) window.anotTeclado.tirarTinta();
@@ -748,14 +752,18 @@ const Teclado = (() => {
   }
   /** anotar.js: ha cambiado la herramienta (o se ha salido de Anotar). */
   window.alCambiarHerrAnotar = h => {
+    if (h !== quitadoRaton) quitadoRaton = null;   // otra herramienta (o ninguna): el puntero de teclado vuelve a valer
     if (!encendido() || pantalla() !== "visor" || !Visor.abierto()) { acabarPuntero(); return; }
+    if (h && h === quitadoRaton) return;   // 3-dic: se está usando con el ratón; antes el puntero volvía tras cada trazo
     if (h && CON_PUNTERO.includes(h)) {
       if (!pt || pt.herr !== h) setTimeout(() => { const a = window.herrAnotarActual && window.herrAnotarActual(); if (a === h) empezarPuntero(h); }, 0);
       else pintarPuntero();
     } else acabarPuntero();
   };
   // con el ratón de verdad el puntero de teclado se esconde (la herramienta sigue puesta y se usa con el ratón)
-  document.addEventListener("pointerdown", e => { if (pt && e.isTrusted && e.pointerType === "mouse") acabarPuntero(); }, true);
+  // (y no vuelve a salir hasta que se cambia de herramienta o se vuelve a elegir la misma)
+  let quitadoRaton = null;
+  document.addEventListener("pointerdown", e => { if (pt && e.isTrusted && e.pointerType === "mouse") { quitadoRaton = pt.herr; acabarPuntero(); } }, true);
 
   // ---------------------------------------------------------------- 6. lista de atajos (?)
   function teclas() { const p = t("tcTeclas").split("|"); return { may: p[0], intro: p[1], supr: p[2], ini: p[3], fin: p[4], esp: p[5], flechas: p[6] }; }

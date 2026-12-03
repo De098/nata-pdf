@@ -2,6 +2,13 @@
 
 Lector y editor de PDF, libre (GPL-3.0), para Android y PC. Sin internet, sin cuentas, sin rastreo.
 
+[![Descargar APK](https://img.shields.io/github/v/release/De098/nata-pdf?label=Descargar%20APK&logo=android&style=for-the-badge)](https://github.com/De098/nata-pdf/releases/latest)
+[![Obtainium](https://img.shields.io/badge/Obtainium-actualizaciones%20autom%C3%A1ticas-5a4fcf?style=for-the-badge)](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/De098/nata-pdf)
+
+Descarga el `.apk` de la última versión (en **Assets**) y ábrelo en el móvil. Con [Obtainium](https://github.com/ImranR98/Obtainium)
+se instala y se actualiza sola: pulsa el segundo botón desde el móvil o añade `https://github.com/De098/nata-pdf`.
+Para el ordenador (Linux, Windows y Mac), los instaladores están en la misma página de la versión, en **Assets**.
+
 **Versión 0.2:** visor con zoom, búsqueda y selección de texto; organizar páginas, anotar, firmar y rellenar formularios,
 convertir y crear PDF, con deshacer y rehacer. En el ordenador, pestañas para varios documentos.
 

@@ -943,6 +943,15 @@ const Visor = (() => {
 
     // Ctrl + rueda (PC) y pellizco del touchpad (llega como rueda con Ctrl): transformación continua y se confirma
     // 150 ms después de la última vuelta; como el punto ya está fijado no hay salto al confirmar.
+    // Sin Ctrl, en un PDF fuera de la vista de libro: la rueda NO mueve de lado (ni el desplazamiento automático con
+    // Ctrl + botón central, ni el touchpad en diagonal); de lado solo con la barra de abajo. Se aprovecha lo vertical y
+    // no sube al gesto de atrás/adelante de app.js, que si no saltaría a Inicio o a otra pestaña.
+    cont.addEventListener("wheel", e => {
+      if (e.ctrlKey || !e.deltaX || modo !== "pdf" || enLibro()) return;
+      e.preventDefault(); e.stopPropagation();
+      const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? cont.clientHeight : 1;
+      if (e.deltaY) cont.scrollTop += e.deltaY * k;
+    }, { passive: false });
     cont.addEventListener("wheel", e => {
       if (!e.ctrlKey || !P.length) return;
       e.preventDefault();

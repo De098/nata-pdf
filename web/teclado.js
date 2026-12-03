@@ -217,6 +217,12 @@ const Teclado = (() => {
       const l = compactar(enfocablesZona(zs[zi]), act), i = l.indexOf(act), j = i + (atras ? -1 : 1);
       if (i >= 0 && j >= 0 && j < l.length) { enfocar(l[j]); return true; }
     }
+    // visor: Mayús+Tab desde la fila de arriba para en la pestaña Inicio antes de dar la vuelta (3-dic, lo pidió D): así, yendo
+    // hacia atrás, se llega a Inicio para cambiar de PDF (Intro la abre). Solo hacia atrás: con Tab hacia delante no se para ahí
+    if (atras && !saltarZona && zi >= 0 && pantalla() === "visor" && zs[zi].s.startsWith("#pestanas")) {
+      const ini = document.querySelector("#pestanas .pt-ini");
+      if (ini && visible(ini) && act !== ini) { enfocar(ini); return true; }
+    }
     let k;
     if (zi < 0) { const d = zs.findIndex(z => z.tipo === "doc"); k = d >= 0 ? d : (atras ? zs.length - 1 : 0); }
     else {

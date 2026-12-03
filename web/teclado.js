@@ -805,8 +805,25 @@ const Teclado = (() => {
   // haría su Tab normal (miniatura a miniatura, o a sitios que no se ven: el «Tab perdido»)
   const esTab = e => e.key === "Tab" || e.key === "ISO_Left_Tab" || e.keyCode === 9;
 
+  /** Re/Av Pág mueven el PDF estés donde estés en el visor (barras, miniaturas, paneles, búsqueda), con el modo teclado
+   *  y sin él, y sin quitar el foco de donde está (3-dic, lo pidió D). No en ventanas encima, en la rejilla de Organizar,
+   *  en textos de varias líneas ni en desplegables, que usan esas teclas para lo suyo. */
+  function pasarPagina(e) {
+    const k = e.key; if (k !== "PageDown" && k !== "PageUp") return false;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return false;
+    if (letras || capa() || !$("ajustes").hidden || pantalla() !== "visor" || !Visor.abierto()) return false;
+    const act = document.activeElement;
+    const enDoc = !act || act === document.body || act === area() || (act.closest && act.closest("#area"));
+    if (enDoc && encendido()) return false;   // en el documento con el modo teclado: lo de siempre (teclaDocumento, cursor)
+    if (act && (act.isContentEditable || /^(TEXTAREA|SELECT)$/.test(act.tagName) || (act.matches && act.matches(".org-pag")))) return false;
+    if (cursor) salirCursor(true);   // el foco ya no está en el documento: fuera el cursor, como con cualquier otra tecla
+    desplazar(k === "PageDown" ? pantallaDoc() : -pantallaDoc());
+    return true;
+  }
+
   document.addEventListener("keydown", e => {
     if (e.isComposing || ocupado()) return;
+    if (pasarPagina(e)) { usado(e); return; }
     const act = document.activeElement, k = e.key;
     const mod = e.ctrlKey || e.metaKey || e.altKey;
     if (!encendido()) {   // sin el modo teclado: solo los atajos con Ctrl y las filas de Recientes

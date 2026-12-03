@@ -199,8 +199,10 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 /* el azul del navegador sale span a span (alturas distintas, rayas y huecos): se esconde y visor.js lo pinta por renglones */
 .textLayer ::selection, .textLayer span::selection { background: transparent; }
 .textLayer:is([data-main-rotation="90"], [data-main-rotation="270"]) ::selection { background: color-mix(in srgb, #3584e4 13%, transparent); }
-.sel-pintada { position: absolute; inset: 0; pointer-events: none; user-select: none; -webkit-user-select: none; mix-blend-mode: multiply; }
-.sel-pintada > div { position: absolute; background: #e6effb; }   /* multiplicar: la letra sigue igual de negra */
+/* sin mix-blend-mode: en gráficas viejas (Intel HD 4000, WebKitGTK por GPU) la mezcla «multiplicar» sale opaca y la selección
+   tapa la letra. Este azul al 13 % da en blanco el mismo tono que antes (#e6effb) y la letra negra queda casi igual de negra */
+.sel-pintada { position: absolute; inset: 0; pointer-events: none; user-select: none; -webkit-user-select: none; }
+.sel-pintada > div { position: absolute; background: color-mix(in srgb, #3584e4 13%, transparent); }
 .textLayer .endOfContent { display: block; position: absolute; top: 100%; right: 0; bottom: 0; left: 0; z-index: 0; cursor: default; user-select: none; -webkit-user-select: none; }
 .textLayer.selecting .endOfContent { top: 0; }   /* mientras se arrastra tapa el blanco: la selección no salta (visor.js) */
 /* páginas giradas: la capa de texto gira con la página (reglas de pdf.js) */

@@ -1,0 +1,1 @@
+The tools are here: organise pages (reorder, rotate, delete, extract, split), annotate (highlight, draw, text, notes, shapes), sign and fill forms, and convert (PDF to images, extract text, compress, merge PDFs, PDF from images). Undo and redo everywhere. Smoother viewer. PDFs opened from Brave, WhatsApp and other apps can be saved and reopened from Recent files.

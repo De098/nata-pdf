@@ -1,0 +1,23 @@
+Nata PDF es un lector y editor de PDF libre. Funciona entero en el móvil: no tiene permiso de internet, no pide cuenta y no rastrea nada.
+
+<b>Leer</b>
+<ul>
+<li>Abre PDF e imágenes, con lista de recientes.</li>
+<li>Zoom con los dedos, búsqueda y selección de texto.</li>
+<li>Panel de miniaturas para saltar de página.</li>
+</ul>
+
+<b>Editar</b>
+<ul>
+<li>Organizar: reordenar, girar, borrar, extraer y dividir páginas.</li>
+<li>Anotar: resaltar, subrayar, tachar, dibujar, texto, notas y formas, guardadas como anotaciones PDF de verdad.</li>
+<li>Firmar y rellenar: formularios, firmas dibujadas guardadas, fecha y marcas ✓/✗.</li>
+<li>Convertir y crear: PDF a imágenes, sacar el texto, blanco y negro, comprimir, unir varios PDF y PDF desde imágenes.</li>
+<li>Deshacer y rehacer en todas las herramientas.</li>
+</ul>
+
+En castellano, inglés, francés, catalán, alemán, italiano y portugués.
+
+También hay versión para ordenador (Linux, Windows y Mac) en GitHub.
+
+Código libre con licencia GPL-3.0. Usa pdf.js (Apache-2.0).

@@ -9,7 +9,8 @@
 "use strict";
 
 const ABAJO = 0.25, ARRIBA = 0.9;   // la «casilla» de una línea va de -0,25 a 0,9 veces el tamaño sobre la línea base (rasgos que bajan y acentos)
-const ESC = 2;                      // la página se pinta a 2 px por punto para sacar colores y comprobar dónde hay tinta
+const ESC = 2;                      // la página se pinta a 2 px por punto (menos si es enorme) para sacar colores y ver dónde hay tinta
+const MAX_PX = 8e6;                 // tope de píxeles de esa copia: equipos flojos y planos grandes
 const MIN_REDUCCION = 0.8;          // si el texto nuevo no cabe, la letra se reduce hasta el 80 %
 const HUECO_LINEA = 2.5;            // un hueco mayor (veces el tamaño) parte la línea en dos
 
@@ -33,10 +34,15 @@ const mult = (m, n) => [m[0] * n[0] + m[2] * n[1], m[1] * n[0] + m[3] * n[1], m[
   m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5]];
 
 /** Pinta la página (sin tocar el visor) y lee su texto. Devuelve {p, vp, items, cv, cx}; los items llevan su caja visible en puntos de la página vista. */
+let cache = null;                   // la última página leída {d, pag, P}: tocar varias líneas seguidas no la vuelve a pintar
 async function leerPagina(pag) {
   const d = Visor.documento(); if (!d) return null;
+  if (cache && cache.d === d && cache.pag === pag) return cache.P;   // tras editarDoc el documento de pdf.js es otro: se relee
+  cache = null;
   const p = await d.getPage(pag + 1);
-  const vp = p.getViewport({ scale: 1 }), v2 = p.getViewport({ scale: ESC });
+  const vp = p.getViewport({ scale: 1 });
+  const esc = Math.min(ESC, Math.sqrt(MAX_PX / Math.max(1, vp.width * vp.height)));
+  const v2 = p.getViewport({ scale: esc });
   const cv = document.createElement("canvas");
   cv.width = Math.max(1, Math.ceil(v2.width)); cv.height = Math.max(1, Math.ceil(v2.height));
   const cx = cv.getContext("2d", { alpha: false, willReadFrequently: true });
@@ -59,31 +65,43 @@ async function leerPagina(pag) {
     items.push({ idx, str: it.str, T, u, v, s, w, fontName: it.fontName, horiz,
       x: M[4], y: M[5], caja: [x0, y0, x1, y1] });   // x, y: origen de la línea base en la página vista (pt)
   });
-  return { p, vp, items, cv, cx, styles: tc.styles || {} };
+  const P = { p, vp, items, cv, cx, esc, styles: tc.styles || {} };
+  cache = { d, pag, P };
+  return P;
 }
 
 const area = c => Math.max(0, c[2] - c[0]) * Math.max(0, c[3] - c[1]);
 const inter = (a, b) => [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])];
 
 /** ¿Hay tinta (algo distinto del fondo de alrededor) en la caja de este item? */
-function hayTinta(P, caja) {
-  const x0 = Math.max(0, Math.floor(caja[0] * ESC)), y0 = Math.max(0, Math.floor(caja[1] * ESC));
-  const x1 = Math.min(P.cv.width, Math.ceil(caja[2] * ESC)), y1 = Math.min(P.cv.height, Math.ceil(caja[3] * ESC));
+function hayTinta(P, caja, fuera = []) {
+  const x0 = Math.max(0, Math.floor(caja[0] * P.esc)), y0 = Math.max(0, Math.floor(caja[1] * P.esc));
+  const x1 = Math.min(P.cv.width, Math.ceil(caja[2] * P.esc)), y1 = Math.min(P.cv.height, Math.ceil(caja[3] * P.esc));
   if (x1 - x0 < 1 || y1 - y0 < 1) return false;
   const im = P.cx.getImageData(x0, y0, x1 - x0, y1 - y0).data;
   const bg = colorFondo(P, caja, true);
   let n = 0;
-  for (let k = 0; k < im.length; k += 4) if (dist(im[k], im[k + 1], im[k + 2], bg) > 90) { if (++n >= 3) return true; }
+  const w = x1 - x0, e = P.esc;
+  for (let k = 0; k < im.length; k += 4) {
+    if (dist(im[k], im[k + 1], im[k + 2], bg) <= 90) continue;
+    const px = (x0 + (k >> 2) % w) / e, py = (y0 + Math.floor((k >> 2) / w)) / e;
+    if (fuera.some(c => px >= c[0] && px <= c[2] && py >= c[1] && py <= c[3])) continue;   // tinta de otro item que va encima
+    if (++n >= 3) return true;
+  }
   return false;
 }
-/** Un item está tapado si otro posterior (se dibuja después, encima) lo cubre en más de la mitad, o si en su sitio no se ve nada. */
+/** Un item está tapado si otro posterior (se dibuja después, encima) lo cubre en más de la mitad, o si en su sitio no se ve
+ *  tinta propia (sin contar la de los items posteriores: una edición nuestra más corta deja la línea vieja tapada con su texto encima). */
 function visible(P, it) {
+  if (it.vis !== undefined) return it.vis;
+  const encima = [];
   for (const o of P.items) {
     if (o.idx <= it.idx) continue;
     const i = inter(it.caja, o.caja);
-    if (area(i) > 0.5 * area(it.caja)) return false;
+    if (area(i) > 0.5 * area(it.caja)) return (it.vis = false);
+    if (area(i) > 0) encima.push(o.caja);
   }
-  return !it.str.trim() || hayTinta(P, it.caja);
+  return (it.vis = !it.str.trim() || hayTinta(P, it.caja, encima));
 }
 
 // ---------------------------------------------------------------- colores
@@ -91,8 +109,8 @@ const dist = (r, g, b, c) => Math.abs(r - c[0]) + Math.abs(g - c[1]) + Math.abs(
 /** Color de fondo de una caja: el más repetido en su borde (un anillo de 1 px justo por fuera). */
 function colorFondo(P, caja, _) {
   const W = P.cv.width, H = P.cv.height;
-  const x0 = Math.max(0, Math.floor(caja[0] * ESC) - 2), y0 = Math.max(0, Math.floor(caja[1] * ESC) - 2);
-  const x1 = Math.min(W - 1, Math.ceil(caja[2] * ESC) + 2), y1 = Math.min(H - 1, Math.ceil(caja[3] * ESC) + 2);
+  const x0 = Math.max(0, Math.floor(caja[0] * P.esc) - 2), y0 = Math.max(0, Math.floor(caja[1] * P.esc) - 2);
+  const x1 = Math.min(W - 1, Math.ceil(caja[2] * P.esc) + 2), y1 = Math.min(H - 1, Math.ceil(caja[3] * P.esc) + 2);
   const cuenta = new Map();
   const mirar = (im, n) => {
     for (let k = 0; k < n; k++) {
@@ -113,8 +131,8 @@ function colorFondo(P, caja, _) {
 }
 /** Color del texto: la media de los píxeles más alejados del fondo dentro de la caja. */
 function colorTexto(P, caja, bg) {
-  const x0 = Math.max(0, Math.floor(caja[0] * ESC)), y0 = Math.max(0, Math.floor(caja[1] * ESC));
-  const x1 = Math.min(P.cv.width, Math.ceil(caja[2] * ESC)), y1 = Math.min(P.cv.height, Math.ceil(caja[3] * ESC));
+  const x0 = Math.max(0, Math.floor(caja[0] * P.esc)), y0 = Math.max(0, Math.floor(caja[1] * P.esc));
+  const x1 = Math.min(P.cv.width, Math.ceil(caja[2] * P.esc)), y1 = Math.min(P.cv.height, Math.ceil(caja[3] * P.esc));
   const claro = (bg[0] + bg[1] + bg[2]) / 3 > 127, defecto = claro ? [0, 0, 0] : [255, 255, 255];
   if (x1 - x0 < 1 || y1 - y0 < 1) return defecto;
   const im = P.cx.getImageData(x0, y0, x1 - x0, y1 - y0).data;

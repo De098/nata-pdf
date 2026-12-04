@@ -127,7 +127,7 @@ const TEXTOS = {
     o_normal: "Normal", o_grande: "Grande", o_muyGrande: "Muy grande",
     o_auto: "Automático", o_pequena: "Pequeña",   // Ajustes → tema y letra con botones, como Recordatorios
     aj_tema_nota: "Automático: claro u oscuro según el sistema.", aj_letra_nota: "Agranda toda la app a la vez, también los botones.",
-    o_inicio: "Inicio", o_ultimo: "Último documento", o_ancho: "Ajustar al ancho", o_pagina: "Página entera",
+    o_inicio: "Inicio", o_ultimo: "Último documento", o_ancho: "Ajustar al ancho", o_pagina: "Página entera", aj_f11: "Tecla F11", o_f11Todo: "Pantalla completa: solo el documento", o_f11Ventana: "Pantalla completa: con las barras de la app", vcMenu: "Ventana a pantalla completa", vcSalir: "Salir de la ventana a pantalla completa",
     borrarTitulo: "Borrar recientes", borrarTexto: "Se quitarán todos los archivos de la lista. Los archivos no se borran.", borrar: "Borrar",
     borrada: "Lista borrada.",
     // bandeja de herramientas (se rellenarán en próximas versiones)
@@ -435,7 +435,7 @@ const TEXTOS = {
     o_normal: "Normal", o_grande: "Large", o_muyGrande: "Extra large",
     o_auto: "Auto", o_pequena: "Small",   // Ajustes → tema y letra con botones, como Recordatorios
     aj_tema_nota: "Auto: light or dark to match your system.", aj_letra_nota: "Scales the whole app at once, buttons included.",
-    o_inicio: "Home", o_ultimo: "Last document", o_ancho: "Fit width", o_pagina: "Whole page",
+    o_inicio: "Home", o_ultimo: "Last document", o_ancho: "Fit width", o_pagina: "Whole page", aj_f11: "F11 key", o_f11Todo: "Full screen: document only", o_f11Ventana: "Full screen: keep the app’s bars", vcMenu: "Window full screen", vcSalir: "Exit window full screen",
     borrarTitulo: "Clear recents", borrarTexto: "All files will be removed from the list. The files themselves are not deleted.", borrar: "Clear",
     borrada: "List cleared.",
     // organizar páginas y guardar
@@ -754,7 +754,7 @@ const TEXTOS = {
     o_normal: "Normale", o_grande: "Grande", o_muyGrande: "Très grande",
     o_auto: "Auto", o_pequena: "Petite",   // Ajustes → tema y letra con botones, como Recordatorios
     aj_tema_nota: "Auto : clair ou sombre, comme le système.", aj_letra_nota: "Agrandit toute l’appli d’un coup, boutons compris.",
-    o_inicio: "Accueil", o_ultimo: "Dernier document", o_ancho: "Ajuster à la largeur", o_pagina: "Page entière",
+    o_inicio: "Accueil", o_ultimo: "Dernier document", o_ancho: "Ajuster à la largeur", o_pagina: "Page entière", aj_f11: "Touche F11", o_f11Todo: "Plein écran : document seul", o_f11Ventana: "Plein écran : avec les barres de l’app", vcMenu: "Fenêtre en plein écran", vcSalir: "Quitter la fenêtre en plein écran",
     borrarTitulo: "Vider les récents", borrarTexto: "Tous les fichiers seront retirés de la liste. Les fichiers eux-mêmes ne sont pas supprimés.", borrar: "Vider",
     borrada: "Liste vidée.",
     // organizar páginas y guardar
@@ -1052,7 +1052,7 @@ const TEXTOS = {
     o_normal: "Normal", o_grande: "Gran", o_muyGrande: "Molt gran",
     o_auto: "Automàtic", o_pequena: "Petita",   // Ajustes → tema y letra con botones, como Recordatorios
     aj_tema_nota: "Automàtic: clar o fosc segons el sistema.", aj_letra_nota: "Fa més gran o més petita tota l’app alhora, botons inclosos.",
-    o_inicio: "Inici", o_ultimo: "L’últim document", o_ancho: "Ajusta a l’amplada", o_pagina: "Pàgina sencera",
+    o_inicio: "Inici", o_ultimo: "L’últim document", o_ancho: "Ajusta a l’amplada", o_pagina: "Pàgina sencera", aj_f11: "Tecla F11", o_f11Todo: "Pantalla completa: només el document", o_f11Ventana: "Pantalla completa: amb les barres de l’app", vcMenu: "Finestra a pantalla completa", vcSalir: "Surt de la finestra a pantalla completa",
     borrarTitulo: "Buida els recents", borrarTexto: "Es trauran tots els fitxers de la llista. Els fitxers no s’esborren.", borrar: "Buida",
     borrada: "S’ha buidat la llista.",
     // organizar páginas y guardar
@@ -1350,7 +1350,7 @@ const TEXTOS = {
     o_normal: "Normal", o_grande: "Groß", o_muyGrande: "Sehr groß",
     o_auto: "Automatisch", o_pequena: "Klein",   // Ajustes → tema y letra con botones, como Recordatorios
     aj_tema_nota: "Automatisch: hell oder dunkel wie das System.", aj_letra_nota: "Vergrößert die ganze App auf einmal, Schaltflächen inklusive.",
-    o_inicio: "Startseite", o_ultimo: "Letztes Dokument", o_ancho: "An Breite anpassen", o_pagina: "Ganze Seite",
+    o_inicio: "Startseite", o_ultimo: "Letztes Dokument", o_ancho: "An Breite anpassen", o_pagina: "Ganze Seite", aj_f11: "Taste F11", o_f11Todo: "Vollbild: nur das Dokument", o_f11Ventana: "Vollbild: mit den Leisten der App", vcMenu: "Fenster im Vollbild", vcSalir: "Fenster-Vollbild beenden",
     borrarTitulo: "Liste leeren", borrarTexto: "Alle Einträge verschwinden aus der Liste. Die Dateien selbst bleiben erhalten.", borrar: "Leeren",
     borrada: "Liste geleert.",
     // organizar páginas y guardar
@@ -1648,7 +1648,7 @@ const TEXTOS = {
     o_normal: "Normale", o_grande: "Grande", o_muyGrande: "Molto grande",
     o_auto: "Automatico", o_pequena: "Piccolo",   // Ajustes → tema y letra con botones, como Recordatorios
     aj_tema_nota: "Automatico: chiaro o scuro come il sistema.", aj_letra_nota: "Ingrandisce tutta l’app insieme, pulsanti compresi.",
-    o_inicio: "Home", o_ultimo: "Ultimo documento", o_ancho: "Adatta alla larghezza", o_pagina: "Pagina intera",
+    o_inicio: "Home", o_ultimo: "Ultimo documento", o_ancho: "Adatta alla larghezza", o_pagina: "Pagina intera", aj_f11: "Tasto F11", o_f11Todo: "Schermo intero: solo il documento", o_f11Ventana: "Schermo intero: con le barre dell’app", vcMenu: "Finestra a schermo intero", vcSalir: "Esci dalla finestra a schermo intero",
     borrarTitulo: "Svuota i recenti", borrarTexto: "Tutti i file verranno tolti dall’elenco. I file in sé non vengono eliminati.", borrar: "Svuota",
     borrada: "Elenco svuotato.",
     // organizar páginas y guardar
@@ -1947,7 +1947,7 @@ const TEXTOS = {
     o_normal: "Normal", o_grande: "Grande", o_muyGrande: "Muito grande",
     o_auto: "Automático", o_pequena: "Pequeno",   // Ajustes → tema y letra con botones, como Recordatorios
     aj_tema_nota: "Automático: claro ou escuro, como o sistema.", aj_letra_nota: "Aumenta ou reduz toda a app de uma vez, botões incluídos.",
-    o_inicio: "Início", o_ultimo: "Último documento", o_ancho: "Ajustar à largura", o_pagina: "Página inteira",
+    o_inicio: "Início", o_ultimo: "Último documento", o_ancho: "Ajustar à largura", o_pagina: "Página inteira", aj_f11: "Tecla F11", o_f11Todo: "Ecrã inteiro: só o documento", o_f11Ventana: "Ecrã inteiro: com as barras da app", vcMenu: "Janela em ecrã inteiro", vcSalir: "Sair da janela em ecrã inteiro",
     borrarTitulo: "Limpar recentes", borrarTexto: "Todos os ficheiros saem da lista. Os ficheiros em si não são apagados.", borrar: "Limpar",
     borrada: "Lista limpa.",
     // organizar páginas y guardar

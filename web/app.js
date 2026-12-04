@@ -113,7 +113,7 @@ const ICO = (() => {
 const ic = (nombre, clase = "") => `<span class="ico ${clase}">${ICO[nombre]}</span>`;
 
 // ---------------------------------------------------------------- ajustes (localStorage)
-const AJ_DEF = { idioma: "sistema", tema: "claro", letra: "normal", alAbrir: "inicio", nRecientes: "10", tamAbrir: "ancho", pantalla: false, barra: "recordar", barraOri: "horizontal", pestanas: true, hojaOscura: false, libro: false, libroPortada: true, libroRtl: false, equipoLento: null, recordarCert: false, soloTeclado: false };
+const AJ_DEF = { idioma: "sistema", tema: "claro", letra: "normal", alAbrir: "inicio", nRecientes: "10", tamAbrir: "ancho", pantalla: false, barra: "recordar", barraOri: "horizontal", pestanas: true, hojaOscura: false, libro: false, libroPortada: true, libroRtl: false, equipoLento: null, recordarCert: false, soloTeclado: false, f11: "todo" };
 let AJ = { ...AJ_DEF };
 function cargarAjustes() { try { AJ = { ...AJ_DEF, ...JSON.parse(localStorage.getItem("nata.ajustes") || "{}") }; } catch (e) { AJ = { ...AJ_DEF }; } }
 function guardarAjustes() { try { localStorage.setItem("nata.ajustes", JSON.stringify(AJ)); } catch (e) { /* sin almacenamiento */ } }
@@ -205,6 +205,7 @@ document.addEventListener("keydown", e => {
 // ---------------------------------------------------------------- menú desplegable
 let cierraMenu = null, menuBoton = null;   // menuBoton: el botón que abrió el menú que está a la vista
 let enCompleta = false, tCompletaX = 0;   // pantalla completa del visor (más abajo)
+let ventanaCompleta = false;               // F11 en modo «ventana» (Ajustes): ventana a pantalla completa con las barras de la app
 /** Menú junto a un botón. items: [{texto, icono, accion, desactivado, clase}] o "sep".
  *  enPunto: el menú sale con la esquina de arriba a la izquierda en el «botón» (clic derecho: un rectángulo de 0×0 en el ratón). */
 function menu(boton, items, enPunto) {
@@ -665,7 +666,8 @@ function pantallaCompletaVisor(si) {
   document.body.classList.toggle("completa", si);
   if (si) { cerrarMenu(); if (!$("vbuscar").hidden) cerrarBusqueda(); contarUso("completa"); mostrarSalirCompleta(); }
   else { clearTimeout(tCompletaX); $("cpsalir").classList.remove("ver"); }
-  Plataforma.pantallaCompleta(si);
+  if (!$("visor").hidden) Visor.fijar();   // al agrandarse la hoja se sigue en la misma página (y al salir, igual)
+  Plataforma.pantallaCompleta(si || ventanaCompleta);   // al salir, si la ventana ya estaba a pantalla completa con F11, sigue así
   setTimeout(() => { if (!$("visor").hidden) Visor.relayout(); }, 60);
   setTimeout(() => { if (!$("visor").hidden) Visor.relayout(); }, 400);   // la ventana tarda un poco en cambiar de tamaño
   $("area").focus({ preventScroll: true });
@@ -676,10 +678,32 @@ function mostrarSalirCompleta() {
   clearTimeout(tCompletaX); tCompletaX = setTimeout(() => $("cpsalir").classList.remove("ver"), 2500);
 }
 $("cpsalir").onclick = () => pantallaCompletaVisor(false);
+/** F11 con «Tecla F11» en «con las barras de la app» (Ajustes): solo la ventana va a pantalla completa (sin las barras del
+ *  sistema); cabecera, pestañas, herramientas y paneles se quedan. Vale en cualquier pantalla de la app, como en otros programas. */
+function ventanaCompletaApp(si) {
+  si = !!si;
+  if (si === ventanaCompleta) return;
+  ventanaCompleta = si;
+  const visor = !$("visor").hidden;
+  if (visor) Visor.fijar();
+  Plataforma.pantallaCompleta(si || enCompleta);
+  if (visor) { setTimeout(() => { if (!$("visor").hidden) Visor.relayout(); }, 60); setTimeout(() => { if (!$("visor").hidden) Visor.relayout(); }, 400); }
+}
+/** ¿Tiene que seguir la ventana a pantalla completa? (al salir de la presentación) */
+const completaDeseada = () => enCompleta || ventanaCompleta;
+document.addEventListener("keydown", e => {
+  if (e.key !== "F11" || AJ.f11 !== "ventana" || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (cierraMenu || cierraDialogo || cierraPaleta || Presentacion.abierta()) return;
+  e.preventDefault();
+  if (enCompleta) { pantallaCompletaVisor(false); return; }   // la total (puesta desde el menú) también se quita con F11
+  ventanaCompletaApp(!ventanaCompleta);
+});
 $("visor").addEventListener("pointermove", e => { if (e.pointerType === "mouse") mostrarSalirCompleta(); });
 $("visor").addEventListener("pointerdown", () => mostrarSalirCompleta());
 document.addEventListener("fullscreenchange", () => {   // navegador: si sale con su propia tecla, se sale también del modo
-  if (!document.fullscreenElement && enCompleta && !Presentacion.abierta()) pantallaCompletaVisor(false);
+  if (document.fullscreenElement || Presentacion.abierta()) return;
+  ventanaCompleta = false;
+  if (enCompleta) pantallaCompletaVisor(false);
 });
 
 // Clic derecho encima del documento (solo ratón; el dedo sigue con lo de siempre): copiar, pantalla completa, presentación.
@@ -881,6 +905,8 @@ function pintarAjustesYa() {
       campo("tamAbrir", "aj_tamAbrir", [["ancho", t("o_ancho")], ["pagina", t("o_pagina")]]) +
       campo("barra", "aj_barra", [["sitio", t("o_barraSitio")], ["recordar", t("o_barraRecordar")]]).replace('class="campo"', 'class="campo solo-pc"') +   // solo en el PC
       campo("barraOri", "aj_barraOri", [["horizontal", t("o_horizontal")], ["vertical", t("o_vertical")]]).replace('class="campo"', 'class="campo solo-pc"') +
+      // F11: pantalla completa total (solo el documento, lo habitual en lectores PDF) o solo la ventana, con las barras de la app
+      campo("f11", "aj_f11", [["todo", t("o_f11Todo")], ["ventana", t("o_f11Ventana")]]).replace('class="campo"', 'class="campo solo-pc"') +
       interruptor("pantalla", "aj_pantalla") + interruptor("hojaOscura", "hojaOscura") +
       // «Portada sola» y «De derecha a izquierda» solo cambian algo con la vista de libro puesta: sin ella no salen
       // (antes se podían tocar y no hacían nada, y parecía que no funcionaban)
@@ -1087,7 +1113,7 @@ function enlazar() {
   $("ezoom").onclick = () => Visor.zoomA100();
   document.addEventListener("keydown", e => {
     if ($("visor").hidden || !$("ajustes").hidden) return;
-    if (e.key === "F11" && !e.ctrlKey && !e.metaKey && !e.altKey && !cierraMenu && !cierraDialogo && !cierraPaleta && !Presentacion.abierta()) { e.preventDefault(); pantallaCompletaVisor(!enCompleta); }
+    if (e.key === "F11" && AJ.f11 !== "ventana" && !e.ctrlKey && !e.metaKey && !e.altKey && !cierraMenu && !cierraDialogo && !cierraPaleta && !Presentacion.abierta()) { e.preventDefault(); pantallaCompletaVisor(!enCompleta); }
     else if (e.key === "F5" && !e.ctrlKey && !e.metaKey && !e.altKey && !cierraMenu && !cierraDialogo && !cierraPaleta) { e.preventDefault(); Presentacion.abrir(); }
     else if ((e.ctrlKey || e.metaKey) && e.key === "f") { e.preventDefault(); abrirBusqueda(); }
     else if ((e.ctrlKey || e.metaKey) && (e.key === "+" || e.key === "=")) { e.preventDefault(); Visor.zoomMas(); }

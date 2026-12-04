@@ -779,7 +779,7 @@ const Teclado = (() => {
         ["Ctrl+" + K.may + "+S", "guardarCopia"], ["Ctrl+Z / Ctrl+Y", "tcAyDeshacer"], ["Ctrl+,", "ajustes"], ["Alt+← / Alt+→", "tcAyAtras"]]) +
       sec("tcSecDoc", [["J / K", "tcAyJK"], [K.esp + " / " + K.may + "+" + K.esp, "tcAyEspacio"], ["N / P", "tcAyNP"], [K.ini + " / " + K.fin, "tcAyIniFin"],
         ["G / Ctrl+G", "irPaginaTitulo"], ["+ / − / 0", "tcAyZoom"], ["A / E", "tcAyAjuste"], ["/ / Ctrl+F", "buscar"], ["I", "pcIndice"],
-        ["M · a-z", "tcMarcar"], ["' · a-z", "tcVolverMarca"], ["F11", "cpMenu"], ["F5", "prMenu"]]) +
+        ["M · a-z", "tcMarcar"], ["' · a-z", "tcVolverMarca"], ["F11", AJ.f11 === "ventana" ? "vcMenu" : "cpMenu"], ["F5", "prMenu"]]) +
       sec("tcSecHerr", [["1 … 7", "tcAyBarrita"]]) +
       sec("tcSecTexto", [["F7", "tcCursor"], [K.may + "+" + K.flechas, "tcAySelec"], ["Ctrl+" + K.flechas, "tcAyPalabras"], ["R / S / T", "tcAyRST"], ["C", "tcAyCopiar"],
         ["S / " + K.may + "+S", "tcAnotSig"], [K.intro, "tcAyMenuAnot"], [K.supr, "anBorrar"]]) +
@@ -819,7 +819,8 @@ const Teclado = (() => {
       ["entera", "ver", t("tcEntera"), "E", enVisor, () => Visor.ajustar("pagina")],
       ["zoom100", "ver", t("tcZoom100"), "0", enVisor, () => Visor.zoomA100()],
       ["buscar", "lupa", t("buscar"), "Ctrl+F", enVisor, () => abrirBusqueda()],
-      ["completa", "completa", t("cpMenu"), "F11", enVisor, () => pantallaCompletaVisor(true)],
+      ["completa", "completa", t("cpMenu"), AJ.f11 === "ventana" ? "" : "F11", enVisor, () => pantallaCompletaVisor(true)],   // con F11 en «ventana», la total va sin atajo
+      ["ventana", "completa", t(ventanaCompleta ? "vcSalir" : "vcMenu"), "F11", AJ.f11 === "ventana", () => ventanaCompletaApp(!ventanaCompleta)],
       ["presentacion", "presentacion", t("prMenu"), "F5", enVisor && esPdf, () => Presentacion.abrir()],
       ["cursor", "cursor", t("tcCursor"), "F7", enVisor && esPdf, () => entrarCursor()],
       ["anot", "notaan", t("tcAnotSig"), "S", enVisor && esPdf, () => recorrerAnot(1)],

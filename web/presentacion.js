@@ -37,6 +37,7 @@ const Presentacion = (() => {
     window.addEventListener("resize", alCambiarTam);
     document.addEventListener("fullscreenchange", alSalirCompleta);
     Plataforma.pantallaEncendida(true);
+    Visor.fijar();   // el visor de detrás se agranda con la ventana: que no cambie de página
     Plataforma.pantallaCompleta(true);
     // móvil: si la página es apaisada (diapositivas), se tumba la pantalla; al salir vuelve a girar libre
     Visor.documento().getPage(pag + 1).then(p => { const v = p.getViewport({ scale: 1 }); if (caja && v.width > v.height) Plataforma.orientacion("horizontal"); }).catch(() => {});
@@ -54,10 +55,11 @@ const Presentacion = (() => {
     clearTimeout(tOcultar);
     soltarTodas();
     caja.remove(); caja = lienzo = cuenta = null;
-    Plataforma.pantallaCompleta(typeof enCompleta !== "undefined" && enCompleta);   // si venía de «Pantalla completa», sigue así
+    // primero a la página a la que se llegó y se fija: la ventana cambia de tamaño después y no tiene que moverla
+    if (Visor.abierto()) { Visor.irA(Math.min(pag, Visor.total() - 1)); Visor.fijar(); }
+    Plataforma.pantallaCompleta(typeof completaDeseada === "function" && completaDeseada());   // si venía de pantalla completa (o F11), sigue así
     Plataforma.pantallaEncendida(!!AJ.pantalla);   // como estaba en el visor
     Plataforma.orientacion("libre");
-    if (Visor.abierto()) Visor.irA(Math.min(pag, Visor.total() - 1));
   }
 
   // ---------------------------------------------------------------- pintar
@@ -106,7 +108,7 @@ const Presentacion = (() => {
   }
 
   // navegador: si se sale de la pantalla completa con su propio Escape, se sale también de la presentación
-  function alSalirCompleta() { if (!document.fullscreenElement) { cerrar(); if (typeof enCompleta !== "undefined" && enCompleta) pantallaCompletaVisor(false); } }
+  function alSalirCompleta() { if (!document.fullscreenElement) { if (typeof ventanaCompleta !== "undefined") ventanaCompleta = false; cerrar(); if (typeof enCompleta !== "undefined" && enCompleta) pantallaCompletaVisor(false); } }
 
   let tTam = 0;
   function alCambiarTam() { clearTimeout(tTam); tTam = setTimeout(() => { if (caja) ir(pag); }, 150); }

@@ -29,6 +29,8 @@ const Visor = (() => {
   // (se mide por fuera, con la barra de desplazamiento: así que salga o se vaya la barra sí reajusta)
   let ref = { w: 0, h: 0, vw: 0, vh: 0 };
   let actual = 0, desde = 0, hasta = -1, pendiente = false;
+  const LECTURA = 0.33;                      // la página «actual» es la que cruza esta línea (fracción del alto de la vista)
+  let fijo = null;                           // ver fijar()
   let verGeom = 0;                           // sube cada vez que puede cambiar dónde están las páginas (las capas de Anotar se recolocan solo entonces)
   let cola = [], activos = 0;
   let tops = [], altoTotal = 0;
@@ -107,7 +109,7 @@ const Visor = (() => {
   /** Enlaza el visor con la página: contenedor con scroll, lienzo (donde van las páginas) y columna de miniaturas. */
   function iniciar(o) {
     cont = o.contenedor; lienzo = o.lienzo; minis = o.miniaturas || null; cb = o.alCambiar || {};
-    cont.addEventListener("scroll", () => { ultimoScroll = performance.now(); if (!pendiente && !gesto) { pendiente = true; requestAnimationFrame(() => { pendiente = false; actualizar(); }); } }, { passive: true });
+    cont.addEventListener("scroll", () => { ultimoScroll = performance.now(); clearTimeout(tRevisar); tRevisar = setTimeout(revisarVisibles, 600); if (!pendiente && !gesto) { pendiente = true; requestAnimationFrame(() => { pendiente = false; actualizar(); }); } }, { passive: true });
     gestos();
     if (minis) { let rafM = 0; minis.addEventListener("scroll", () => { if (!rafM) rafM = requestAnimationFrame(() => { rafM = 0; minisVisibles(); }); }, { passive: true }); }
     let anchoPrev = 0, altoPrev = 0, t = null, fx = null, cabia = false;
@@ -270,6 +272,7 @@ const Visor = (() => {
 
   /** Libera todo: se llama al volver al inicio. */
   function cerrar() {
+    fijo = null;
     if (anim) { cancelAnimationFrame(anim.raf); anim = null; }
     if (gesto) { clearTimeout(gesto.t); cancelAnimationFrame(gesto.raf); gesto = null; }
     if (lienzo) quitarPrevia();
@@ -360,6 +363,7 @@ const Visor = (() => {
   function recolocar(conservar, sinActualizar) {
     if (!P.length) return;
     let ancla = 0, frac = 0;
+    if (fijo && (performance.now() > fijo.hasta || fijo.n !== P.length)) fijo = null;
     if (conservar && tops.length) { ancla = paginaEn(cont.scrollTop); frac = (cont.scrollTop - tops[ancla]) / Math.max(1, P[ancla].ph || 1); }
     const e = esc(); let y = 0;
     // las páginas se centran: si al ancho disponible le sobra un número impar de píxeles, la página queda a medio
@@ -407,11 +411,24 @@ const Visor = (() => {
     arriba = MARGEN + libre;
     for (let i = 0; i < tops.length; i++) { tops[i] += arriba; if (filaTop !== tops) filaTop[i] += arriba; }
     altoTotal = alto + 2 * arriba; verGeom++;
-    if (conservar) { const y = tops[ancla] + frac * P[ancla].ph; if (Math.abs(cont.scrollTop - y) >= 1) cont.scrollTop = y; }
+    if (conservar) {
+      // justo tras fijar() (pantalla completa, presentación): se mantiene la línea de lectura, no el borde de arriba
+      const y = fijo ? Math.max(0, tops[fijo.i] + fijo.f * P[fijo.i].ph - LECTURA * cont.clientHeight) : tops[ancla] + frac * P[ancla].ph;
+      if (Math.abs(cont.scrollTop - y) >= 1) cont.scrollTop = y;
+    }
     // si cambió la escala, lo dibujado ya no vale (pero la imagen vieja se queda estirada hasta que llegue la nueva)
     P.forEach((p, i) => { if (p.vivo && (p.escDibujada !== e || p.anchoDibujado !== p.pw)) caducar(i); });
     if (!sinActualizar) actualizar();
     cb.zoom && cb.zoom(Math.round(zoom * 100));
+  }
+
+  /** La ventana va a cambiar de tamaño (pantalla completa, presentación): durante «ms» los cambios de tamaño mantienen el punto
+   *  del documento que está en la línea de lectura (la que decide la página «actual»), no el borde de arriba. Así, al agrandarse
+   *  la hoja, la página en la que estás sigue siendo la misma al entrar y al salir. */
+  function fijar(ms = 1500) {
+    if (!P.length || !tops.length || !cont.clientHeight) { fijo = null; return; }
+    const y = cont.scrollTop + LECTURA * cont.clientHeight, i = paginaEn(y);
+    fijo = { i, f: (y - tops[i]) / Math.max(1, P[i].ph), hasta: performance.now() + ms, n: P.length };
   }
 
   /** Índice de la página que contiene la posición y (en px de scroll); en la vista de libro, la primera de su fila. */
@@ -431,8 +448,8 @@ const Visor = (() => {
     const kp = pintarK(), kg = guardarK();
     desde = paginaEn(Math.max(0, y0 - kp * H)); hasta = finFila(paginaEn(y1 + kp * H));
     const gDesde = paginaEn(Math.max(0, y0 - kg * H)), gHasta = finFila(paginaEn(y1 + kg * H));
-    // la «actual» es la que cruza el primer tercio de la pantalla
-    const n = paginaEn(y0 + H * 0.33);
+    // la «actual» es la que cruza el primer tercio de la pantalla (la línea de lectura)
+    const n = paginaEn(y0 + H * LECTURA);
     if (n !== actual || cb.primera !== true) { actual = n; cb.primera = true; cb.pagina && cb.pagina(actual, P.length); soltarMarca(); }
     cb.mover && cb.mover();
     P.forEach((p, i) => {
@@ -489,7 +506,35 @@ const Visor = (() => {
     return n.x >= r.x && n.y >= r.y && n.x + n.w <= r.x + r.w && n.y + n.h <= r.y + r.h;
   }
 
+  /** Pinta la página i. Si falla por algo que no sea una cancelación nuestra (WebKit sin memoria para otro lienzo, el hilo de pdf.js
+   *  ocupado o cerrado…), la página NO se queda «pintada» en blanco para siempre: se marca sin pintar y se reintenta en un momento. */
   async function dibujar(i, refrescar, rehacer) {
+    const p = P[i];
+    p.dibujando = true;
+    try { await dibujarYa(i, refrescar, rehacer); }
+    catch (er) {
+      p.tarea = null;
+      if (!p.vivo) return;
+      if (!refrescar || !p.el.querySelector(":scope > canvas")) { p.vivo = false; p.token++; }   // sin nada que enseñar: a la cola otra vez
+      p.fallos = (p.fallos || 0) + 1;
+      if (p.fallos <= 6) setTimeout(() => { if (P[i] === p) actualizar(); }, 150 * p.fallos);
+    } finally { p.dibujando = false; }
+  }
+  /** Al pararse el desplazamiento: ninguna página a la vista se queda en blanco. Si alguna figura como pintada pero no tiene
+   *  lienzo ni se está pintando (un pintado perdido al saltar deprisa con Re/Av Pág), vuelve a la cola. */
+  let tRevisar = 0;
+  function revisarVisibles() {
+    tRevisar = 0;
+    if (!P.length || !cont.clientHeight || gesto || modo !== "pdf") return;
+    const a = paginaEn(cont.scrollTop), b = finFila(paginaEn(cont.scrollTop + cont.clientHeight));
+    let algo = false;
+    for (let i = a; i <= b; i++) {
+      const p = P[i];
+      if (p.vivo && !p.dibujando && !p.tarea && !p.refrescar && !p.el.querySelector(":scope > canvas:not(.baja)")) { p.vivo = false; p.token++; algo = true; }
+    }
+    if (algo) actualizar();
+  }
+  async function dibujarYa(i, refrescar, rehacer) {
     const p = P[i]; if (!refrescar) p.vivo = true;
     if (p.diferida && modo === "pdf") rehacer = true;   // tenía vistas previas de un cambio aplazado: se quitan al poner lo nuevo
     p.refrescar = false;
@@ -520,9 +565,10 @@ const Visor = (() => {
     cv.width = Math.max(1, Math.round(r.w * f)); cv.height = Math.max(1, Math.round(r.h * f));
     const sx = banda ? p.pw * f / vp.width : cv.width / vp.width, sy = banda ? p.ph * f / vp.height : cv.height / vp.height;
     p.tarea = page.render({ canvasContext: cv.getContext("2d", { alpha: false }), viewport: vp, transform: [sx, 0, 0, sy, -r.x * f, -r.y * f], background: "#fff" });
-    try { await p.tarea.promise; } catch (er) { cv.width = 0; cv.height = 0; return; }   // cancelada al liberar
+    try { await p.tarea.promise; }
+    catch (er) { cv.width = 0; cv.height = 0; if (p.vivo && p.token === mi && p.gen === mg) throw er; return; }   // cancelada al liberar: nada; si no, se reintenta
     if (!p.vivo || p.token !== mi || p.gen !== mg) { cv.width = 0; cv.height = 0; return; }
-    p.tarea = null;
+    p.tarea = null; p.fallos = 0;
     if (banda) {
       // en porcentajes: si la página cambia de tamaño (zoom) el trozo viejo se estira con ella hasta que llegue el nuevo
       cv.className = "banda";
@@ -1146,8 +1192,10 @@ const Visor = (() => {
     const n = busq.res.length; if (!n) return;
     busq.k = (k + n) % n;
     const r = busq.res[busq.k];
+    limpiarResalte();   // la marca del resultado anterior (puede estar en otra página)
+    busq.llevar = true;   // al marcarlo, se deja a la vista (una vez: no cada vez que su página se vuelva a pintar)
     irA(r.pag);
-    P[r.pag].vivo && P[r.pag].capa ? resaltar(r.pag) : null;   // si no está dibujada, resaltará al terminar de dibujarse
+    if (P[r.pag].vivo && P[r.pag].capa) resaltar(r.pag);   // si no está dibujada, se marcará al terminar de dibujarse su capa de texto
     cb.resultado && cb.resultado(busq.k + 1, n);
   }
   const siguienteResultado = () => saltarA(busq.k + 1);
@@ -1158,11 +1206,19 @@ const Visor = (() => {
   function limpiarResalte() { lienzo && lienzo.querySelectorAll(".textLayer .resalte").forEach(e => e.classList.remove("resalte")); }
   function limpiarBusqueda() { busq.token++; busq = { token: busq.token, res: [], k: -1, texto: "" }; limpiarResalte(); }
 
-  /** Marca el resultado actual si está en la página i (sus trozos de texto) y lo deja a la vista. */
+  /** Marca el resultado actual si está en la página i (sus trozos de texto) y, justo después de saltar a él, lo deja a la vista.
+   *  La búsqueda es ESTADO (busq): se vuelve a aplicar cada vez que la capa de texto de una página se rehace (al pintarla por
+   *  primera vez, al volver a ella, tras un zoom o tras un cambio de Anotar). Solo toca la página i: antes limpiaba TODAS, y
+   *  cualquier otra página que acabase su capa de texto después borraba la marca del resultado (se veía un momento y se iba). */
   function resaltar(i) {
-    limpiarResalte();
-    const r = busq.res[busq.k]; if (!r || r.pag !== i) return;
-    const p = P[i]; if (!p.capa || !p.items) return;
+    const p = P[i]; if (!p) return;
+    p.el.querySelectorAll(".textLayer .resalte").forEach(e => e.classList.remove("resalte"));
+    const r = busq.res[busq.k]; if (!r || r.pag !== i || !p.capa) return;
+    if (!p.items) {   // un cambio (Anotar…) tiró el texto guardado de la página: se vuelve a leer y se marca entonces
+      const tk = busq.token, capa = p.capa;
+      textoDe(i).then(() => { if (busq.token === tk && p.capa === capa) resaltar(i); }).catch(() => {});
+      return;
+    }
     const fin = r.ini + busq.texto.length; let primero = null;
     p.items.forEach((s, k) => {
       if (p.offs[k] < fin && p.offs[k] + s.length > r.ini) {
@@ -1170,7 +1226,8 @@ const Visor = (() => {
         if (d) { d.classList.add("resalte"); if (!primero) primero = d; }
       }
     });
-    if (primero) {
+    if (primero && busq.llevar) {
+      busq.llevar = false;
       const cr = cont.getBoundingClientRect(), pr = primero.getBoundingClientRect();
       if (pr.top < cr.top + 40 || pr.bottom > cr.bottom - 40) cont.scrollTop += pr.top - cr.top - cr.height / 3;
     }
@@ -1268,7 +1325,7 @@ const Visor = (() => {
 
   return {
     iniciar, precalentar, abrir, recargar, congelar, descongelar, cerrar, soltar, destruirRetenido, irA, marcarActual, ajustar, ponerLibro, ponerLigero, enLigero: () => ligero, enLibro, bytesPdf, miniatura, posicion, irAPosicion, tipoPorBytes,
-    zoomMas, zoomMenos, zoomA100, ponerZoomPct: pct => ponerZoom(pct / 100), relayout: () => { calcularBase(); recolocar(true); crearMiniaturasSiHaceFalta(); setTimeout(minisVisibles, 60); }, repintar,
+    zoomMas, zoomMenos, zoomA100, ponerZoomPct: pct => ponerZoom(pct / 100), fijar, relayout: () => { calcularBase(); recolocar(true); crearMiniaturasSiHaceFalta(); setTimeout(minisVisibles, 60); }, repintar,
     buscar, siguienteResultado, anteriorResultado, numResultados, indiceResultado, limpiarBusqueda,
     geomPagina: i => (P[i] ? { el: P[i].el, w: P[i].w, h: P[i].h } : null),   // marco en pantalla y tamaño en puntos (con giro) de la página i
     documento: () => (modo === "pdf" ? doc : null),   // el documento de pdf.js (índice, anotaciones, metadatos); null si es una imagen

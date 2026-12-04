@@ -2774,3 +2774,131 @@ Object.assign(TEXTOS.pt, {
   ocHecho: "PDF guardado com texto em {0} páginas ({1} palavras).", ocSaltadas: "{0} saltadas porque já tinham texto.",
   ocCopiar: "Copiar o texto", ocGuardarTxt: "Guardar como .txt", ocCopiado: "Texto copiado."
 });
+
+// ---- 0.11: modo lectura y leer en voz alta (lectura.js) ----
+Object.assign(TEXTOS.es, {
+  lecMenu: "Modo lectura",
+  lecSalir: "Salir del modo lectura",
+  lecMas: "Letra más grande",
+  lecMenos: "Letra más pequeña",
+  lecLeer: "Leer en voz alta",
+  lecPausa: "Pausa",
+  lecParar: "Parar",
+  lecPagina: "Página {0}",
+  lecCargando: "Preparando el texto…",
+  lecSinTexto: "Este PDF no tiene texto que se pueda leer (parece escaneado). Usa Convertir → «Reconocer texto (OCR)» y vuelve a probar.",
+  lecVozIdioma: "Falta la voz de este idioma en el móvil. Puedes instalarla en los ajustes de Android, en «Salida de texto a voz».",
+  lecVozMotor: "El móvil no tiene un motor de voz disponible.",
+  lecVozError: "No se ha podido leer en voz alta.",
+  aj_lectura: "Lectura",
+  aj_lecLetra: "Letra del modo lectura",
+  aj_vozVel: "Velocidad de la voz"
+});
+Object.assign(TEXTOS.en, {
+  lecMenu: "Reading mode",
+  lecSalir: "Leave reading mode",
+  lecMas: "Larger text",
+  lecMenos: "Smaller text",
+  lecLeer: "Read aloud",
+  lecPausa: "Pause",
+  lecParar: "Stop",
+  lecPagina: "Page {0}",
+  lecCargando: "Getting the text ready…",
+  lecSinTexto: "This PDF has no readable text (it looks scanned). Use Convert → “Recognise text (OCR)” and try again.",
+  lecVozIdioma: "This phone is missing the voice for this language. You can install it in Android settings, under “Text-to-speech output”.",
+  lecVozMotor: "There is no speech engine available on this phone.",
+  lecVozError: "Couldn't read aloud.",
+  aj_lectura: "Reading",
+  aj_lecLetra: "Reading mode text size",
+  aj_vozVel: "Voice speed"
+});
+Object.assign(TEXTOS.fr, {
+  lecMenu: "Mode lecture",
+  lecSalir: "Quitter le mode lecture",
+  lecMas: "Texte plus grand",
+  lecMenos: "Texte plus petit",
+  lecLeer: "Lire à voix haute",
+  lecPausa: "Pause",
+  lecParar: "Arrêter",
+  lecPagina: "Page {0}",
+  lecCargando: "Préparation du texte…",
+  lecSinTexto: "Ce PDF n’a pas de texte lisible (il semble numérisé). Utilise Convertir → « Reconnaître le texte (OCR) » puis réessaie.",
+  lecVozIdioma: "La voix de cette langue n’est pas installée sur le téléphone. Tu peux l’ajouter dans les réglages d’Android, sous « Synthèse vocale ».",
+  lecVozMotor: "Aucun moteur de synthèse vocale n’est disponible sur ce téléphone.",
+  lecVozError: "Impossible de lire à voix haute.",
+  aj_lectura: "Lecture",
+  aj_lecLetra: "Taille du texte en mode lecture",
+  aj_vozVel: "Vitesse de la voix"
+});
+Object.assign(TEXTOS.ca, {
+  lecMenu: "Mode lectura",
+  lecSalir: "Surt del mode lectura",
+  lecMas: "Lletra més grossa",
+  lecMenos: "Lletra més petita",
+  lecLeer: "Llegeix en veu alta",
+  lecPausa: "Pausa",
+  lecParar: "Atura",
+  lecPagina: "Pàgina {0}",
+  lecCargando: "Preparant el text…",
+  lecSinTexto: "Aquest PDF no té text que es pugui llegir (sembla escanejat). Fes servir Converteix → «Reconeix el text (OCR)» i torna-ho a provar.",
+  lecVozIdioma: "Al mòbil li falta la veu d’aquest idioma. La pots instal·lar als ajustos d’Android, a «Sortida de text a veu».",
+  lecVozMotor: "El mòbil no té cap motor de veu disponible.",
+  lecVozError: "No s’ha pogut llegir en veu alta.",
+  aj_lectura: "Lectura",
+  aj_lecLetra: "Lletra del mode lectura",
+  aj_vozVel: "Velocitat de la veu"
+});
+Object.assign(TEXTOS.de, {
+  lecMenu: "Lesemodus",
+  lecSalir: "Lesemodus verlassen",
+  lecMas: "Größere Schrift",
+  lecMenos: "Kleinere Schrift",
+  lecLeer: "Vorlesen",
+  lecPausa: "Pause",
+  lecParar: "Stopp",
+  lecPagina: "Seite {0}",
+  lecCargando: "Text wird vorbereitet …",
+  lecSinTexto: "Dieses PDF enthält keinen lesbaren Text (es sieht gescannt aus). Nimm Umwandeln → „Text erkennen (OCR)“ und versuch es dann noch einmal.",
+  lecVozIdioma: "Auf dem Handy fehlt die Stimme für diese Sprache. Du kannst sie in den Android-Einstellungen unter „Text-zu-Sprache-Ausgabe“ installieren.",
+  lecVozMotor: "Auf dem Handy ist keine Sprachausgabe verfügbar.",
+  lecVozError: "Vorlesen war nicht möglich.",
+  aj_lectura: "Lesen",
+  aj_lecLetra: "Schriftgröße im Lesemodus",
+  aj_vozVel: "Sprechgeschwindigkeit"
+});
+Object.assign(TEXTOS.it, {
+  lecMenu: "Modalità lettura",
+  lecSalir: "Esci dalla modalità lettura",
+  lecMas: "Testo più grande",
+  lecMenos: "Testo più piccolo",
+  lecLeer: "Leggi ad alta voce",
+  lecPausa: "Pausa",
+  lecParar: "Ferma",
+  lecPagina: "Pagina {0}",
+  lecCargando: "Preparazione del testo…",
+  lecSinTexto: "Questo PDF non ha testo leggibile (sembra scansionato). Usa Converti → «Riconosci il testo (OCR)» e riprova.",
+  lecVozIdioma: "Sul telefono manca la voce di questa lingua. Puoi installarla nelle impostazioni di Android, in «Sintesi vocale».",
+  lecVozMotor: "Sul telefono non c’è nessun motore vocale disponibile.",
+  lecVozError: "Non è stato possibile leggere ad alta voce.",
+  aj_lectura: "Lettura",
+  aj_lecLetra: "Dimensione del testo in modalità lettura",
+  aj_vozVel: "Velocità della voce"
+});
+Object.assign(TEXTOS.pt, {
+  lecMenu: "Modo de leitura",
+  lecSalir: "Sair do modo de leitura",
+  lecMas: "Letra maior",
+  lecMenos: "Letra mais pequena",
+  lecLeer: "Ler em voz alta",
+  lecPausa: "Pausa",
+  lecParar: "Parar",
+  lecPagina: "Página {0}",
+  lecCargando: "A preparar o texto…",
+  lecSinTexto: "Este PDF não tem texto que se possa ler (parece digitalizado). Usa Converter → «Reconhecer texto (OCR)» e tenta outra vez.",
+  lecVozIdioma: "Falta no telemóvel a voz deste idioma. Podes instalá-la nas definições do Android, em «Saída de texto para voz».",
+  lecVozMotor: "O telemóvel não tem nenhum motor de voz disponível.",
+  lecVozError: "Não foi possível ler em voz alta.",
+  aj_lectura: "Leitura",
+  aj_lecLetra: "Letra do modo de leitura",
+  aj_vozVel: "Velocidade da voz"
+});

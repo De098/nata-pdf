@@ -26,6 +26,8 @@ const ICO = (() => {
     editar: svg48(`<g transform="rotate(45 24 24)"><rect x="19" y="6" width="10" height="27" rx="2" fill="${AC}" stroke="${G}" stroke-width="3"/><path d="M19,33 L24,43 L29,33 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3" stroke-linejoin="round"/><line x1="19" y1="12" x2="29" y2="12" stroke="${G}" stroke-width="3"/></g>`),
     completa: svg48(`<rect x="8" y="10" width="32" height="28" rx="3" fill="#FFFFFF" stroke="${C}" stroke-width="2.4"/><path d="M5,16 V8 a2,2 0 0 1 2,-2 H15 M33,6 H41 a2,2 0 0 1 2,2 V16 M43,32 V40 a2,2 0 0 1 -2,2 H33 M15,42 H7 a2,2 0 0 1 -2,-2 V32" fill="none" stroke="${G}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M15,18 H33 M15,24 H33 M15,30 H26" stroke="${AC}" stroke-width="3" stroke-linecap="round"/>`),
     presentacion: svg48(`<rect x="6" y="8" width="36" height="24" rx="3" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><path d="M24,32 L24,38 M17,42 L24,37 L31,42" fill="none" stroke="${G}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M20,14 L30,20 L20,26 Z" fill="${AC}"/>`),
+    lectura: svg48(`<path d="M5,11 Q14,6 24,12 Q34,6 43,11 V37 Q34,32 24,38 Q14,32 5,37 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.4" stroke-linejoin="round"/><path d="M24,12 V38" stroke="${G}" stroke-width="3"/>` +
+      l(10, 18, 19, C, 2.6) + l(10, 25, 19, C, 2.6) + l(29, 18, 38, C, 2.6) + l(29, 25, 38, AC, 2.6)),
     ver: svg48(`<path d="M5,24 Q24,6 43,24 Q24,42 5,24 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.4" stroke-linejoin="round"/><circle cx="24" cy="24" r="6.5" fill="${C}"/><circle cx="24" cy="24" r="2.8" fill="${AC}"/>`),
     borrar: svg48(`<path d="M12,14 L14.5,40 a3,3 0 0 0 3,2.7 H30.5 a3,3 0 0 0 3,-2.7 L36,14" fill="#FFFFFF" stroke="${G}" stroke-width="3.4" stroke-linejoin="round"/>` + l(8, 13, 40, G, 3.4) + `<path d="M19,13 V8 H29 V13" fill="none" stroke="${G}" stroke-width="3.2" stroke-linejoin="round"/><g stroke="${C}" stroke-width="2.8" stroke-linecap="round"><line x1="20" y1="20" x2="20.8" y2="35"/><line x1="28" y1="20" x2="27.2" y2="35"/></g>`),
     rueda: svg48(`<path d="${d} Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.2" stroke-linejoin="round"/><circle cx="24" cy="24" r="6" fill="none" stroke="${C}" stroke-width="3.2"/>`),
@@ -114,7 +116,7 @@ const ICO = (() => {
 const ic = (nombre, clase = "") => `<span class="ico ${clase}">${ICO[nombre]}</span>`;
 
 // ---------------------------------------------------------------- ajustes (localStorage)
-const AJ_DEF = { idioma: "sistema", tema: "claro", letra: "normal", alAbrir: "inicio", nRecientes: "10", tamAbrir: "ancho", pantalla: false, barra: "recordar", barraOri: "horizontal", pestanas: true, hojaOscura: false, libro: false, libroPortada: true, libroRtl: false, equipoLento: null, recordarCert: false, soloTeclado: false, f11: "todo" };
+const AJ_DEF = { idioma: "sistema", tema: "claro", letra: "normal", alAbrir: "inicio", nRecientes: "10", tamAbrir: "ancho", pantalla: false, barra: "recordar", barraOri: "horizontal", pestanas: true, hojaOscura: false, libro: false, libroPortada: true, libroRtl: false, equipoLento: null, recordarCert: false, soloTeclado: false, f11: "todo", lecturaLetra: "20", vozVelocidad: "1" };
 let AJ = { ...AJ_DEF };
 function cargarAjustes() { try { AJ = { ...AJ_DEF, ...JSON.parse(localStorage.getItem("nata.ajustes") || "{}") }; } catch (e) { AJ = { ...AJ_DEF }; } }
 function guardarAjustes() { try { localStorage.setItem("nata.ajustes", JSON.stringify(AJ)); } catch (e) { /* sin almacenamiento */ } }
@@ -362,6 +364,7 @@ let atrasSalir = 0;   // Android: hora del primer «atrás» en el inicio (hace 
 window.atras = function () {
   if (!$("cargando").hidden) return true;   // abriendo un documento: atrás no hace nada hasta que termine (si no, se mezclaría con la apertura)
   if (Presentacion.abierta()) { Presentacion.cerrar(); return true; }
+  if (Lectura.abierta()) { Lectura.cerrar(); return true; }
   if (cierraMenu) { cerrarMenu(); return true; }
   if (cierraDialogo) { cierraDialogo(); return true; }
   if (cierraPaleta) { cierraPaleta(); return true; }
@@ -630,6 +633,7 @@ function menuVisor(boton) {
   menu(boton || $("vmas"), [
     ...(ancho ? [] : [{ texto: t("irPagina"), icono: "pagina", accion: irAPagina }]),   // PC: «Página N de M» de abajo ya sirve para ir a una página
     { texto: t("prMenu"), icono: "presentacion", desactivado: !esPdf, accion: () => Presentacion.abrir() },
+    ...(ancho ? [] : [{ texto: t("lecMenu"), icono: "lectura", desactivado: !esPdf, accion: () => Lectura.abrir() }]),   // solo móvil (lectura.js)
     { texto: t("cpMenu"), icono: "completa", accion: () => pantallaCompletaVisor(true) },
     ...(ancho ? [] : [
       { texto: t("pcIndice"), icono: "indice", desactivado: !esPdf, accion: () => { contarUso("indice"); abrirIndiceCaja(); } },
@@ -858,6 +862,7 @@ const AJ_IC = {
   inicio: AJ_T('<path d="M4 11l8-7 8 7M6 9.5V20h12V9.5"/>'),
   visor: AJ_T('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
   acerca: AJ_T('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>'),
+  lectura: AJ_T('<path d="M3 5.5c3-1.5 6-1 9 1 3-2 6-2.5 9-1V19c-3-1.5-6-1-9 1-3-2-6-2.5-9-1zM12 6.5V20"/>'),
   firma: AJ_T('<path d="M6 3h9l4 4v6M6 3v18h7"/><circle cx="17" cy="17" r="3"/><path d="M15.5 19.6L15 23l2-1 2 1-.5-3.4"/>'),
 };
 // 1-dic (D): Tema y Tamaño de letra con botones en vez de desplegables, copiados de los Ajustes de Recordatorios
@@ -915,6 +920,10 @@ function pintarAjustesYa() {
       interruptor("pestanas", "aj_pestanas", "solo-pc") +
       // «Equipo lento»: marcado según lo detectado mientras no se toque; debajo, qué hace y si se puso solo
       `<div class="campo"><label class="calarma"><span>${eh(t("aj_equipoLento"))}<small class="aj-nota">${eh(t(AJ.equipoLento == null && LENTO_AUTO ? "aj_equipoLentoAuto" : "aj_equipoLentoNota"))}</small></span><input type="checkbox" role="switch" data-aj="equipoLento"${equipoLento() ? " checked" : ""}></label></div>` +
+    // lectura (lectura.js): solo en el móvil
+    (esAncho() ? "" : `</div>` + seccion("lectura", "aj_lectura") +
+      campo("lecturaLetra", "aj_lecLetra", Lectura.TAMS.map(n => [String(n), String(n)])) +
+      campo("vozVelocidad", "aj_vozVel", [["0.75", "0.75×"], ["1", "1×"], ["1.25", "1.25×"], ["1.5", "1.5×"]])) +
     // firma digital: recordar el certificado (.p12) para no elegirlo cada vez; la contraseña se pide siempre
     `</div>` + seccion("firma", "aj_firma") + interruptor("recordarCert", "aj_recordarCert") +
       `<p class="aj-notaseg">${eh(t("aj_recordarCertNota"))}</p>` +

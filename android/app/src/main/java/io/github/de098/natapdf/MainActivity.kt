@@ -25,6 +25,8 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.LinearLayout
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
 import org.json.JSONArray
@@ -61,6 +63,10 @@ class MainActivity : Activity() {
     private var idDestino = 0                          // llamada de JS que espera «Guardar como»
     private var camaraPendiente: PermissionRequest? = null   // la página pidió la cámara y se espera al permiso del sistema
     private var heicEntrada: ByteArrayOutputStream? = null   // bytes de una foto HEIC que llegan por trozos desde la página
+    private var voz: TextToSpeech? = null              // modo lectura: se crea en el primer «Leer en voz alta»
+    private var vozLista = false
+    private var vozPendiente: (() -> Unit)? = null
+    private fun responderVoz(id: Int, evento: String, motivo: String) = responder(JSONObject().put("tipo", "voz").put("id", id).put("evento", evento).put("motivo", motivo))
     private var salida: OutputStream? = null           // escritura en curso (se abre en el primer trozo)
     private var escritos = 0L   // bytes escritos en «salida» (para cortar lo que sobre)
     private val copiando = java.util.concurrent.ConcurrentHashMap<String, CountDownLatch>()   // copias propias a medias
@@ -231,6 +237,42 @@ class MainActivity : Activity() {
             else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
 
+        /** «Leer en voz alta» (modo lectura): TextToSpeech de Android, creado al primer uso. Responde por alNativo {tipo:"voz", id, evento:"fin"|"error", motivo}. */
+        @JavascriptInterface
+        fun hablar(id: Int, texto: String, idioma: String, velocidad: Float) = runOnUiThread {
+            val hacer = {
+                val v = voz
+                if (v != null) {
+                    val loc = java.util.Locale.forLanguageTag(idioma.ifBlank { "es" })
+                    val r = v.setLanguage(loc)
+                    if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) responderVoz(id, "error", "idioma")
+                    else {
+                        v.setSpeechRate(if (velocidad > 0f) velocidad else 1f)
+                        if (v.speak(texto, TextToSpeech.QUEUE_FLUSH, null, "v$id") == TextToSpeech.ERROR) responderVoz(id, "error", "voz")
+                    }
+                }
+            }
+            if (voz != null && vozLista) hacer()
+            else if (voz == null) {
+                vozPendiente = hacer
+                voz = TextToSpeech(this@MainActivity) { estado ->
+                    if (estado != TextToSpeech.SUCCESS) { voz?.shutdown(); voz = null; vozPendiente = null; responderVoz(id, "error", "motor"); return@TextToSpeech }
+                    voz?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(u: String?) {}
+                        override fun onDone(u: String?) { u?.removePrefix("v")?.toIntOrNull()?.let { responderVoz(it, "fin", "") } }
+                        @Deprecated("Deprecated in Java")
+                        override fun onError(u: String?) { u?.removePrefix("v")?.toIntOrNull()?.let { responderVoz(it, "error", "voz") } }
+                    })
+                    vozLista = true
+                    vozPendiente?.invoke(); vozPendiente = null
+                }
+            } else vozPendiente = hacer   // se está iniciando: se dice en cuanto esté
+        }
+
+        /** Corta la voz que esté sonando (el trozo cortado no avisa de «fin»: lo cuenta el JS). */
+        @JavascriptInterface
+        fun pararVoz() = runOnUiThread { try { voz?.stop() } catch (_: Exception) {} }
+
         /** Modo presentación: esconde (o vuelve a enseñar) las barras de estado y de navegación. Deslizar desde el borde las enseña un momento. */
         @JavascriptInterface
         fun pantallaCompleta(si: Boolean) = runOnUiThread {
@@ -312,7 +354,7 @@ class MainActivity : Activity() {
         enviarJs("window.alNativo && alNativo(" + JSONObject().put("tipo", "externo").put("archivo", f) + ")")
     }
 
-    override fun onDestroy() { try { salida?.close() } catch (_: Exception) {}; super.onDestroy() }
+    override fun onDestroy() { try { salida?.close() } catch (_: Exception) {}; try { voz?.stop(); voz?.shutdown() } catch (_: Exception) {}; voz = null; super.onDestroy() }
 
     /**
      * Atrás: la página cierra bandeja/menú/búsqueda → inicio; en el inicio avisa y solo con otro «atrás» seguido dice

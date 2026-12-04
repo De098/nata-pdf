@@ -37,6 +37,7 @@ const Plataforma = (() => {
   const esperando = new Map();   // id → {ok, fallo, trozos, total}
   let contador = 0;
   let alRecibirExterno = null;
+  let vozActual = 0;   // id de la llamada de voz en curso (Android)
   function nuevaLlamada() {
     const id = ++contador;
     const p = new Promise((ok, fallo) => esperando.set(id, { ok, fallo }));
@@ -52,6 +53,12 @@ const Plataforma = (() => {
   /** Mensajes que manda la app de Android: {tipo:"elegidos"|"trozo"|"guardado"|"error"|"externo", id, …}. */
   window.alNativo = m => {
     if (m.tipo === "externo") { if (alRecibirExterno) alRecibirExterno(m.archivo); return; }
+    if (m.tipo === "voz") {   // fin o error de un trozo de «Leer en voz alta»
+      const e = esperando.get(m.id); if (!e) return;
+      esperando.delete(m.id);
+      if (m.evento === "error") e.fallo(new Error(m.motivo || "voz")); else e.ok();
+      return;
+    }
     if (m.tipo === "sinCopia") {   // no se pudo copiar: se vuelve a la ref de la otra app (valdrá mientras dure su permiso)
       const l = leerRec(); l.forEach(r => { if (r.ref === m.ref) r.ref = m.origen; }); escribirRec(l);
       window.dispatchEvent(new CustomEvent("nata-ref", { detail: { vieja: m.ref, nueva: m.origen } }));
@@ -301,6 +308,33 @@ const Plataforma = (() => {
         if (si && navigator.wakeLock) navigator.wakeLock.request("screen").then(b => { bloqueo = b; }).catch(() => {});
         else if (!si && bloqueo) { bloqueo.release(); bloqueo = null; }
       } catch (e) { /* sin soporte */ }
+    },
+
+    /** Voz (modo lectura). Android: TextToSpeech por el puente; navegador: speechSynthesis; Tauri: sin voz.
+     *  hablar(texto, {idioma, velocidad}) → promesa que se resuelve al terminar ese trozo (o al cortarlo con parar()). */
+    voz: {
+      disponible() { return android ? !!window.NataAndroid.hablar : !tauri && "speechSynthesis" in window; },
+      hablar(texto, { idioma = "es", velocidad = 1 } = {}) {
+        if (android) {
+          const [id, p] = nuevaLlamada();
+          vozActual = id;
+          window.NataAndroid.hablar(id, texto, idioma, velocidad);
+          return p;
+        }
+        return new Promise((ok, fallo) => {
+          const u = new SpeechSynthesisUtterance(texto);
+          u.lang = idioma; u.rate = velocidad;
+          u.onend = () => ok(); u.onerror = e => (e.error === "canceled" || e.error === "interrupted" ? ok() : fallo(new Error("voz")));
+          speechSynthesis.cancel();
+          speechSynthesis.speak(u);
+        });
+      },
+      parar() {
+        try {
+          if (android) { window.NataAndroid.pararVoz(); const e = esperando.get(vozActual); if (e) { esperando.delete(vozActual); e.ok(); } }   // lo cortado se da por terminado
+          else if ("speechSynthesis" in window) speechSynthesis.cancel();
+        } catch (e) { /* sin voz */ }
+      }
     },
 
     /** Factor de letra del sistema (solo Android lo da; si no, 1). */

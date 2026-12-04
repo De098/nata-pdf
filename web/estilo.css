@@ -1004,3 +1004,29 @@ body:has(#dialogo:not([hidden])) .tec-puntero { visibility: hidden; }
 .edt-botones button.primario { background: var(--acento); border-color: var(--acento); color: var(--hoy-texto); }
 .edt-ayuda { font-size: .9rem; color: var(--suave); max-width: 38rem; line-height: 1.3; }
 #an-barra .an-opc-pc .edt-ayuda { font-size: .85rem; }
+
+/* ---------------------------------------------------------------- modo lectura (lectura.js, solo móvil) */
+#lectura { position: fixed; inset: 0; z-index: 9000; display: flex; flex-direction: column; background: #fdfcf8; color: #241f31;
+  --lec-tam: 20px; --lec-linea: #e6e2d8; --lec-resalte: #e3edfb; --lec-suave: #6f6a78; }
+#lectura.oscura { background: #1b1b1f; color: #e8e6ec; --lec-linea: #34343c; --lec-resalte: #2c3a52; --lec-suave: #a6a2ad; }
+#lectura .lec-barra { display: flex; align-items: center; gap: 6px; padding: calc(8px + env(safe-area-inset-top)) 10px 8px;
+  border-bottom: 1px solid var(--lec-linea); flex: none; }
+#lectura .lec-esp { flex: 1; }
+#lectura .lec-barra button { min-width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--lec-linea); background: transparent;
+  color: inherit; font: inherit; font-weight: 800; font-size: 1.05rem; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+#lectura .lec-barra button[hidden] { display: none; }
+#lectura .lec-barra .lec-atras { border: 0; }
+#lectura .lec-barra svg { width: 22px; height: 22px; fill: currentColor; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+#lectura .lec-barra .lec-pausa { stroke-width: 3.4; fill: none; }
+#lectura .lec-barra .lec-play { stroke: none; }
+#lectura .lec-leer { background: var(--acento) !important; color: var(--hoy-texto) !important; border-color: transparent !important; }
+#lectura .lec-leer .lec-pausa, #lectura .lec-leer.sonando .lec-play { display: none; }
+#lectura .lec-leer.sonando .lec-pausa { display: inline; }
+#lectura .lec-cuerpo { flex: 1; overflow-y: auto; overflow-anchor: none; -webkit-overflow-scrolling: touch; padding: 16px 18px calc(48px + env(safe-area-inset-bottom)); }
+#lectura .lec-texto { max-width: 34em; margin: 0 auto; font-family: "Nunito", system-ui, sans-serif; font-size: var(--lec-tam); line-height: 1.75; }
+#lectura .lec-texto p, #lectura .lec-texto h2 { margin: 0 0 .9em; padding: 2px 8px; border-radius: 10px; overflow-wrap: anywhere; hyphens: auto; }
+#lectura .lec-texto h2 { font-size: 1.2em; font-weight: 800; line-height: 1.35; margin-top: 1.1em; border: 0; }
+#lectura .lec-texto .lec-ahora { background: var(--lec-resalte); }
+#lectura .lec-sep { margin: 1.4em 0 .8em; text-align: center; font-size: .65em; letter-spacing: .04em; color: var(--lec-suave); display: flex; align-items: center; gap: 10px; }
+#lectura .lec-sep::before, #lectura .lec-sep::after { content: ""; flex: 1; border-top: 1px solid var(--lec-linea); }
+#lectura .lec-estado { text-align: center; color: var(--lec-suave); font-size: .95rem; padding: 20px 8px; }

@@ -468,6 +468,7 @@ class MainActivity : Activity() {
             val mime = when (nombre.substringAfterLast('.', "").lowercase()) {
                 "html" -> "text/html"; "js", "mjs" -> "text/javascript"; "css" -> "text/css"; "svg" -> "image/svg+xml"
                 "json" -> "application/json"; "png" -> "image/png"; "woff2" -> "font/woff2"; "txt" -> "text/plain"
+                "wasm" -> "application/wasm"; "gz" -> "application/gzip"   // OCR: núcleo y modelos de Tesseract (vendor/tesseract)
                 else -> "application/octet-stream"   // cmaps (.bcmap) y tipografías estándar (.pfb, .ttf) de pdf.js
             }
             val texto = mime.startsWith("text/") || mime == "image/svg+xml" || mime == "application/json"

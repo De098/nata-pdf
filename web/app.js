@@ -98,6 +98,9 @@ const ICO = (() => {
     // tablas a hoja de cálculo: cuadrícula con la fila de arriba marcada
     tabla: svg48(`<rect x="6" y="8" width="36" height="32" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><rect x="7.7" y="9.7" width="32.6" height="7.3" fill="${C}"/>` +
       `<path d="M7,17 H41 M7,25 H41 M7,33 H41 M19,9 V39 M30,9 V39" stroke="${G}" stroke-width="2.4"/>`),
+    // OCR (reconocer texto): hoja con renglones y una «T» en el color de acento
+    ocr: svg48(`<rect x="10" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/>` + l(16, 12, 32) + l(16, 19, 28) +
+      `<path d="M17,28 H31 M24,28 V38" fill="none" stroke="${AC}" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>`),
     // póster: una hoja grande partida en cuatro
     poster: svg48(`<rect x="5" y="5" width="38" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><path d="M24,6 V42 M6,24 H42" stroke="${AC}" stroke-width="2.6" stroke-dasharray="3.5 3"/>` +
       `<path d="M12,34 L19,26 L25,31 L30,25 L37,34" fill="${C}" stroke="${G}" stroke-width="2.4" stroke-linejoin="round"/><circle cx="16" cy="15" r="3.2" fill="${AC}"/>`),
@@ -973,6 +976,7 @@ const HERRAMIENTAS = {
   extraertexto: { grupo: "convertir", ic: "doc", nom: "cvTexto", el: "cv-texto" },
   tablas: { grupo: "convertir", ic: "tabla", nom: "tbTitulo", vista: "tablas" },
   pdfa: { grupo: "convertir", ic: "pdfa", nom: "paTitulo", vista: "pdfa" },
+  ocr: { grupo: "convertir", ic: "ocr", nom: "ocTitulo", vista: "ocr" },
   gris: { grupo: "convertir", ic: "ver", nom: "cvGris", el: "cv-gris" },
   comprimir: { grupo: "convertir", ic: "convertir", nom: "cvComprimir", vista: "comprimir" },
   unir: { grupo: "crear", ic: "organizar", nom: "unir" },

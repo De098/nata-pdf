@@ -2709,3 +2709,68 @@ Object.assign(TEXTOS.it, { tcPunteroAviso: "Le frecce spostano il punto (Maiusc 
 Object.assign(TEXTOS.pt, { tcPunteroAviso: "As setas movem o ponto (Shift para ir depressa). Espaço ou Enter: pousar e levantar a caneta, ou pôr ali o texto ou a nota. Tab muda a cor, G a espessura. Esc para terminar.",
   tcPunteroFuera: "Põe o ponto em cima de uma página.", tcPunteroGuardar: "Queres guardar o que fizeste?", tcPunteroGuardarTexto: "Se descartares, sai tudo o que desenhaste ou escreveste desde que pegaste na ferramenta.",
   tcSeguir: "Continuar", tcPunteroGuardado: "Guardado no documento.", tcPunteroTirado: "Descartado.", tcAyPuntero: "Com Desenhar, Texto, Nota ou uma forma: mover o ponto", tcAyPunteroEsp: "Pousar ou levantar a caneta / pôr o texto ou a nota", tcAyPunteroTab: "Mudar a cor", tcAyPunteroG: "Mudar a espessura", tcAyPunteroEsc: "Terminar (pergunta se queres guardar)", tcSecPuntero: "Desenhar com o teclado" });
+
+// ---- 0.9: reconocer texto (OCR) de un PDF escaneado (ocr.js) ----
+Object.assign(TEXTOS.es, {
+  ocTitulo: "Reconocer texto (OCR)", ocAyuda: "Convierte un PDF escaneado en un PDF con texto: se podrá buscar, seleccionar y copiar. Se queda igual a la vista y se guarda como un PDF nuevo. Funciona sin internet, pero tarda unos segundos por página.",
+  ocClave: "La copia con texto se guarda sin contraseña.", ocIdioma: "Idioma del texto", ocSpa: "Español", ocEng: "Inglés", ocAmbos: "Español e inglés",
+  ocSaltar: "Saltar las páginas que ya tienen texto", ocBoton: "Reconocer texto", ocSinPaginas: "No hay páginas que reconocer.",
+  ocPreparando: "Preparando el reconocimiento…", ocGuardando: "Guardando…", ocTodasConTexto: "Todas esas páginas ya tienen texto.", ocNadaReconocido: "No se ha encontrado texto en las páginas.",
+  ocError: "No se ha podido reconocer el texto.", ocCancelado: "Reconocimiento cancelado.", ocHechoTitulo: "Texto reconocido",
+  ocHecho: "PDF guardado con texto en {0} páginas ({1} palabras).", ocSaltadas: "{0} se han saltado porque ya tenían texto.",
+  ocCopiar: "Copiar el texto", ocGuardarTxt: "Guardar como .txt", ocCopiado: "Texto copiado."
+});
+Object.assign(TEXTOS.en, {
+  ocTitulo: "Recognise text (OCR)", ocAyuda: "Turns a scanned PDF into a PDF with real text, so you can search, select and copy it. It looks exactly the same and is saved as a new PDF. Works offline, but takes a few seconds per page.",
+  ocClave: "The copy with text is saved without a password.", ocIdioma: "Language of the text", ocSpa: "Spanish", ocEng: "English", ocAmbos: "Spanish and English",
+  ocSaltar: "Skip pages that already have text", ocBoton: "Recognise text", ocSinPaginas: "There are no pages to recognise.",
+  ocPreparando: "Getting ready…", ocGuardando: "Saving…", ocTodasConTexto: "All those pages already have text.", ocNadaReconocido: "No text was found on the pages.",
+  ocError: "Couldn't recognise the text.", ocCancelado: "Recognition cancelled.", ocHechoTitulo: "Text recognised",
+  ocHecho: "PDF saved with text on {0} pages ({1} words).", ocSaltadas: "{0} skipped because they already had text.",
+  ocCopiar: "Copy the text", ocGuardarTxt: "Save as .txt", ocCopiado: "Text copied."
+});
+Object.assign(TEXTOS.fr, {
+  ocTitulo: "Reconnaître le texte (OCR)", ocAyuda: "Transforme un PDF numérisé en PDF avec du vrai texte : tu pourras le chercher, le sélectionner et le copier. L’aspect ne change pas et le résultat est enregistré dans un nouveau PDF. Fonctionne sans internet, mais prend quelques secondes par page.",
+  ocClave: "La copie avec texte est enregistrée sans mot de passe.", ocIdioma: "Langue du texte", ocSpa: "Espagnol", ocEng: "Anglais", ocAmbos: "Espagnol et anglais",
+  ocSaltar: "Ignorer les pages qui ont déjà du texte", ocBoton: "Reconnaître le texte", ocSinPaginas: "Aucune page à traiter.",
+  ocPreparando: "Préparation…", ocGuardando: "Enregistrement…", ocTodasConTexto: "Ces pages ont déjà toutes du texte.", ocNadaReconocido: "Aucun texte trouvé dans ces pages.",
+  ocError: "Impossible de reconnaître le texte.", ocCancelado: "Reconnaissance annulée.", ocHechoTitulo: "Texte reconnu",
+  ocHecho: "PDF enregistré avec du texte sur {0} pages ({1} mots).", ocSaltadas: "{0} ignorées car elles avaient déjà du texte.",
+  ocCopiar: "Copier le texte", ocGuardarTxt: "Enregistrer en .txt", ocCopiado: "Texte copié."
+});
+Object.assign(TEXTOS.ca, {
+  ocTitulo: "Reconeix el text (OCR)", ocAyuda: "Converteix un PDF escanejat en un PDF amb text de debò: el podràs cercar, seleccionar i copiar. Es veu igual i es desa com un PDF nou. Funciona sense internet, però triga uns segons per pàgina.",
+  ocClave: "La còpia amb text es desa sense contrasenya.", ocIdioma: "Llengua del text", ocSpa: "Castellà", ocEng: "Anglès", ocAmbos: "Castellà i anglès",
+  ocSaltar: "Salta les pàgines que ja tenen text", ocBoton: "Reconeix el text", ocSinPaginas: "No hi ha pàgines per reconèixer.",
+  ocPreparando: "Preparant el reconeixement…", ocGuardando: "Desant…", ocTodasConTexto: "Totes aquestes pàgines ja tenen text.", ocNadaReconocido: "No s’ha trobat text a les pàgines.",
+  ocError: "No s’ha pogut reconèixer el text.", ocCancelado: "Reconeixement cancel·lat.", ocHechoTitulo: "Text reconegut",
+  ocHecho: "PDF desat amb text a {0} pàgines ({1} paraules).", ocSaltadas: "{0} s’han saltat perquè ja tenien text.",
+  ocCopiar: "Copia el text", ocGuardarTxt: "Desa com a .txt", ocCopiado: "Text copiat."
+});
+Object.assign(TEXTOS.de, {
+  ocTitulo: "Text erkennen (OCR)", ocAyuda: "Macht aus einem gescannten PDF ein PDF mit echtem Text, den du durchsuchen, markieren und kopieren kannst. Es sieht genauso aus und wird als neues PDF gespeichert. Funktioniert ohne Internet, braucht aber ein paar Sekunden pro Seite.",
+  ocClave: "Die Kopie mit Text wird ohne Passwort gespeichert.", ocIdioma: "Sprache des Textes", ocSpa: "Spanisch", ocEng: "Englisch", ocAmbos: "Spanisch und Englisch",
+  ocSaltar: "Seiten überspringen, die schon Text haben", ocBoton: "Text erkennen", ocSinPaginas: "Es gibt keine Seiten zu erkennen.",
+  ocPreparando: "Wird vorbereitet …", ocGuardando: "Wird gespeichert …", ocTodasConTexto: "Alle diese Seiten haben schon Text.", ocNadaReconocido: "Auf den Seiten wurde kein Text gefunden.",
+  ocError: "Der Text konnte nicht erkannt werden.", ocCancelado: "Texterkennung abgebrochen.", ocHechoTitulo: "Text erkannt",
+  ocHecho: "PDF mit Text auf {0} Seiten gespeichert ({1} Wörter).", ocSaltadas: "{0} übersprungen, weil sie schon Text hatten.",
+  ocCopiar: "Text kopieren", ocGuardarTxt: "Als .txt speichern", ocCopiado: "Text kopiert."
+});
+Object.assign(TEXTOS.it, {
+  ocTitulo: "Riconosci il testo (OCR)", ocAyuda: "Trasforma un PDF scansionato in un PDF con testo vero: potrai cercarlo, selezionarlo e copiarlo. Resta identico alla vista e viene salvato come nuovo PDF. Funziona senza internet, ma ci vogliono alcuni secondi per pagina.",
+  ocClave: "La copia con il testo viene salvata senza password.", ocIdioma: "Lingua del testo", ocSpa: "Spagnolo", ocEng: "Inglese", ocAmbos: "Spagnolo e inglese",
+  ocSaltar: "Salta le pagine che hanno già del testo", ocBoton: "Riconosci il testo", ocSinPaginas: "Non ci sono pagine da riconoscere.",
+  ocPreparando: "Preparazione…", ocGuardando: "Salvataggio…", ocTodasConTexto: "Tutte quelle pagine hanno già del testo.", ocNadaReconocido: "Non è stato trovato testo nelle pagine.",
+  ocError: "Non è stato possibile riconoscere il testo.", ocCancelado: "Riconoscimento annullato.", ocHechoTitulo: "Testo riconosciuto",
+  ocHecho: "PDF salvato con il testo su {0} pagine ({1} parole).", ocSaltadas: "{0} saltate perché avevano già del testo.",
+  ocCopiar: "Copia il testo", ocGuardarTxt: "Salva come .txt", ocCopiado: "Testo copiato."
+});
+Object.assign(TEXTOS.pt, {
+  ocTitulo: "Reconhecer texto (OCR)", ocAyuda: "Transforma um PDF digitalizado num PDF com texto a sério: poderás pesquisá-lo, selecioná-lo e copiá-lo. Fica igual à vista e é guardado como um PDF novo. Funciona sem internet, mas demora alguns segundos por página.",
+  ocClave: "A cópia com texto é guardada sem palavra-passe.", ocIdioma: "Idioma do texto", ocSpa: "Espanhol", ocEng: "Inglês", ocAmbos: "Espanhol e inglês",
+  ocSaltar: "Saltar as páginas que já têm texto", ocBoton: "Reconhecer texto", ocSinPaginas: "Não há páginas para reconhecer.",
+  ocPreparando: "A preparar…", ocGuardando: "A guardar…", ocTodasConTexto: "Todas essas páginas já têm texto.", ocNadaReconocido: "Não foi encontrado texto nas páginas.",
+  ocError: "Não foi possível reconhecer o texto.", ocCancelado: "Reconhecimento cancelado.", ocHechoTitulo: "Texto reconhecido",
+  ocHecho: "PDF guardado com texto em {0} páginas ({1} palavras).", ocSaltadas: "{0} saltadas porque já tinham texto.",
+  ocCopiar: "Copiar o texto", ocGuardarTxt: "Guardar como .txt", ocCopiado: "Texto copiado."
+});

@@ -1029,4 +1029,5 @@ body:has(#dialogo:not([hidden])) .tec-puntero { visibility: hidden; }
 #lectura .lec-texto .lec-ahora { background: var(--lec-resalte); }
 #lectura .lec-sep { margin: 1.4em 0 .8em; text-align: center; font-size: .65em; letter-spacing: .04em; color: var(--lec-suave); display: flex; align-items: center; gap: 10px; }
 #lectura .lec-sep::before, #lectura .lec-sep::after { content: ""; flex: 1; border-top: 1px solid var(--lec-linea); }
+body:has(#lectura) #aviso { z-index: 9001; }   /* los avisos (voz, sin texto) por encima de la lectura */
 #lectura .lec-estado { text-align: center; color: var(--lec-suave); font-size: .95rem; padding: 20px 8px; }

@@ -66,6 +66,7 @@ class MainActivity : Activity() {
     private var voz: TextToSpeech? = null              // modo lectura: se crea en el primer «Leer en voz alta»
     private var vozLista = false
     private var vozPendiente: (() -> Unit)? = null
+    private var idVozPendiente = 0                     // llamada que espera a que arranque el motor (si falla, se le responde a ella)
     private fun responderVoz(id: Int, evento: String, motivo: String) = responder(JSONObject().put("tipo", "voz").put("id", id).put("evento", evento).put("motivo", motivo))
     private var salida: OutputStream? = null           // escritura en curso (se abre en el primer trozo)
     private var escritos = 0L   // bytes escritos en «salida» (para cortar lo que sobre)
@@ -254,9 +255,9 @@ class MainActivity : Activity() {
             }
             if (voz != null && vozLista) hacer()
             else if (voz == null) {
-                vozPendiente = hacer
+                vozPendiente = hacer; idVozPendiente = id
                 voz = TextToSpeech(this@MainActivity) { estado ->
-                    if (estado != TextToSpeech.SUCCESS) { voz?.shutdown(); voz = null; vozPendiente = null; responderVoz(id, "error", "motor"); return@TextToSpeech }
+                    if (estado != TextToSpeech.SUCCESS) { voz?.shutdown(); voz = null; vozPendiente = null; responderVoz(idVozPendiente, "error", "motor"); return@TextToSpeech }
                     voz?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(u: String?) {}
                         override fun onDone(u: String?) { u?.removePrefix("v")?.toIntOrNull()?.let { responderVoz(it, "fin", "") } }
@@ -266,7 +267,7 @@ class MainActivity : Activity() {
                     vozLista = true
                     vozPendiente?.invoke(); vozPendiente = null
                 }
-            } else vozPendiente = hacer   // se está iniciando: se dice en cuanto esté
+            } else { vozPendiente = hacer; idVozPendiente = id }   // se está iniciando: se dice en cuanto esté
         }
 
         /** Corta la voz que esté sonando (el trozo cortado no avisa de «fin»: lo cuenta el JS). */

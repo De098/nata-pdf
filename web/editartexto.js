@@ -1,6 +1,8 @@
-// Nata PDF: herramienta «Editar texto» del grupo Anotar. Cambia el texto que ya trae el PDF con el método «tapar y reescribir»:
-// no se toca el contenido original; se tapa la línea vieja con un rectángulo del color del fondo y encima se escribe el texto nuevo
-// con la fuente estándar más parecida (Helvetica, Times o Courier). El texto viejo SIGUE en el archivo, debajo (para borrarlo de verdad, Censurar).
+// Nata PDF: herramienta «Editar texto» del grupo Anotar. Cambia el texto que ya trae el PDF: primero borra de verdad del contenido de la
+// página los glifos de la línea vieja (editartexto-borrar.js) y encima escribe el texto nuevo con la fuente estándar más parecida
+// (Helvetica, Times o Courier). Si se borró (casi) todo, no se dibuja rectángulo de fondo y se guarda el PDF entero, sin la versión
+// de antes dentro. Si no se puede borrar (letras raras, fuente sin anchos, texto dentro de un bloque Do), se vuelve al método
+// «tapar y reescribir»: rectángulo del color del fondo y el texto viejo SIGUE en el archivo, debajo (para quitarlo del todo, Censurar).
 // Un toque elige una línea; arrastrar un recuadro, varias seguidas (un bloque). Todo cambio va por editarDoc() (organizar.js): deshacer/rehacer común.
 // Geometría: los items de getTextContent() traen su matriz en el espacio de la página (con CropBox y /Rotate ya resueltos al pasarlos
 // por el viewport de pdf.js); lo que se escribe usa esa misma matriz, así que no hace falta conversorPagina().
@@ -415,13 +417,26 @@ async function aplicar(pag, P, lineas, texto, bg, fg, bloque) {
   });
   const cubrir = lineas.map((l, k) => ({ lx: pos[k].lx - 0.1 * l.s, ly: pos[k].ly, w: (l.x1 - l.x0) + 0.2 * l.s, s: l.s }));
 
+  const opc = { suave: true, paginas: [pag] };
   const ok = await editarDoc(async (dd, L) => {
     const f = await dd.embedFont(L.StandardFonts[nombreFuente(est)]);
     const pagina = dd.getPage(pag);
     const ang = Math.atan2(L0.u[1], L0.u[0]) * 180 / Math.PI;
     const o = (lx, ly) => ({ x: L0.T[4] + dir[0] * lx + abajo[0] * ly, y: L0.T[5] + dir[1] * lx + abajo[1] * ly });   // punto del sistema de la primera línea, en la página
     const colFondo = L.rgb(bg[0] / 255, bg[1] / 255, bg[2] / 255), colTexto = L.rgb(fg[0] / 255, fg[1] / 255, fg[2] / 255);
-    cubrir.forEach(c => {   // la línea vieja se tapa con el color del fondo (un poco más alta por los rasgos que bajan y los acentos)
+    // primero se intenta borrar de verdad el texto viejo: las cajas de «cubrir» como cuadriláteros en el espacio de la página
+    let borrado = false;
+    if (window.borrarTextoEnCajas) {
+      const cajas = cubrir.map(c => {
+        const p = o(c.lx, c.ly + ABAJO * c.s), ar = [L0.v[0] * (ARRIBA + ABAJO) * c.s, L0.v[1] * (ARRIBA + ABAJO) * c.s], an = [dir[0] * c.w, dir[1] * c.w];
+        return [[p.x, p.y], [p.x + an[0], p.y + an[1]], [p.x + an[0] + ar[0], p.y + an[1] + ar[1]], [p.x + ar[0], p.y + ar[1]]];
+      });
+      const r = await window.borrarTextoEnCajas(dd, L, pagina, cajas);
+      const letras = lineas.map(l => l.str).join("").replace(/\s/g, "").length;
+      if (r.quitados > 0) opc.entero = true;   // el contenido cambió: se guarda entero, sin la versión vieja dentro
+      borrado = r.ok && letras > 0 && r.quitados >= 0.9 * letras;
+    }
+    if (!borrado) cubrir.forEach(c => {   // la línea vieja se tapa con el color del fondo (un poco más alta por los rasgos que bajan y los acentos)
       const p = o(c.lx, c.ly + ABAJO * c.s);   // esquina de abajo a la izquierda: «abajo» crece hacia abajo del texto
       pagina.drawRectangle({ x: p.x, y: p.y, width: c.w, height: (ARRIBA + ABAJO) * c.s, color: colFondo, borderWidth: 0, rotate: L.degrees(ang) });
     });
@@ -430,7 +445,7 @@ async function aplicar(pag, P, lineas, texto, bg, fg, bloque) {
       const p = o(s.lx, s.ly);
       pagina.drawText(s.txt, { x: p.x, y: p.y, size: s.size, font: f, color: colTexto, rotate: L.degrees(ang) });
     });
-  }, { suave: true, paginas: [pag] });
+  }, opc);
   if (ok && noCabe) aviso(t("edtNoCabe"));
   return !!ok;
 }

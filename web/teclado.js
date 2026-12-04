@@ -607,7 +607,7 @@ const Teclado = (() => {
   // lápiz y otra vez lo sube (o mantener Espacio y soltar), en Texto y Nota lo pone ahí. Tab cambia de color, G de grosor.
   // Escape pregunta si se guarda lo hecho o se tira. Por dentro se mandan al documento los mismos «pointerdown/move/up» que el
   // ratón: así se reutiliza todo lo de anotar.js (trazos, formas, cuadro de texto y notas) sin repetirlo.
-  const CON_PUNTERO = ["dibujar", "texto", "nota", "rect", "circulo", "flecha", "enlace", "censurar"];
+  const CON_PUNTERO = ["dibujar", "texto", "nota", "rect", "circulo", "flecha", "enlace", "editartexto", "censurar"];
   const ID_PUNTERO = 9471;   // pointerId inventado (no choca con el del ratón ni con los dedos)
   let pt = null;   // {herr, x, y (coordenadas de getBoundingClientRect), abajo, bajadoA, teclas:Set, raf, div, marcador, t0}
   function puntoInicial() {

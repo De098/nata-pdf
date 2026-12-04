@@ -28,6 +28,7 @@ const HERR = {
   flecha: { ic: "flechaan", color: true, grosor: true, arrastra: true },
   enlace: { ic: "enlace", arrastra: true, enlace: true },        // enlaces a una web, un correo u otra página (enlaces.js)
   medir: { ic: "medir", arrastra: true, medir: true },           // distancia y área a escala (medir.js)
+  editartexto: { ic: "editartexto", arrastra: true, editar: true },   // cambiar el texto que ya trae el PDF: tapar y reescribir (editartexto.js)
   censurar: { ic: "censurar", arrastra: true, censura: true }   // los recuadros quedan pendientes (censurar.js) hasta «Aplicar censura»
 };
 // color de una anotación: los de Anotar o, con «n_», los de pósit de las notas (notas.js)
@@ -70,7 +71,7 @@ function herramientasAnotar(c) {
     `<div class="org-fila"><button id="an-limpiar" class="peligro">${eh(t("hdQuitarAnot"))}</button></div>`);
   const boton = id => `<button data-h="${id}" class="an-h">${ic(HERR[id].ic)}<span>${eh(t("anH_" + id))}</span></button>`;
   $("an-herr-1").innerHTML = ["resaltar", "subrayar", "tachar"].map(boton).join("");
-  $("an-herr").innerHTML = ["dibujar", "texto", "nota", "rect", "circulo", "flecha", "enlace", "medir", "censurar"].map(boton).join("");
+  $("an-herr").innerHTML = ["dibujar", "texto", "nota", "rect", "circulo", "flecha", "enlace", "medir", "editartexto", "censurar"].map(boton).join("");
   $("an-marca").onclick = () => abrirVista("anotar", "marca");
   $("an-numeros").onclick = () => abrirVista("anotar", "numeros");
   $("an-bates").onclick = () => abrirVista("anotar", "bates");
@@ -104,6 +105,7 @@ function herramientasAnotarImagen(c) {
 
 function elegirHerr(id) {
   vaciarTinta();
+  if (window.editarTextoCerrar) window.editarTextoCerrar();   // una caja de edición abierta se cancela al cambiar de herramienta
   herr = herr === id ? null : id;
   sel = null;
   if (herr && HERR[herr].marca && color === "negro") color = "amarillo";
@@ -117,7 +119,7 @@ function elegirHerr(id) {
     aviso(t("meAviso"));
     if (!esAncho()) cerrarGrupo();
   } else if (herr) {
-    aviso(t(HERR[herr].marca ? ((esAncho() && !matchMedia("(pointer: coarse)").matches) ? "anAvisoMarcaPc" : "anAvisoMarca") : HERR[herr].toca ? "anAvisoToca" : HERR[herr].censura ? "cenAviso" : "anAvisoArrastra"));
+    aviso(t(HERR[herr].marca ? ((esAncho() && !matchMedia("(pointer: coarse)").matches) ? "anAvisoMarcaPc" : "anAvisoMarca") : HERR[herr].toca ? "anAvisoToca" : HERR[herr].editar ? "edtAviso" : HERR[herr].censura ? "cenAviso" : "anAvisoArrastra"));
     if (!esAncho()) cerrarGrupo();   // en el móvil la bandeja tapa la página: se cierra, la barra flotante sigue
   }
 }
@@ -146,6 +148,7 @@ function refrescar() {
 /** Color y grosor (o tamaño de letra) de la herramienta h, como HTML. Lo usan el panel (móvil) y la barrita de abajo (PC). */
 function opcionesHtml(h) {
   if (h && h.censura) return window.censurarOpciones ? window.censurarOpciones() : "";
+  if (h && h.editar) return window.editarTextoOpciones ? window.editarTextoOpciones() : "";
   if (h && h.enlace) return window.enlacesOpciones ? window.enlacesOpciones() : "";
   if (h && h.medir) return window.medirOpciones ? window.medirOpciones() : "";
   let o = "";
@@ -198,6 +201,7 @@ function activar() {
 function salirAnotar() {
   if (!activo) return;
   if (moviendo) moviendo.cancelar();
+  if (window.editarTextoCerrar) window.editarTextoCerrar();
   if (tinta) confirmarTinta(false);
   activo = false; herr = null; items = []; externas = []; escBytes = null; sel = null;
   if (gesto && gesto.cancelar) gesto.cancelar();
@@ -266,7 +270,7 @@ function vigilar() {
     // solo se miden (offsetLeft… obliga a recalcular la maquetación) las capas nuevas y cuando el visor ha cambiado la
     // geometría de las páginas (zoom, ventana, libro); con la vista quieta o desplazándose no se toca nada en cada fotograma
     const v = Visor.versionGeom();
-    $("lienzo").querySelectorAll(":scope > .an-capa, :scope > .cen-capa, :scope > .enl-capa, :scope > .med-capa").forEach(cp => {
+    $("lienzo").querySelectorAll(":scope > .an-capa, :scope > .cen-capa, :scope > .edt-capa, :scope > .enl-capa, :scope > .med-capa").forEach(cp => {
       if (cp.__v === v) return;
       const g = Visor.geomPagina(+cp.dataset.pag);
       if (!g || !g.el.isConnected) { cp.remove(); return; }
@@ -310,7 +314,7 @@ function pintarBarra() {
 // la lupa y el menú ⋮ (30-nov, D: antes salían sueltas las que cabían + «Más», y la lupa y ⋮ abajo en la columna de iconos).
 // Resaltar, Dibujar, Texto y Nota NO están aquí: van en la barra flotante (visorpc.js). Marca de agua, numeración, membrete,
 // sellos, etc. están en la columna de iconos de la derecha.
-const FILA = ["subrayar", "tachar", "rect", "circulo", "flecha", "enlace", "medir", "censurar"];
+const FILA = ["subrayar", "tachar", "rect", "circulo", "flecha", "enlace", "medir", "editartexto", "censurar"];
 function pintarFilaAnotar(fg) {
   const hueco = document.createElement("span"); hueco.id = "an-hueco";
   const fila = document.createElement("div"); fila.id = "an-fila";
@@ -976,7 +980,7 @@ function nuevoId() { return "nata-" + Date.now().toString(36) + Math.random().to
 function alPulsar(e) {
   if (!activo) return;
   if (ocupadoAn && !(herr && HERR[herr])) return;   // mientras se escribe se puede seguir dibujando (va en cola), no seleccionar ni mover
-  if (e.target.closest && e.target.closest(".cen-x, .enl-caja, .med-etq")) return;   // la ✕ de un recuadro pendiente de censurar o un enlace (enlaces.js)
+  if (e.target.closest && e.target.closest(".cen-x, .enl-caja, .med-etq, .edt-caja")) return;   // la ✕ de un recuadro pendiente de censurar o un enlace (enlaces.js)
   const h = herr && HERR[herr];
   if (!h) { if (!(e.target.closest && e.target.closest(".an-hit")) && sel) { sel = null; refrescar(); } return; }
   if (h.marca) return;                            // seleccionar texto: lo hace el navegador
@@ -1002,8 +1006,9 @@ function alPulsar(e) {
       points: `${gesto.pts[0][0] * r.width},${gesto.pts[0][1] * r.height}` });   // el primer punto; los demás se van añadiendo
     svg.appendChild(prev);
   } else if (h.arrastra) {
-    prev = ns(herr === "rect" || herr === "censurar" || herr === "enlace" ? "rect" : herr === "circulo" ? "ellipse" : "line", { fill: "none", stroke: col, "stroke-width": px, "stroke-linecap": "round" });
+    prev = ns(herr === "rect" || herr === "censurar" || herr === "enlace" || herr === "editartexto" ? "rect" : herr === "circulo" ? "ellipse" : "line", { fill: "none", stroke: col, "stroke-width": px, "stroke-linecap": "round" });
     if (herr === "censurar") setA(prev, { fill: "rgba(220,30,30,.28)", stroke: "#d11", "stroke-width": 2, "stroke-dasharray": "6 4" });
+    if (herr === "editartexto") setA(prev, { fill: "rgba(26,92,217,.10)", stroke: "#1a5cd9", "stroke-width": 1.5, "stroke-dasharray": "5 4" });
     if (herr === "enlace") setA(prev, { fill: "rgba(26,92,217,.15)", stroke: "#1a5cd9", "stroke-width": 2, "stroke-dasharray": "6 4" });
     svg.appendChild(prev);
   }
@@ -1029,7 +1034,7 @@ function alPulsar(e) {
       }
     } else if (h.arrastra) {
       const a = gesto.p0, ax = a[0] * r.width, ay = a[1] * r.height, bx = x * r.width, by = y * r.height;
-      if (herr === "rect" || herr === "censurar" || herr === "enlace") setA(prev, { x: Math.min(ax, bx), y: Math.min(ay, by), width: Math.abs(bx - ax), height: Math.abs(by - ay) });
+      if (herr === "rect" || herr === "censurar" || herr === "enlace" || herr === "editartexto") setA(prev, { x: Math.min(ax, bx), y: Math.min(ay, by), width: Math.abs(bx - ax), height: Math.abs(by - ay) });
       else if (herr === "circulo") setA(prev, { cx: (ax + bx) / 2, cy: (ay + by) / 2, rx: Math.abs(bx - ax) / 2, ry: Math.abs(by - ay) / 2 });
       else setA(prev, { x1: ax, y1: ay, x2: bx, y2: by, "marker-end": "" });
       gesto.fin = [x, y];
@@ -1049,6 +1054,11 @@ function alPulsar(e) {
     } else if (h.arrastra) {
       const fin = G.fin || G.p0, a = G.p0;
       const dxp = Math.abs(fin[0] - a[0]) * r.width, dyp = Math.abs(fin[1] - a[1]) * r.height;
+      if (herr === "editartexto") {   // un toque elige una línea; arrastrar un recuadro, varias seguidas (editartexto.js)
+        if (prev) prev.remove();
+        if (window.editarTextoAbrir) window.editarTextoAbrir(pag, a, dxp < 6 && dyp < 6 ? a : fin);
+        return;
+      }
       if (herr === "flecha" ? Math.hypot(dxp, dyp) < 12 : (dxp < 6 || dyp < 6)) { if (prev) prev.remove(); return; }
       if (herr === "censurar") { if (prev) prev.remove(); if (window.censurarAnadir) window.censurarAnadir(pag, a, fin); return; }
       if (herr === "enlace") { if (prev) prev.remove(); if (window.enlaceNuevo) window.enlaceNuevo(pag, a, fin); return; }

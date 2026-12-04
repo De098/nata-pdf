@@ -139,7 +139,8 @@ const Ocr = (() => {
   }
 
   // ---------------------------------------------------------------- pintar una página para reconocerla
-  /** Pinta la página (de pdf.js) a ≈300 ppp en grises; devuelve {blob PNG, px, py}. */
+  /** Pinta la página (de pdf.js) a ≈300 ppp; devuelve {blob PNG, px, py}. Sin anotaciones (annotationMode 0, como censurar.js): los campos
+   *  de formulario y las notas ya tienen su texto; si se pintasen, ese texto saldría repetido en la capa invisible. */
   async function pintar(p) {
     const v0 = p.getViewport({ scale: 1 });
     let esc = PPP / 72;
@@ -150,7 +151,7 @@ const Ocr = (() => {
     cv.width = Math.max(1, Math.ceil(v.width)); cv.height = Math.max(1, Math.ceil(v.height));
     try {
       const cx = cv.getContext("2d", { alpha: false });
-      await p.render({ canvasContext: cx, viewport: v, background: "#fff" }).promise;
+      await p.render({ canvasContext: cx, viewport: v, background: "#fff", annotationMode: 0 }).promise;
       const blob = await aBlob(cv, "image/png");
       return { blob, px: cv.width, py: cv.height };
     } finally { cv.width = cv.height = 0; }
@@ -191,11 +192,12 @@ const Ocr = (() => {
     if (!Visor.abierto() || !esPdf || ocupadoCv || ocupadoOrg) return;
     ocupadoCv = true;
     let terminado = false, cancelado = false, hilo = null, pdfjsDoc = null;
+    const cerrarHilo = h => { try { Promise.resolve(h.terminate()).catch(() => { /* ya cerrado */ }); } catch (e) { /* ya cerrado */ } };
     let avisarCancelar; const parada = new Promise(r => { avisarCancelar = r; });
     const texto = s => { const p = $("caja-dialogo").querySelector("p.nota"); if (p) p.textContent = s; };
     // la ventana de progreso lleva el botón Cancelar; cerrarla de cualquier modo (Escape, fuera) también cancela
     const ventana = dialogo({ titulo: t("ocTitulo"), texto: t("ocPreparando"), botones: [{ texto: t("cancelar"), valor: "cancelar", clase: "peligro" }] })
-      .then(() => { if (!terminado) { cancelado = true; avisarCancelar(); if (hilo) hilo.terminate(); } });
+      .then(() => { if (!terminado) { cancelado = true; avisarCancelar(); if (hilo) cerrarHilo(hilo); } });
     const espera = p => Promise.race([p, parada.then(() => { throw new Error("cancelado"); })]);
     const est = { pct: 0, pag: "" };
     const mostrar = () => texto(est.pag + (est.pct ? " · " + est.pct + " %" : ""));
@@ -206,12 +208,16 @@ const Ocr = (() => {
       pdfjsDoc = await espera(abrirBytesPdfjs(base.slice()));
       const fuente = await dest.embedFont(L.StandardFonts.Helvetica);
       const set = new Set(fuente.getCharacterSet());
-      const nuevo = crearHilo(o.idioma, m => {
-        if (m && m.status === "recognizing text") { est.pct = Math.round(m.progress * 100); if (!cancelado) mostrar(); }
-      });
-      nuevo.then(h => { if (cancelado) h.terminate(); }, () => { /* el error sale en el await de abajo */ });   // cancelado mientras se creaba: no se queda abierto
-      hilo = await espera(nuevo);
-      if (cancelado) throw new Error("cancelado");
+      // Tesseract (y sus modelos, varios MB) solo se carga cuando hay una página que reconocer de verdad
+      const asegurarHilo = async () => {
+        if (hilo) return;
+        const nuevo = crearHilo(o.idioma, m => {
+          if (m && m.status === "recognizing text") { est.pct = Math.round(m.progress * 100); if (!cancelado) mostrar(); }
+        });
+        nuevo.then(h => { if (cancelado) cerrarHilo(h); }, () => { /* el error sale en el await de abajo */ });   // cancelado mientras se creaba: no se queda abierto
+        hilo = await espera(nuevo);
+        if (cancelado) throw new Error("cancelado");
+      };
       const hechas = [], textos = [];
       let saltadas = 0, palabras = 0;
       const pdfPaginas = dest.getPages();
@@ -221,6 +227,7 @@ const Ocr = (() => {
         const p = await espera(pdfjsDoc.getPage(i + 1));
         try {
           if (o.saltar && await espera(tieneTexto(p))) { saltadas++; continue; }
+          await asegurarHilo();
           const im = await espera(pintar(p));
           const r = await espera(hilo.recognize(im.blob, {}, { text: true, blocks: true }));
           const g = geometria(p.view, p.rotate);
@@ -253,7 +260,7 @@ const Ocr = (() => {
       } else aviso(t("ocCancelado"));
     } finally {
       terminado = true;
-      if (hilo) { try { hilo.terminate(); } catch (e) { /* ya cerrado */ } }
+      if (hilo) cerrarHilo(hilo);
       if (pdfjsDoc) { try { pdfjsDoc.destroy(); } catch (e) { /* ya cerrado */ } }
       ocupadoCv = false;
     }

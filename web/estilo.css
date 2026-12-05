@@ -133,9 +133,9 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 .vistas .logo { width: 36px; height: 36px; flex: none; margin-right: 10px; }   /* mismo tamaño que en las demás apps Nata */
 .vistas .marca span { white-space: nowrap; }
 .vistas .marca span.nocabe { visibility: hidden; }   /* «Nata PDF» solo si cabe entero (sin puntos suspensivos) */
-.vistas > button { border: 2px solid var(--borde); padding: 0 8px; min-height: 40px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.vistas > button { border: 2px solid var(--borde); padding: 0; min-height: 46px; min-width: 46px; display: inline-flex; align-items: center; justify-content: center; }
 .vistas .ico { display: block; }
-.vistas > button .ico { width: 1.6em; height: 1.6em; }
+.vistas > button .ico { width: 26px; height: 26px; }   /* lupa y rueda del tamaño de Nata Archivos */
 .vistas > button.abierta { border-color: var(--acento); background: var(--sel); }
 #filtro { margin-bottom: 10px; }
 #filtro input { width: 100%; min-height: 44px; background: var(--tarjeta); border: 1px solid var(--linea); border-radius: 10px; padding: 0 12px; }

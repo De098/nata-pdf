@@ -236,6 +236,9 @@ async fn pdf_reparar(request: Request<'_>) -> Result<Response, String> {
 /// en la 62 (sin pintar: todo gris) y con un toque de rueda saltaba de golpe a la 62 (5-dic, torre; lo mismo que las
 /// páginas que no salían en el i7). Se apaga ese hilo aparte: el desplazamiento lo lleva la propia página y no se descuadra.
 /// Las funciones se buscan al arrancar (son de WebKitGTK 2.42 en adelante): con uno más viejo no se toca nada.
+/// OJO (5-dic, probado en WebKitGTK 2.54): el ajuste solo vale para las páginas que se cargan DESPUÉS de cambiarlo, y aquí
+/// la página ya ha empezado a cargar; por eso, si se ha cambiado, se recarga (el archivo de la línea de órdenes se vuelve
+/// a leer en archivo_inicial, no se pierde).
 #[cfg(target_os = "linux")]
 fn desplazamiento_en_la_pagina(v: &webkit2gtk::WebView) {
     use std::ffi::{c_char, c_int, c_void, CStr};
@@ -268,6 +271,7 @@ fn desplazamiento_en_la_pagina(v: &webkit2gtk::WebView) {
         if lista.is_null() {
             return;
         }
+        let mut cambiado = false;
         for i in 0..largo(lista) {
             let cosa = una(lista, i);
             if cosa.is_null() || id(cosa).is_null() {
@@ -275,9 +279,13 @@ fn desplazamiento_en_la_pagina(v: &webkit2gtk::WebView) {
             }
             if CStr::from_ptr(id(cosa)).to_bytes() == b"AsyncOverflowScrolling" {
                 poner(ajustes.as_ptr() as *mut c_void, cosa, 0);
+                cambiado = true;
             }
         }
         soltar(lista);
+        if cambiado {
+            v.reload();
+        }
     }
 }
 

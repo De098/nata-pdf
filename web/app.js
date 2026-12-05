@@ -427,6 +427,29 @@ document.addEventListener("keydown", e => {
   if (e.key === "BrowserBack" || (e.altKey && !e.ctrlKey && !e.shiftKey && e.key === "ArrowLeft")) { e.preventDefault(); window.atras(); }
   else if (e.key === "BrowserForward" || (e.altKey && !e.ctrlKey && !e.shiftKey && e.key === "ArrowRight")) { e.preventDefault(); adelante(); }
 });
+// En el visor, la rueda (y el desplazamiento automático de Ctrl + botón central) encima de las pestañas o de las barras
+// mueve el PDF y nada más: ni cambia de pestaña ni vuelve a Inicio, ni corre la tira de pestañas de lado (5-dic, lo pidió D).
+// Las listas que se desplazan por sí mismas (miniaturas, paneles) siguen yendo a lo suyo.
+function ruedaFueraDelPdf(e) {
+  const el = e.target;
+  if (!el || !el.closest || pantallaActiva() !== "visor" || !Visor.abierto()) return false;
+  return !!el.closest("#pestanas, #visor") && !el.closest("#area");
+}
+function enListaQueSeMueve(el) {
+  for (; el && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+    if (el.scrollHeight <= el.clientHeight + 1) continue;
+    const oy = getComputedStyle(el).overflowY;
+    if (oy === "auto" || oy === "scroll") return true;
+  }
+  return false;
+}
+document.addEventListener("wheel", e => {
+  if (e.ctrlKey || !ruedaFueraDelPdf(e) || enListaQueSeMueve(e.target)) return;
+  e.preventDefault();
+  const a = $("area"), k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? a.clientHeight : 1;
+  if (e.deltaY) a.scrollTop += e.deltaY * k;
+}, { passive: false });
+
 // Touchpad: deslizar dos dedos hacia la derecha = atrás, hacia la izquierda = adelante (como en Firefox o Nautilus).
 // Solo si lo que hay debajo no se puede desplazar ya de lado en esa dirección (p. ej. una página con zoom), y una
 // vez por gesto: hay que soltar (300 ms sin movimiento) antes de que cuente otro.
@@ -443,7 +466,7 @@ document.addEventListener("keydown", e => {
   };
   document.addEventListener("wheel", e => {
     clearTimeout(reloj); reloj = setTimeout(() => { suma = 0; usado = false; }, 300);
-    if (e.ctrlKey || usado) return;
+    if (e.ctrlKey || usado || ruedaFueraDelPdf(e)) return;
     const dx = e.deltaMode === 1 ? e.deltaX * 16 : e.deltaX;
     if (Math.abs(dx) < Math.abs(e.deltaY) * 2 || puedeDeLado(e.target, dx)) { suma = 0; return; }
     suma += dx;

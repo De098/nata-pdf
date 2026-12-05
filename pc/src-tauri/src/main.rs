@@ -231,6 +231,56 @@ async fn pdf_reparar(request: Request<'_>) -> Result<Response, String> {
     Ok(Response::new(salida))
 }
 
+/// Linux (WebKitGTK): las zonas con barra de desplazamiento (el documento) se mueven en un hilo aparte del de la página.
+/// Al bajar deprisa con Av Pág los dos se descuadraban: la página creía estar en la 68 y pintaba allí, la pantalla seguía
+/// en la 62 (sin pintar: todo gris) y con un toque de rueda saltaba de golpe a la 62 (5-dic, torre; lo mismo que las
+/// páginas que no salían en el i7). Se apaga ese hilo aparte: el desplazamiento lo lleva la propia página y no se descuadra.
+/// Las funciones se buscan al arrancar (son de WebKitGTK 2.42 en adelante): con uno más viejo no se toca nada.
+#[cfg(target_os = "linux")]
+fn desplazamiento_en_la_pagina(v: &webkit2gtk::WebView) {
+    use std::ffi::{c_char, c_int, c_void, CStr};
+    use webkit2gtk::glib::object::ObjectType;
+    use webkit2gtk::WebViewExt;
+    extern "C" {
+        fn dlsym(h: *mut c_void, nombre: *const c_char) -> *mut c_void;
+    }
+    let Some(ajustes) = v.settings() else { return };
+    unsafe {
+        let f = |n: &CStr| dlsym(std::ptr::null_mut(), n.as_ptr());   // RTLD_DEFAULT
+        let (todas, largo, una, id, poner, soltar) = (
+            f(c"webkit_settings_get_all_features"),
+            f(c"webkit_feature_list_get_length"),
+            f(c"webkit_feature_list_get"),
+            f(c"webkit_feature_get_identifier"),
+            f(c"webkit_settings_set_feature_enabled"),
+            f(c"webkit_feature_list_unref"),
+        );
+        if [todas, largo, una, id, poner, soltar].iter().any(|p| p.is_null()) {
+            return;
+        }
+        let todas: extern "C" fn() -> *mut c_void = std::mem::transmute(todas);
+        let largo: extern "C" fn(*mut c_void) -> usize = std::mem::transmute(largo);
+        let una: extern "C" fn(*mut c_void, usize) -> *mut c_void = std::mem::transmute(una);
+        let id: extern "C" fn(*mut c_void) -> *const c_char = std::mem::transmute(id);
+        let poner: extern "C" fn(*mut c_void, *mut c_void, c_int) = std::mem::transmute(poner);
+        let soltar: extern "C" fn(*mut c_void) = std::mem::transmute(soltar);
+        let lista = todas();
+        if lista.is_null() {
+            return;
+        }
+        for i in 0..largo(lista) {
+            let cosa = una(lista, i);
+            if cosa.is_null() || id(cosa).is_null() {
+                continue;
+            }
+            if CStr::from_ptr(id(cosa)).to_bytes() == b"AsyncOverflowScrolling" {
+                poner(ajustes.as_ptr() as *mut c_void, cosa, 0);
+            }
+        }
+        soltar(lista);
+    }
+}
+
 fn main() {
     // Linux (WebKitGTK): con el driver propietario de NVIDIA el pintado por DMABUF tarda en arrancar y deja la ventana
     // en blanco un rato; ahí se quita. Con Intel o AMD NO: sin DMABUF WebKit no usa la gráfica y lo pinta todo con la CPU
@@ -254,6 +304,13 @@ fn main() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .setup(|_app| {
+            #[cfg(target_os = "linux")]
+            if let Some(w) = _app.get_webview_window("main") {
+                let _ = w.with_webview(|v| desplazamiento_en_la_pagina(&v.inner()));
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![archivo_inicial, abrir_enlace, pdf_permisos, pdf_descifrar, pdf_cifrar, pdf_reparar])
         .build(tauri::generate_context!())
         .expect("error al arrancar Nata PDF");

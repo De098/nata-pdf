@@ -109,7 +109,7 @@ const Visor = (() => {
   /** Enlaza el visor con la página: contenedor con scroll, lienzo (donde van las páginas) y columna de miniaturas. */
   function iniciar(o) {
     cont = o.contenedor; lienzo = o.lienzo; minis = o.miniaturas || null; cb = o.alCambiar || {};
-    cont.addEventListener("scroll", () => { ultimoScroll = performance.now(); clearTimeout(tRevisar); tRevisar = setTimeout(revisarVisibles, 600); if (!pendiente && !gesto) { pendiente = true; requestAnimationFrame(() => { pendiente = false; actualizar(); }); } }, { passive: true });
+    cont.addEventListener("scroll", () => { if (!empujando) { ultimoScroll = performance.now(); clearTimeout(tRevisar); tRevisar = setTimeout(revisarVisibles, 600); } if (!pendiente && !gesto) { pendiente = true; requestAnimationFrame(() => { pendiente = false; actualizar(); }); } }, { passive: true });
     gestos();
     if (minis) { let rafM = 0; minis.addEventListener("scroll", () => { if (!rafM) rafM = requestAnimationFrame(() => { rafM = 0; minisVisibles(); }); }, { passive: true }); }
     let anchoPrev = 0, altoPrev = 0, t = null, fx = null, cabia = false;
@@ -523,6 +523,25 @@ const Visor = (() => {
   /** Al pararse el desplazamiento: ninguna página a la vista se queda en blanco. Si alguna figura como pintada pero no tiene
    *  lienzo ni se está pintando (un pintado perdido al saltar deprisa con Re/Av Pág), vuelve a la cola. */
   let tRevisar = 0;
+  /** WebKitGTK con gráfica (el i7, Intel UHD 620 en GNOME Wayland): una página que se termina de pintar justo después de
+   *  desplazarse deprisa a veces no sale en pantalla (el compositor no se entera del lienzo nuevo) hasta el siguiente
+   *  desplazamiento o zoom. Cuando el desplazamiento lleva un rato quieto se da un empujón de 1 px y vuelta: lo mismo que
+   *  arreglaba moviendo un poco la rueda, pero sin que se note. Solo en el PC y solo poco después de desplazarse. */
+  let tEmpujon = 0, empujando = false;
+  function empujar() {
+    if (!SOFT || tEmpujon || performance.now() - ultimoScroll > 3000) return;
+    const mira = () => {
+      const r = 200 - (performance.now() - ultimoScroll);
+      if (r > 0) { tEmpujon = setTimeout(mira, r + 10); return; }
+      tEmpujon = 0;
+      if (gesto || anim || !P.length || !cont.clientHeight) return;
+      const y = cont.scrollTop, d = y >= cont.scrollHeight - cont.clientHeight - 1 ? -1 : 1;
+      if (y + d < 0) return;   // no hay sitio para moverse: todo cabe
+      empujando = true; cont.scrollTop = y + d;
+      requestAnimationFrame(() => { if (Math.abs(cont.scrollTop - (y + d)) < 0.5) cont.scrollTop = y; requestAnimationFrame(() => { empujando = false; }); });
+    };
+    tEmpujon = setTimeout(mira, 60);
+  }
   function revisarVisibles() {
     tRevisar = 0;
     if (!P.length || !cont.clientHeight || gesto || modo !== "pdf") return;
@@ -578,7 +597,7 @@ const Visor = (() => {
     const baja = p.el.querySelector(":scope > canvas.baja");
     if (baja) baja.after(cv); else p.el.prepend(cv);   // el fondo en baja calidad queda siempre debajo del trozo bueno
     p.viejo = false; p.banda = banda; p.region = banda ? r : null;
-    verBaja(p, i);
+    verBaja(p, i); empujar();
     if (banda && (!baja || rehacer)) fondoBaja(i, page, mi);
     else if (!banda && baja) { baja.width = 0; baja.height = 0; baja.remove(); }   // ya cabe entera: no hace falta
     if (rehacer) {   // recargar(): el contenido de la página cambió; se quitan las capas viejas (texto, notas, enlaces y las vistas previas de lo recién puesto)
@@ -603,7 +622,7 @@ const Visor = (() => {
     catch (er) { cv.width = 0; cv.height = 0; return; }
     if (!p.vivo || p.token !== mi || !p.banda) { cv.width = 0; cv.height = 0; return; }   // mientras tanto se liberó o ya cabe entera
     p.el.querySelectorAll(":scope > canvas.baja").forEach(c => { c.width = 0; c.height = 0; c.remove(); });
-    p.el.prepend(cv); verBaja(p, i);
+    p.el.prepend(cv); verBaja(p, i); empujar();
   }
 
   async function capaTexto(i, page, vp, e, mi) {

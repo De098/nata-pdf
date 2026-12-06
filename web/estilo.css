@@ -138,7 +138,6 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 .vistas .ico { display: block; }
 .vistas > button .ico { width: 26px; height: 26px; }   /* lupa y rueda del tamaño de Nata Archivos */
 .vistas > button.abierta { background: var(--sel); }
-@media (hover: hover), (min-width: 900px) and (not (pointer: coarse)) { .vistas > button:hover { background: var(--sel); } }   /* con ratón: marca al pasar por encima, como «Abrir» */
 #filtro { margin-bottom: 10px; }
 #filtro input { width: 100%; min-height: 44px; background: var(--tarjeta); border: 1px solid var(--linea); border-radius: 10px; padding: 0 12px; }
 .grande { width: 100%; min-height: 56px; margin-bottom: 14px; background: var(--acento); color: var(--hoy-texto); font-weight: 800;
@@ -1037,3 +1036,19 @@ body:has(#dialogo:not([hidden])) .tec-puntero { visibility: hidden; }
 #lectura .lec-sep::before, #lectura .lec-sep::after { content: ""; flex: 1; border-top: 1px solid var(--lec-linea); }
 body:has(#lectura) #aviso { z-index: 9001; }   /* los avisos (voz, sin texto) por encima de la lectura */
 #lectura .lec-estado { text-align: center; color: var(--lec-suave); font-size: .95rem; padding: 20px 8px; }
+
+/* ---------- MARCA AL PASAR EL RATÓN (6-dic, D): todo lo que se pulsa reacciona con el ratón encima ----------
+   Botones normales → fondo azul clarito (--sel), como «Abrir» o la lupa. Botones azules → un poco más claros, como
+   «Abrir archivo» de Herramientas más usadas. Lo que ya está elegido (.este, .on, .actual, .marcada) se queda como está.
+   Recientes: solo se marca el icono del PDF o de la imagen, no la fila entera. Solo con ratón: en el móvil no hay nada. */
+@media (hover: hover), (min-width: 900px) and (not (pointer: coarse)) {
+  button:not(:disabled):not(:is(.primario, .grande, .habrir, .apie button, #acercacerrar, .lec-leer,
+    .este, .on, .actual, .marcada, .abierta, .pt, .circulos button)):hover { background-color: var(--sel) !important; }
+  :is(.primario, .grande, .habrir, .apie button, #acercacerrar, .lec-leer):not(:disabled):hover { filter: brightness(1.08); }
+  .circulos button:not(.este):hover { border-color: var(--suave); }
+  select:not(:disabled):hover { background-color: var(--sel); border-color: var(--acento); }
+  label.calarma:hover > input:not(:disabled) { box-shadow: 0 0 0 3px var(--sel); }
+  summary:hover { color: var(--acento); }
+  .fila > .ico { border-radius: 8px; transition: background-color .12s, box-shadow .12s; }
+  .fila:has(> .info:hover) > .ico { background-color: var(--sel); box-shadow: 0 0 0 4px var(--sel); }
+}

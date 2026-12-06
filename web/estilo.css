@@ -138,6 +138,7 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 .vistas .ico { display: block; }
 .vistas > button .ico { width: 26px; height: 26px; }   /* lupa y rueda del tamaño de Nata Archivos */
 .vistas > button.abierta { background: var(--sel); }
+@media (hover: hover), (min-width: 900px) and (not (pointer: coarse)) { .vistas > button:hover { background: var(--sel); } }   /* con ratón: marca al pasar por encima, como «Abrir» */
 #filtro { margin-bottom: 10px; }
 #filtro input { width: 100%; min-height: 44px; background: var(--tarjeta); border: 1px solid var(--linea); border-radius: 10px; padding: 0 12px; }
 .grande { width: 100%; min-height: 56px; margin-bottom: 14px; background: var(--acento); color: var(--hoy-texto); font-weight: 800;
@@ -577,7 +578,10 @@ body:has(#visor:not([hidden])) #aviso { bottom: calc(88px + env(safe-area-inset-
   .vermas { align-self: flex-start; margin: 6px 8px; background: none; color: var(--acento); font-weight: 800; min-height: 36px; padding: 0 4px; }
   #inicio main { flex: 1; min-width: 0; max-width: none; overflow-y: auto; padding-left: 32px; padding-right: 32px; }
   .solo-pc#bienvenida { display: block; }
-  #bienvenida h1 { margin: 8px 4px 4px; font-size: 2rem; font-weight: 800; }
+  /* PC: «Te damos la bienvenida…» sube a la fila de la lupa y la rueda, con el logo más grande a su derecha */
+  .vistas .marca { font-size: 2rem; margin-left: 4px; }
+  .vistas .marca .titulo-pc { display: inline; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; order: 1; }
+  .vistas .marca .logo { order: 2; width: 48px; height: 48px; margin: 0 0 0 14px; }
   #bienvenida .lema { margin: 0 4px 18px; color: var(--suave); font-size: 1.1rem; }
   .tgh { position: relative; padding: 14px 48px 14px 16px; }
   .tgh h2 { margin: 0 0 4px; font-size: 1.15rem; font-weight: 800; }

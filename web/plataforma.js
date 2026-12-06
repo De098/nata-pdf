@@ -234,7 +234,14 @@ const Plataforma = (() => {
     /** PC: esta es una ventana extra (no la principal): no guarda ni restaura las pestañas de la vez anterior. */
     ventanaExtra: () => tauri && etiquetaVentana() !== "main",
     /** PC: abre el archivo «ruta» en una ventana nueva. */
-    async ventanaNueva(ruta) { await window.__TAURI__.core.invoke("ventana_nueva", { ruta }); },
+    async ventanaNueva(ruta, lugar) { await window.__TAURI__.core.invoke("ventana_nueva", { ruta, lugar: lugar || null }); },
+    /** PC: una pestaña se ha soltado fuera de la ventana (fx, fy = punto en fracción del ancho y alto de la ventana).
+     *  Devuelve {destino: etiqueta de otra ventana de la app que estaba debajo, o null; y dónde abrir una ventana nueva}. */
+    async dondeSuelta(fx, fy) { return await window.__TAURI__.core.invoke("donde_suelta", { fx, fy }); },
+    /** PC: abre el archivo «ruta» en una pestaña de otra ventana de la app. */
+    async pasarAVentana(ventana, ruta) { await window.__TAURI__.core.invoke("pasar_a_ventana", { ventana, ruta }); },
+    /** PC: cierra esta ventana sin preguntar (una ventana extra que se ha quedado sin documentos). */
+    async cerrarEstaVentana() { try { await window.__TAURI__.window.getCurrentWindow().destroy(); } catch (e) {} },
 
     /** Cerrar la ventana de la app. fn() es async y devuelve true si se puede cerrar (guardado, descartado o sin cambios);
      *  hayCambios() es síncrona (solo la usa el navegador, que no admite diálogos propios al salir y enseña el aviso nativo).

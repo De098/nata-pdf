@@ -144,6 +144,76 @@ async function aVentanaNueva(id) {
   catch (e) { aviso(t("ventanaError")); abrirEnPestana(ref, p.nombre); }   // no se ha podido: vuelve a su pestaña
 }
 
+/** Pestaña arrastrada y soltada fuera de la ventana (PC), como en los navegadores: encima de otra ventana de la app
+ *  pasa a esa; en otro sitio se abre en una ventana nueva (en Sway, en el monitor donde se suelta).
+ *  fx, fy: dónde se soltó, en fracción del ancho y alto de esta ventana. */
+async function soltarFuera(id, fx, fy) {
+  const p = pestanaPorId(id); if (!p || ocupadoPest || !Plataforma.hayVentanas()) return;
+  if (p.ref == null || p.nuevo || (id === pestActiva && doc && doc.nuevo)) { aviso(t("ventanaSinArchivo")); return; }
+  let lugar = null;
+  try { lugar = await Plataforma.dondeSuelta(fx, fy); } catch (e) { lugar = null; }
+  const destino = lugar && lugar.destino;
+  const sola = Plataforma.ventanaExtra() && pests.length === 1;   // la única pestaña de una ventana extra
+  if (sola && !destino) return;   // sacarla a otra ventana nueva sería lo mismo que quedarse aquí
+  const ref = p.ref, nombre = p.nombre;
+  await cerrarPestana(id);
+  if (pestanaPorId(id)) return;   // ha cancelado (cambios sin guardar)
+  try {
+    if (destino) await Plataforma.pasarAVentana(destino, ref);
+    else await Plataforma.ventanaNueva(ref, lugar);
+  } catch (e) { aviso(t("ventanaError")); abrirEnPestana(ref, nombre); return; }
+  if (sola) Plataforma.cerrarEstaVentana();   // como en los navegadores: la ventana vacía se va
+}
+
+/** Arrastrar una pestaña con el ratón: dentro de la barra cambia de sitio; soltada fuera de la ventana, soltarFuera.
+ *  Con el botón pulsado la ventana sigue recibiendo el ratón aunque salga de ella, así se sabe dónde se suelta. */
+function enlazarArrastrePestanas(nav) {
+  let arr = null, trasArrastre = false;
+  const fuera = e => e.clientX < 0 || e.clientY < 0 || e.clientX >= innerWidth || e.clientY >= innerHeight;
+  nav.addEventListener("click", e => { if (trasArrastre) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  nav.addEventListener("pointerdown", e => {
+    if (e.button !== 0 || e.pointerType === "touch" || e.target.closest("[data-cerrar]")) return;
+    const pt = e.target.closest(".pt[data-id]"); if (!pt) return;
+    arr = { id: pt.dataset.id, x0: e.clientX, y0: e.clientY, activo: false, el: pt, pid: e.pointerId };
+  });
+  nav.addEventListener("pointermove", e => {
+    if (!arr || e.pointerId !== arr.pid) return;
+    if (!arr.activo) {
+      if (Math.hypot(e.clientX - arr.x0, e.clientY - arr.y0) < 8) return;
+      arr.activo = true;
+      try { nav.setPointerCapture(e.pointerId); } catch (er) {}
+      arr.el.classList.add("arrastrando"); nav.classList.add("con-arrastre");
+    }
+    e.preventDefault();
+    const fue = fuera(e);
+    arr.el.classList.toggle("fuera", fue && Plataforma.hayVentanas());
+    if (fue) return;
+    // dentro de la barra: la pestaña se pone donde está el ratón (pasando la mitad de la vecina)
+    const lista = arr.el.parentNode;
+    for (const otra of lista.querySelectorAll(".pt[data-id]")) {
+      if (otra === arr.el) continue;
+      const r = otra.getBoundingClientRect(), mitad = r.left + r.width / 2;
+      const antes = arr.el.compareDocumentPosition(otra) & Node.DOCUMENT_POSITION_PRECEDING;
+      if (antes && e.clientX < mitad && e.clientX > r.left) { lista.insertBefore(arr.el, otra); break; }
+      if (!antes && e.clientX > mitad && e.clientX < r.right) { lista.insertBefore(arr.el, otra.nextSibling); break; }
+    }
+  });
+  const terminar = (e, cancelado) => {
+    if (!arr || e.pointerId !== arr.pid) return;
+    const a = arr; arr = null;
+    if (!a.activo) return;
+    trasArrastre = true; setTimeout(() => { trasArrastre = false; }, 0);   // el clic que viene detrás no cambia de pestaña
+    nav.classList.remove("con-arrastre");
+    // el orden nuevo de la barra pasa a la lista de pestañas
+    const orden = [...nav.querySelectorAll(".pt-lista .pt[data-id]")].map(el => el.dataset.id);
+    if (!cancelado) pests.sort((x, y) => orden.indexOf(x.id) - orden.indexOf(y.id));
+    pintarPestanas(); guardarPestanasDisco();
+    if (!cancelado && fuera(e) && Plataforma.hayVentanas()) soltarFuera(a.id, e.clientX / innerWidth, e.clientY / innerHeight);
+  };
+  nav.addEventListener("pointerup", e => terminar(e, false));
+  nav.addEventListener("pointercancel", e => terminar(e, true));
+}
+
 /** Clic derecho en una pestaña: ventana nueva y cerrar. */
 function menuPestana(id, punto) {
   if (!pestanaPorId(id)) return;
@@ -261,6 +331,7 @@ function enlazarPestanas() {
     const pt = e.target.closest(".pt[data-id]");
     if (pt) activarPestana(pt.dataset.id);
   });
+  enlazarArrastrePestanas(nav);
   nav.addEventListener("contextmenu", e => {
     const pt = e.target.closest(".pt[data-id]"); if (!pt) return;
     e.preventDefault();

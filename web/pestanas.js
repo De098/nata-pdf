@@ -264,7 +264,10 @@ function enlazarPestanas() {
   nav.addEventListener("contextmenu", e => {
     const pt = e.target.closest(".pt[data-id]"); if (!pt) return;
     e.preventDefault();
-    menuPestana(pt.dataset.id, { getBoundingClientRect: () => ({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }) });
+    // con el teclado (tecla Menú, Mayús+F10) no hay ratón: el menú sale debajo de la pestaña
+    const conRaton = e.clientX || e.clientY;
+    menuPestana(pt.dataset.id, conRaton ? { getBoundingClientRect: () => ({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }) }
+      : { getBoundingClientRect: () => { const r = pt.getBoundingClientRect(); return { left: r.left, right: r.left, top: r.bottom, bottom: r.bottom }; } });
   });
   nav.addEventListener("mousedown", e => { if (e.button === 1) e.preventDefault(); });   // sin el autodesplazamiento de la rueda
   nav.addEventListener("auxclick", e => {

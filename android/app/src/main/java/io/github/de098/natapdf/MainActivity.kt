@@ -496,7 +496,11 @@ class MainActivity : Activity() {
     private fun enviarJs(js: String) = runOnUiThread { enviarJsYa(js) }
     private fun enviarJsYa(js: String) { if (lista) web.evaluateJavascript(js, null) else pendientes += js }
 
-    private fun aviso(t: String) = Toast.makeText(this, t, Toast.LENGTH_LONG).show()
+    /** 6-dic (D): aviso ABAJO de la página, igual en todas las Nata; si la página no está lista (o no lo tiene), el de Android */
+    private fun aviso(t: String) = runOnUiThread {
+        if (lista) web.evaluateJavascript("(function(){ if (window.aviso) { aviso(" + org.json.JSONObject.quote(t) + "); return true } return false })()") { r -> if (r != "true") android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_LONG).show() }
+        else android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_LONG).show()
+    }
 
     // ---------------------------------------------------------------- servir la web desde los assets
 

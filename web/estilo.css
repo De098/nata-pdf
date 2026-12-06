@@ -10,7 +10,7 @@
   color-scheme: dark;
   --fondo: #2e3036; --tarjeta: #3b3e45; --texto: #f3f3f6; --suave: #c2c0c9; --linea: #4c5059;
   --acento: #7ab0f0; --hoy-texto: #10131a; --rojo: #ff8f84; --rojo-imp: #ff8f84; --verde: #66e89a; --sel: #3a4a60;
-  --borde: #a3b5be;
+  --borde: #4c5059;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; background: var(--fondo); color: var(--texto);
@@ -469,12 +469,13 @@ body.con-raton .an-hit { pointer-events: none; }
 #ajustes .seccion + .grupo { margin-top: -4px; }
 
 /* ---------- aviso corto ---------- */
-/* los avisos salen ARRIBA en medio, bajo la cabecera (y bajo la barra de estado del móvil), con borde de color: se ven sin tapar la hoja */
-#aviso { position: fixed; left: 0; right: 0; margin: 0 auto; width: max-content; top: calc(64px + env(safe-area-inset-top)); pointer-events: none; z-index: 40; background: var(--tarjeta);
-  font-weight: 600; border: 2px solid var(--acento); border-radius: 12px; padding: 8px 16px; box-shadow: 0 6px 24px rgba(0,0,0,.2); max-width: 90%; text-align: center; }
-/* PC: justo bajo las pestañas */
+/* 6-dic (D): aviso ABAJO, que se va solo, IGUAL en todas las Nata (antes salía arriba en blanco con borde azul) */
+#aviso { position: fixed; left: 16px; right: 16px; bottom: calc(24px + env(safe-area-inset-bottom)); max-width: 528px; margin: 0 auto; pointer-events: none; z-index: 40;
+  background: var(--texto); color: var(--fondo); border-radius: 14px; padding: 12px 16px; font-weight: 700; text-align: center; }
+/* móvil con un documento abierto: por encima de la barra de abajo (#grupos); en el PC esa barra no va abajo */
+body:has(#visor:not([hidden])) #aviso { bottom: calc(88px + env(safe-area-inset-bottom)); }
 @media (min-width: 900px) and (min-height: 500px), (min-width: 900px) and (not (pointer: coarse)) {
-  #aviso { top: 58px; }
+  body:has(#visor:not([hidden])) #aviso { bottom: 24px; }
 }
 #cargando { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; background: rgba(0,0,0,.25); display: flex; align-items: center; justify-content: center; }
 #cargando span { background: var(--tarjeta); border: 2px solid var(--borde); border-radius: 12px; padding: 10px 20px; font-weight: 700; }

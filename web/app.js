@@ -161,7 +161,7 @@ function aplicarAjustes() {
 let tAviso = null;
 function aviso(texto) {
   const a = $("aviso"); a.textContent = texto; a.hidden = false;
-  clearTimeout(tAviso); tAviso = setTimeout(() => { a.hidden = true; }, 2600);
+  clearTimeout(tAviso); tAviso = setTimeout(() => { a.hidden = true; }, 3500);
 }
 
 let cierraDialogo = null;

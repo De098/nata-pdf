@@ -684,7 +684,12 @@ fn main() {
                 if let Ok(mut g) = ABIERTO_MAC.lock() {
                     *g = Some(ruta.clone());
                 }
-                let _ = _app.emit("abrir-archivo", serde_json::json!({ "ventana": "main", "ruta": ruta }));
+                // a la principal; si se ha cerrado (sus pestañas se pasaron a otra ventana), a cualquier otra
+                let ventanas = _app.webview_windows();
+                let destino = if ventanas.contains_key("main") { Some("main".to_string()) } else { ventanas.keys().next().cloned() };
+                if let Some(v) = destino {
+                    let _ = _app.emit("abrir-archivo", serde_json::json!({ "ventana": v, "ruta": ruta }));
+                }
             }
         }
     });

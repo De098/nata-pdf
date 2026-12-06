@@ -243,7 +243,7 @@ const Plataforma = (() => {
     estaVentana: () => etiquetaVentana(),
     /** PC: abre el archivo «ruta» en una pestaña de otra ventana de la app. */
     async pasarAVentana(ventana, ruta) { await window.__TAURI__.core.invoke("pasar_a_ventana", { ventana, ruta }); },
-    /** PC: cierra esta ventana sin preguntar (una ventana extra que se ha quedado sin documentos). */
+    /** PC: cierra esta ventana sin preguntar (se ha quedado sin documentos al pasarlos a otra ventana). */
     async cerrarEstaVentana() { try { await window.__TAURI__.window.getCurrentWindow().destroy(); } catch (e) {} },
 
     /** Cerrar la ventana de la app. fn() es async y devuelve true si se puede cerrar (guardado, descartado o sin cambios);

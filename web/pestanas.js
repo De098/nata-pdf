@@ -165,10 +165,12 @@ async function soltarFuera(id, fx, fy, barra) {
   let lugar = null;
   try { lugar = await Plataforma.dondeSuelta(fx, fy, barra); } catch (e) { lugar = null; }
   const destino = lugar && lugar.destino;
-  const sola = Plataforma.ventanaExtra() && pests.length === 1;   // la única pestaña de una ventana extra
+  const sola = pests.length === 1;   // la única pestaña de esta ventana (principal o extra)
   if (sola && !destino && !(lugar && lugar.junto)) return;   // sacarla a otra ventana nueva sería lo mismo que quedarse aquí
   const hecho = await sacarPestana(id, ref => destino ? Plataforma.pasarAVentana(destino, ref) : Plataforma.ventanaNueva(ref, lugar));
-  if (hecho && sola) Plataforma.cerrarEstaVentana();   // como en los navegadores: la ventana vacía se va
+  // como en los navegadores: la ventana que se queda sin documentos se cierra, también la principal (se está
+  // juntando todo en otra ventana; la app sigue abierta con esa)
+  if (hecho && sola) Plataforma.cerrarEstaVentana();
 }
 
 /** De qué lado va la ventana nueva según dónde cae el puntero en el documento (nx, ny de 0 a 1).

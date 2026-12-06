@@ -627,9 +627,13 @@ body:has(#visor:not([hidden])) #aviso { bottom: calc(88px + env(safe-area-inset-
   #pestanas .pt-lista { display: flex; align-items: flex-end; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   #pestanas .pt-lista::-webkit-scrollbar { display: none; }
   /* arrastrar una pestaña: la que se mueve, marcada; fuera de la ventana, medio transparente (se va a otra ventana) */
+  #pestanas .pt { -webkit-user-select: none; user-select: none; }
   #pestanas.con-arrastre, #pestanas.con-arrastre * { cursor: grabbing !important; user-select: none; }
   #pestanas .pt.arrastrando { background: var(--sel); }
   #pestanas .pt.arrastrando.fuera { opacity: .45; }
+  /* bajada encima del documento: la mitad donde se abrirá la ventana nueva */
+  #zona-partir { position: fixed; z-index: 9000; pointer-events: none; box-sizing: border-box; background: var(--sel); opacity: .8;
+    border: 2px dashed var(--acento); border-radius: 12px; transition: left .12s, top .12s, width .12s, height .12s; }
   #pestanas .pt-mas { flex: none; min-height: 34px; margin-bottom: 4px; background: none; color: var(--acento); font-weight: 800; border-radius: 10px; }
   #pestanas .pt-mas:hover, #pestanas .pt-buscar:hover { background: var(--sel); }
   #pestanas .pt-sp { flex: 1; }

@@ -3,7 +3,8 @@
 // - Mac: por el evento «Opened» (el Finder no pasa argumentos).
 // - Con la app ya abierta, otro doble clic no abre una segunda ventana: el archivo va a la que ya está (single-instance).
 // - Desde una pestaña se puede sacar el documento a una ventana nueva (ventana_nueva), p. ej. para tenerlo en otro monitor,
-//   también arrastrándola fuera; soltada encima de otra ventana de la app, pasa a esa (donde_suelta, pasar_a_ventana).
+//   también arrastrándola: soltada sobre el documento, la ventana nueva se pone al lado; en la barra de pestañas
+//   de otra ventana de la app, pasa a esa (donde_suelta, pasar_a_ventana).
 // Todo lo demás lo hace la web con los plugins dialog y fs.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -56,97 +57,196 @@ fn titulo(etiqueta: &str) -> String {
     "Nata PDF".into()
 }
 
-/// Dónde se ha soltado una pestaña arrastrada fuera de su ventana (lo calcula donde_suelta).
-/// destino: otra ventana de la app que estaba debajo (la pestaña se pasa a ella);
-/// salida: en Sway, el monitor (la ventana nueva se abre allí); x, y: punto de la pantalla en píxeles reales (X11, Windows, Mac).
+/// Dónde se ha soltado una pestaña arrastrada (lo calcula donde_suelta, o la web si se soltó encima de su propio documento).
+/// destino: otra ventana de la app en cuya barra de pestañas se soltó (la pestaña se junta con las suyas);
+/// junto + lado: se soltó encima del documento de esa ventana → la ventana nueva se pone a su lado
+///   («izquierda», «derecha» o «abajo»): en Sway e i3 partiéndola en dos; en Windows, X11 y Mac repartiéndose su sitio;
+/// salida: en Sway e i3, el monitor (la ventana nueva se abre allí);
+/// x, y: punto de la pantalla en píxeles reales (X11, Windows, Mac) para poner allí la ventana nueva.
 #[derive(serde::Serialize, serde::Deserialize, Default)]
 struct Lugar {
     destino: Option<String>,
+    junto: Option<String>,
+    lado: Option<String>,
     salida: Option<String>,
     x: Option<f64>,
     y: Option<f64>,
 }
 
-/// Sway: ejecuta swaymsg y devuelve su JSON (None si no es Sway o falla).
+/// De qué lado va la ventana nueva según dónde cae el puntero en el documento (nx, ny de 0 a 1).
+/// Igual que ladoDe() de web/pestanas.js: tercio izquierdo → izquierda; abajo en medio → abajo; el resto → derecha.
+fn lado_de(nx: f64, ny: f64) -> &'static str {
+    if nx < 0.35 {
+        "izquierda"
+    } else if ny > 0.75 && nx < 0.65 {
+        "abajo"
+    } else {
+        "derecha"
+    }
+}
+
+/// Gestores de ventanas en mosaico con los que se habla por su orden (swaymsg / i3-msg; los dos entienden lo mismo).
 #[cfg(target_os = "linux")]
-fn sway(args: &[&str]) -> Option<serde_json::Value> {
-    std::env::var_os("SWAYSOCK")?;
-    let out = std::process::Command::new("swaymsg").args(args).output().ok()?;
+#[derive(Clone, Copy, PartialEq)]
+enum Mosaico {
+    Sway,
+    I3,
+}
+
+/// Wayland sin Sway (GNOME, KDE…): la app no sabe dónde está el ratón ni puede colocar sus ventanas.
+fn wayland_sin_mosaico() -> bool {
+    let x11 = std::env::var("GDK_BACKEND").map_or(false, |b| b.starts_with("x11"));
+    cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some() && !x11 && std::env::var_os("SWAYSOCK").is_none()
+}
+
+#[cfg(target_os = "linux")]
+fn mosaico() -> Option<Mosaico> {
+    if std::env::var_os("SWAYSOCK").is_some() {
+        return Some(Mosaico::Sway);
+    }
+    if wayland_sin_mosaico() || std::env::var_os("DISPLAY").is_none() {
+        return None;
+    }
+    // i3 (X11): i3-msg encuentra su enchufe solo; si no responde, no es i3
+    let ok = std::process::Command::new("i3-msg").args(["-t", "get_version"]).output().map_or(false, |o| o.status.success());
+    ok.then_some(Mosaico::I3)
+}
+
+/// Ejecuta swaymsg o i3-msg y devuelve su JSON (None si falla).
+#[cfg(target_os = "linux")]
+fn wm(m: Mosaico, args: &[&str]) -> Option<serde_json::Value> {
+    let prog = if m == Mosaico::Sway { "swaymsg" } else { "i3-msg" };
+    let out = std::process::Command::new(prog).args(args).output().ok()?;
     if !out.status.success() {
         return None;
     }
     serde_json::from_slice(&out.stdout).ok()
 }
 
-/// Sway: ventanas de esta app (mismo proceso) con su etiqueta sacada del título, su rectángulo y si se ven.
+/// Una ventana de la app según Sway o i3: etiqueta sacada del título, número del contenedor, rectángulos y estado.
 #[cfg(target_os = "linux")]
-fn sway_ventanas(arbol: &serde_json::Value) -> Vec<(String, serde_json::Value, serde_json::Value, bool)> {
-    fn recorrer(n: &serde_json::Value, pid: u64, l: &mut Vec<(String, serde_json::Value, serde_json::Value, bool)>) {
-        if n["pid"].as_u64() == Some(pid) {
-            if let Some(nombre) = n["name"].as_str() {
+struct VentanaWm {
+    etiqueta: String,
+    id: u64,
+    rect: serde_json::Value,
+    wrect: serde_json::Value,
+    visible: bool,
+    flotante: bool,
+}
+
+/// Ventanas de esta app. En Sway se reconocen por el proceso; en i3 (que no da el proceso) por el título «Nata PDF»
+/// más sus caracteres invisibles. Se ven si su escritorio está a la vista (y en Sway, si además no está tapada).
+#[cfg(target_os = "linux")]
+fn wm_ventanas(m: Mosaico) -> Vec<VentanaWm> {
+    let Some(arbol) = wm(m, &["-t", "get_tree"]) else { return Vec::new() };
+    let visibles: Vec<String> = wm(m, &["-t", "get_workspaces"])
+        .and_then(|w| w.as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter(|w| w["visible"].as_bool() == Some(true))
+        .filter_map(|w| w["name"].as_str().map(String::from))
+        .collect();
+    struct Ctx<'a> {
+        m: Mosaico,
+        pid: u64,
+        visibles: &'a [String],
+        l: Vec<VentanaWm>,
+    }
+    fn recorrer(n: &serde_json::Value, c: &mut Ctx, esc_visible: bool, flotante: bool) {
+        let esc_visible = if n["type"].as_str() == Some("workspace") {
+            n["name"].as_str().map_or(false, |s| c.visibles.iter().any(|v| v == s))
+        } else {
+            esc_visible
+        };
+        if let Some(nombre) = n["name"].as_str() {
+            let es_nuestra = match c.m {
+                Mosaico::Sway => n["pid"].as_u64() == Some(c.pid),
+                Mosaico::I3 => n["window"].as_u64().is_some() && nombre.trim_end_matches('\u{2060}') == "Nata PDF",
+            };
+            if es_nuestra {
                 let k = nombre.matches('\u{2060}').count();
-                let etiqueta = if k == 0 { "main".to_string() } else { format!("v{k}") };
-                l.push((etiqueta, n["rect"].clone(), n["window_rect"].clone(), n["visible"].as_bool().unwrap_or(false)));
+                c.l.push(VentanaWm {
+                    etiqueta: if k == 0 { "main".to_string() } else { format!("v{k}") },
+                    id: n["id"].as_u64().unwrap_or(0),
+                    rect: n["rect"].clone(),
+                    wrect: n["window_rect"].clone(),
+                    visible: esc_visible && n["visible"].as_bool().unwrap_or(true),
+                    flotante,
+                });
             }
         }
-        for clave in ["nodes", "floating_nodes"] {
+        for (clave, flot) in [("nodes", flotante), ("floating_nodes", true)] {
             if let Some(hijos) = n[clave].as_array() {
                 for h in hijos {
-                    recorrer(h, pid, l);
+                    recorrer(h, c, esc_visible, flot);
                 }
             }
         }
     }
-    let mut l = Vec::new();
-    recorrer(arbol, std::process::id() as u64, &mut l);
-    l
+    let mut c = Ctx { m, pid: std::process::id() as u64, visibles: &visibles, l: Vec::new() };
+    recorrer(&arbol, &mut c, false, false);
+    c.l
+}
+
+#[cfg(target_os = "linux")]
+fn num(v: &serde_json::Value, k: &str) -> f64 {
+    v[k].as_f64().unwrap_or(0.0)
 }
 
 #[cfg(target_os = "linux")]
 fn dentro(r: &serde_json::Value, x: f64, y: f64) -> bool {
-    let (rx, ry) = (r["x"].as_f64().unwrap_or(0.0), r["y"].as_f64().unwrap_or(0.0));
-    let (rw, rh) = (r["width"].as_f64().unwrap_or(0.0), r["height"].as_f64().unwrap_or(0.0));
-    x >= rx && y >= ry && x < rx + rw && y < ry + rh
+    x >= num(r, "x") && y >= num(r, "y") && x < num(r, "x") + num(r, "width") && y < num(r, "y") + num(r, "height")
 }
 
-/// Sway: con el punto de la ventana donde se soltó (fx, fy = fracción de su ancho y alto, fuera de 0..1 porque
-/// se soltó fuera) busca otra ventana de la app debajo o, si no, el monitor.
+/// Sway e i3: con el punto de la ventana donde se soltó (fx, fy = fracción de su ancho y alto, fuera de 0..1 porque
+/// se soltó fuera) mira si cae en otra ventana de la app (en su barra de pestañas → juntar; en su documento → al lado)
+/// o, si no, en qué monitor. barra: alto de la barra de pestañas en las unidades del gestor.
 #[cfg(target_os = "linux")]
-fn lugar_sway(etiqueta: &str, fx: f64, fy: f64) -> Option<Lugar> {
-    let arbol = sway(&["-t", "get_tree"])?;
-    let ventanas = sway_ventanas(&arbol);
-    let (_, r, wr, _) = ventanas.iter().find(|v| v.0 == etiqueta)?;
-    let n = |v: &serde_json::Value, k: &str| v[k].as_f64().unwrap_or(0.0);
-    let x = n(r, "x") + n(wr, "x") + fx * n(wr, "width");
-    let y = n(r, "y") + n(wr, "y") + fy * n(wr, "height");
+fn lugar_mosaico(m: Mosaico, etiqueta: &str, fx: f64, fy: f64, barra: f64) -> Option<Lugar> {
+    let ventanas = wm_ventanas(m);
+    let yo = ventanas.iter().find(|v| v.etiqueta == etiqueta)?;
+    let x = num(&yo.rect, "x") + num(&yo.wrect, "x") + fx * num(&yo.wrect, "width");
+    let y = num(&yo.rect, "y") + num(&yo.wrect, "y") + fy * num(&yo.wrect, "height");
     let mut lugar = Lugar::default();
-    lugar.destino = ventanas.iter().find(|v| v.0 != etiqueta && v.3 && dentro(&v.1, x, y)).map(|v| v.0.clone());
-    if lugar.destino.is_none() {
-        let salidas = sway(&["-t", "get_outputs"])?;
-        lugar.salida = salidas
-            .as_array()?
-            .iter()
-            .find(|o| o["active"].as_bool().unwrap_or(false) && dentro(&o["rect"], x, y))
-            .and_then(|o| o["name"].as_str().map(String::from));
+    if let Some(o) = ventanas.iter().find(|v| v.etiqueta != etiqueta && v.visible && dentro(&v.rect, x, y)) {
+        let (cx, cy) = (num(&o.rect, "x") + num(&o.wrect, "x"), num(&o.rect, "y") + num(&o.wrect, "y"));
+        let (cw, ch) = (num(&o.wrect, "width").max(1.0), num(&o.wrect, "height"));
+        if y < cy + barra {
+            lugar.destino = Some(o.etiqueta.clone());
+        } else if !o.flotante {
+            lugar.junto = Some(o.etiqueta.clone());
+            lugar.lado = Some(lado_de((x - cx) / cw, (y - cy - barra) / (ch - barra).max(1.0)).into());
+        }
+        if lugar.destino.is_some() || lugar.junto.is_some() {
+            return Some(lugar);
+        }
     }
+    let salidas = wm(m, &["-t", "get_outputs"])?;
+    lugar.salida = salidas
+        .as_array()?
+        .iter()
+        .find(|o| o["active"].as_bool().unwrap_or(false) && dentro(&o["rect"], x, y))
+        .and_then(|o| o["name"].as_str().map(String::from));
     Some(lugar)
 }
 
 /// La web ha soltado una pestaña fuera de la ventana: ¿encima de otra ventana de la app o en qué sitio de la pantalla?
-/// - Sway: con su árbol de ventanas (Wayland no da la posición del ratón en la pantalla).
+/// barra: alto de la barra de pestañas en píxeles de la web (lo de arriba de una ventana que cuenta para juntar).
+/// - Sway e i3: con su árbol de ventanas (Wayland no da la posición del ratón en la pantalla).
 /// - Otro Wayland (GNOME…): no se puede saber; la ventana nueva la coloca el escritorio.
 /// - X11, Windows y Mac: con la posición del ratón y la de cada ventana.
 #[tauri::command]
-async fn donde_suelta(app: tauri::AppHandle, window: tauri::WebviewWindow, fx: f64, fy: f64) -> Lugar {
+async fn donde_suelta(app: tauri::AppHandle, window: tauri::WebviewWindow, fx: f64, fy: f64, barra: f64) -> Lugar {
     #[cfg(target_os = "linux")]
-    {
-        if let Some(l) = lugar_sway(window.label(), fx, fy) {
+    if let Some(m) = mosaico() {
+        // Sway mide en píxeles lógicos (los de la web); i3, en reales
+        let b = if m == Mosaico::Sway { barra } else { barra * window.scale_factor().unwrap_or(1.0) };
+        if let Some(l) = lugar_mosaico(m, window.label(), fx, fy, b) {
             return l;
         }
-        let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some() && std::env::var("GDK_BACKEND").map_or(true, |b| !b.starts_with("x11"));
-        if wayland {
-            return Lugar::default();
-        }
+    }
+    if wayland_sin_mosaico() {
+        return Lugar::default();
     }
     let _ = (fx, fy);
     let Ok(c) = app.cursor_position() else { return Lugar::default() };
@@ -157,7 +257,16 @@ async fn donde_suelta(app: tauri::AppHandle, window: tauri::WebviewWindow, fx: f
         }
         let (Ok(p), Ok(t)) = (w.outer_position(), w.outer_size()) else { continue };
         if c.x >= p.x as f64 && c.y >= p.y as f64 && c.x < p.x as f64 + t.width as f64 && c.y < p.y as f64 + t.height as f64 {
-            lugar.destino = Some(etiqueta);
+            let (Ok(ip), Ok(is)) = (w.inner_position(), w.inner_size()) else { continue };
+            let b = barra * w.scale_factor().unwrap_or(1.0);
+            if c.y < ip.y as f64 + b {
+                lugar.destino = Some(etiqueta);
+            } else {
+                let nx = (c.x - ip.x as f64) / (is.width as f64).max(1.0);
+                let ny = (c.y - ip.y as f64 - b) / (is.height as f64 - b).max(1.0);
+                lugar.junto = Some(etiqueta);
+                lugar.lado = Some(lado_de(nx, ny).into());
+            }
             break;
         }
     }
@@ -174,10 +283,32 @@ fn pasar_a_ventana(app: tauri::AppHandle, ventana: String, ruta: String) -> Resu
     Ok(())
 }
 
+/// Windows, X11 sin i3 y Mac: la ventana «w» y la nueva se reparten el sitio que ocupa «w» (si estaba maximizada,
+/// la pantalla entera), como al encajar ventanas a un lado. Devuelve posición y tamaño interior para la nueva.
+fn repartir(w: &tauri::WebviewWindow, lado: &str) -> Option<(tauri::PhysicalPosition<i32>, tauri::PhysicalSize<u32>)> {
+    let (p, t, it) = (w.outer_position().ok()?, w.outer_size().ok()?, w.inner_size().ok()?);
+    // lo que ocupan bordes y barra de título, para pasar de tamaño exterior a interior
+    let (dw, dh) = (t.width.saturating_sub(it.width) as i32, t.height.saturating_sub(it.height) as i32);
+    let (x, y, an, al) = (p.x, p.y, t.width as i32, t.height as i32);
+    // (x, y, ancho, alto) exteriores de la vieja y de la nueva
+    let (vieja, nueva) = match lado {
+        "izquierda" => ((x + an / 2, y, an - an / 2, al), (x, y, an / 2, al)),
+        "abajo" => ((x, y, an, al / 2), (x, y + al / 2, an, al - al / 2)),
+        _ => ((x, y, an / 2, al), (x + an / 2, y, an - an / 2, al)),
+    };
+    let interior = |r: (i32, i32, i32, i32)| tauri::PhysicalSize::new((r.2 - dw).max(200) as u32, (r.3 - dh).max(200) as u32);
+    let _ = w.unmaximize();
+    let _ = w.set_position(tauri::PhysicalPosition::new(vieja.0, vieja.1));
+    let _ = w.set_size(interior(vieja));
+    Some((tauri::PhysicalPosition::new(nueva.0, nueva.1), interior(nueva)))
+}
+
 /// Abre una ventana nueva de la app con el archivo «ruta» (la web lo saca de su pestaña).
 /// El archivo va en un guion que se ejecuta antes que la web (window.__NATA_ARCHIVO), así sobrevive a la recarga
 /// de desplazamiento_en_la_pagina y la ventana nueva no vuelve a abrir el archivo de los argumentos del arranque.
-/// «lugar» (si la pestaña se arrastró fuera): en Sway se abre en ese monitor; con x, y, con la barra de pestañas bajo el ratón.
+/// «lugar» (si la pestaña se arrastró): con junto + lado, al lado de esa ventana (Sway e i3 la parten en dos);
+/// con salida, en ese monitor; con x, y, con la barra de pestañas bajo el ratón. En GNOME y otros Wayland,
+/// donde la ponga el escritorio.
 /// Va «async» a propósito: crear una ventana desde una orden síncrona se queda colgado en Windows.
 #[tauri::command]
 async fn ventana_nueva(app: tauri::AppHandle, ruta: String, lugar: Option<Lugar>) -> Result<(), String> {
@@ -185,25 +316,50 @@ async fn ventana_nueva(app: tauri::AppHandle, ruta: String, lugar: Option<Lugar>
         return Err("no existe".into());
     }
     let lugar = lugar.unwrap_or_default();
+    let mut al_lado = lugar.junto.as_deref().zip(lugar.lado.as_deref());
     #[cfg(target_os = "linux")]
-    if let Some(s) = &lugar.salida {
-        // Sway abre las ventanas nuevas en el monitor que tiene el foco
-        let orden = format!("focus output \"{}\"", s.replace('"', ""));
-        let _ = sway(&[orden.as_str()]);
+    let mut mover_izquierda: Option<Mosaico> = None;
+    #[cfg(target_os = "linux")]
+    if let Some(m) = mosaico() {
+        if let Some((junto, lado)) = al_lado {
+            // se parte esa ventana: la nueva se crea detrás de ella dentro del mismo hueco (a la derecha o debajo)
+            if let Some(v) = wm_ventanas(m).into_iter().find(|v| v.etiqueta == junto && !v.flotante) {
+                let partir = if lado == "abajo" { "split v" } else { "split h" };
+                let orden = format!("[con_id={}] focus; {partir}", v.id);
+                let _ = wm(m, &[orden.as_str()]);
+                if lado == "izquierda" {
+                    mover_izquierda = Some(m);
+                }
+            }
+        } else if let Some(s) = &lugar.salida {
+            // Sway e i3 abren las ventanas nuevas en el monitor que tiene el foco
+            let orden = format!("focus output \"{}\"", s.replace('"', ""));
+            let _ = wm(m, &[orden.as_str()]);
+        }
+        al_lado = None;   // ya lo coloca el gestor de ventanas
+    }
+    if wayland_sin_mosaico() {
+        al_lado = None;   // GNOME y compañía: la ventana sale donde quiera el escritorio
     }
     let etiqueta = format!("v{}", CONT_VENTANAS.fetch_add(1, Ordering::SeqCst) + 1);
     let guion = format!("window.__NATA_ARCHIVO = {};", serde_json::to_string(&ruta).map_err(|e| e.to_string())?);
-    let con_punto = lugar.x.is_some() && lugar.y.is_some();
+    let sitio = al_lado.and_then(|(junto, lado)| app.get_webview_window(junto).and_then(|w| repartir(&w, lado)));
+    let con_punto = lugar.x.is_some() && lugar.y.is_some() && lugar.junto.is_none();
     let w = tauri::WebviewWindowBuilder::new(&app, &etiqueta, tauri::WebviewUrl::App("index.html".into()))
         .title(titulo(&etiqueta))
         .inner_size(1280.0, 800.0)
         .min_inner_size(480.0, 480.0)
-        .visible(!con_punto)
+        .visible(!con_punto && sitio.is_none())
         .initialization_script(&guion)
         .build()
         .map_err(|e| e.to_string())?;
-    if let (Some(x), Some(y)) = (lugar.x, lugar.y) {
+    if let Some((pos, tam)) = sitio {
+        let _ = w.set_position(pos);
+        let _ = w.set_size(tam);
+        let _ = w.show();
+    } else if con_punto {
         // como en los navegadores: la barra de pestañas de la ventana nueva queda debajo del ratón
+        let (x, y) = (lugar.x.unwrap_or(0.0), lugar.y.unwrap_or(0.0));
         let f = w.scale_factor().unwrap_or(1.0);
         let _ = w.set_position(tauri::PhysicalPosition::new((x - 160.0 * f) as i32, (y - 20.0 * f) as i32));
         let _ = w.show();
@@ -211,6 +367,20 @@ async fn ventana_nueva(app: tauri::AppHandle, ruta: String, lugar: Option<Lugar>
     #[cfg(target_os = "linux")]
     let _ = w.with_webview(|v| desplazamiento_en_la_pagina(&v.inner()));
     let _ = w.set_focus();
+    #[cfg(target_os = "linux")]
+    if let Some(m) = mover_izquierda {
+        // a la izquierda: la nueva sale a la derecha y, en cuanto el gestor la tiene, se pasa al otro lado
+        std::thread::spawn(move || {
+            for _ in 0..40 {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                if let Some(v) = wm_ventanas(m).into_iter().find(|v| v.etiqueta == etiqueta) {
+                    let orden = format!("[con_id={}] move left", v.id);
+                    let _ = wm(m, &[orden.as_str()]);
+                    break;
+                }
+            }
+        });
+    }
     Ok(())
 }
 

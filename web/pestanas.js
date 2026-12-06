@@ -135,48 +135,86 @@ async function cerrarPestana(id) {
 /** Saca el documento de una pestaña a una ventana nueva (PC), p. ej. para tenerlo en otro monitor.
  *  Con cambios sin guardar primero se pregunta, igual que al cerrar la pestaña (guardar o descartar). */
 async function aVentanaNueva(id) {
-  const p = pestanaPorId(id); if (!p || ocupadoPest || !Plataforma.hayVentanas()) return;
-  if (p.ref == null || p.nuevo || (id === pestActiva && doc && doc.nuevo)) { aviso(t("ventanaSinArchivo")); return; }   // aún no está en el disco
-  const ref = p.ref;
-  await cerrarPestana(id);
-  if (pestanaPorId(id)) return;   // ha cancelado
-  try { await Plataforma.ventanaNueva(ref); }
-  catch (e) { aviso(t("ventanaError")); abrirEnPestana(ref, p.nombre); }   // no se ha podido: vuelve a su pestaña
+  await sacarPestana(id, ref => Plataforma.ventanaNueva(ref));
 }
-
-/** Pestaña arrastrada y soltada fuera de la ventana (PC), como en los navegadores: encima de otra ventana de la app
- *  pasa a esa; en otro sitio se abre en una ventana nueva (en Sway, en el monitor donde se suelta).
- *  fx, fy: dónde se soltó, en fracción del ancho y alto de esta ventana. */
-async function soltarFuera(id, fx, fy) {
-  const p = pestanaPorId(id); if (!p || ocupadoPest || !Plataforma.hayVentanas()) return;
-  if (p.ref == null || p.nuevo || (id === pestActiva && doc && doc.nuevo)) { aviso(t("ventanaSinArchivo")); return; }
-  let lugar = null;
-  try { lugar = await Plataforma.dondeSuelta(fx, fy); } catch (e) { lugar = null; }
-  const destino = lugar && lugar.destino;
-  const sola = Plataforma.ventanaExtra() && pests.length === 1;   // la única pestaña de una ventana extra
-  if (sola && !destino) return;   // sacarla a otra ventana nueva sería lo mismo que quedarse aquí
+/** Saca una pestaña arrastrada a otra ventana (PC): cierra la pestaña (con cambios sin guardar pregunta antes, igual que
+ *  al cerrarla) y luego hacer(ref). Si falla, el documento vuelve a su pestaña. Devuelve false si no se ha sacado. */
+async function sacarPestana(id, hacer) {
+  const p = pestanaPorId(id); if (!p || ocupadoPest || !Plataforma.hayVentanas()) return false;
+  if (p.ref == null || p.nuevo || (id === pestActiva && doc && doc.nuevo)) { aviso(t("ventanaSinArchivo")); return false; }
   const ref = p.ref, nombre = p.nombre;
   await cerrarPestana(id);
-  if (pestanaPorId(id)) return;   // ha cancelado (cambios sin guardar)
-  try {
-    if (destino) await Plataforma.pasarAVentana(destino, ref);
-    else await Plataforma.ventanaNueva(ref, lugar);
-  } catch (e) { aviso(t("ventanaError")); abrirEnPestana(ref, nombre); return; }
-  if (sola) Plataforma.cerrarEstaVentana();   // como en los navegadores: la ventana vacía se va
+  if (pestanaPorId(id)) return false;   // ha cancelado (cambios sin guardar)
+  try { await hacer(ref); }
+  catch (e) { aviso(t("ventanaError")); abrirEnPestana(ref, nombre); return false; }
+  return true;
 }
 
-/** Arrastrar una pestaña con el ratón: dentro de la barra cambia de sitio; soltada fuera de la ventana, soltarFuera.
+/** Pestaña soltada encima del documento de su propia ventana: el documento se abre en una ventana nueva a ese lado
+ *  («izquierda», «derecha» o «abajo»). En Sway e i3 la ventana se parte en dos; en Windows se reparten el sitio;
+ *  en GNOME sale donde la ponga el escritorio. */
+function soltarAlLado(id, lado) {
+  return sacarPestana(id, ref => Plataforma.ventanaNueva(ref, { junto: Plataforma.estaVentana(), lado }));
+}
+
+/** Pestaña soltada fuera de la ventana (PC): en la barra de pestañas de otra ventana de la app se junta con las suyas;
+ *  encima de su documento, ventana nueva a su lado; en otro sitio, ventana nueva (en Sway e i3, en ese monitor).
+ *  fx, fy: dónde se soltó, en fracción del ancho y alto de esta ventana; barra: alto de la barra de pestañas (px). */
+async function soltarFuera(id, fx, fy, barra) {
+  const p = pestanaPorId(id); if (!p || ocupadoPest || !Plataforma.hayVentanas()) return;
+  let lugar = null;
+  try { lugar = await Plataforma.dondeSuelta(fx, fy, barra); } catch (e) { lugar = null; }
+  const destino = lugar && lugar.destino;
+  const sola = Plataforma.ventanaExtra() && pests.length === 1;   // la única pestaña de una ventana extra
+  if (sola && !destino && !(lugar && lugar.junto)) return;   // sacarla a otra ventana nueva sería lo mismo que quedarse aquí
+  const hecho = await sacarPestana(id, ref => destino ? Plataforma.pasarAVentana(destino, ref) : Plataforma.ventanaNueva(ref, lugar));
+  if (hecho && sola) Plataforma.cerrarEstaVentana();   // como en los navegadores: la ventana vacía se va
+}
+
+/** De qué lado va la ventana nueva según dónde cae el puntero en el documento (nx, ny de 0 a 1).
+ *  Igual que lado_de() de main.rs: tercio izquierdo → izquierda; abajo en medio → abajo; el resto → derecha. */
+function ladoDe(nx, ny) { return nx < 0.35 ? "izquierda" : (ny > 0.75 && nx < 0.65 ? "abajo" : "derecha"); }
+
+/** Arrastrar una pestaña con el ratón (PC), como en los navegadores:
+ *  - en la barra de pestañas (y un poco por debajo) cambia de sitio;
+ *  - bajándola encima del documento se sombrea la mitad donde irá y, al soltar, se abre en una ventana nueva a ese lado
+ *    (soltarAlLado; solo si hay más de una pestaña);
+ *  - soltada fuera de la ventana, soltarFuera.
  *  Con el botón pulsado la ventana sigue recibiendo el ratón aunque salga de ella, así se sabe dónde se suelta. */
 function enlazarArrastrePestanas(nav) {
-  let arr = null, trasArrastre = false;
+  const MARGEN = 28;   // px bajo la barra que aún cuentan como barra
+  let arr = null, trasArrastre = false, zona = null;
   const fuera = e => e.clientX < 0 || e.clientY < 0 || e.clientX >= innerWidth || e.clientY >= innerHeight;
+  // dónde está el puntero: barra (cambiar de sitio), partir (con su lado), fuera, o nada (no se puede partir)
+  const sitio = e => {
+    if (fuera(e)) return { tipo: "fuera" };
+    const y0 = nav.getBoundingClientRect().bottom;
+    if (e.clientY < y0 + MARGEN) return { tipo: "barra" };
+    if (!Plataforma.hayVentanas() || pests.length < 2) return { tipo: "nada" };
+    const lado = ladoDe(e.clientX / innerWidth, (e.clientY - y0) / Math.max(1, innerHeight - y0));
+    return { tipo: "partir", lado, y0 };
+  };
+  // la mitad de la ventana donde irá el documento, sombreada
+  const pintarZona = s => {
+    if (!s || s.tipo !== "partir") { if (zona) zona.hidden = true; return; }
+    if (!zona) { zona = document.createElement("div"); zona.id = "zona-partir"; document.body.appendChild(zona); }
+    const m = 8, an = innerWidth, al = innerHeight - s.y0;
+    const r = s.lado === "izquierda" ? [m, s.y0 + m, an / 2 - 1.5 * m, al - 2 * m]
+      : s.lado === "derecha" ? [an / 2 + m / 2, s.y0 + m, an / 2 - 1.5 * m, al - 2 * m]
+      : [m, s.y0 + al / 2 + m / 2, an - 2 * m, al / 2 - 1.5 * m];
+    Object.assign(zona.style, { left: r[0] + "px", top: r[1] + "px", width: r[2] + "px", height: r[3] + "px" });
+    zona.hidden = false;
+  };
   nav.addEventListener("click", e => { if (trasArrastre) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  // el arrastre propio del navegador (de un texto seleccionado en la barra) cortaría este con «pointercancel»
+  nav.addEventListener("dragstart", e => e.preventDefault());
   nav.addEventListener("pointerdown", e => {
     if (e.button !== 0 || e.pointerType === "touch" || e.target.closest("[data-cerrar]")) return;
     const pt = e.target.closest(".pt[data-id]"); if (!pt) return;
     arr = { id: pt.dataset.id, x0: e.clientX, y0: e.clientY, activo: false, el: pt, pid: e.pointerId };
   });
-  nav.addEventListener("pointermove", e => {
+  // movimiento y soltar, en toda la ventana: bajando deprisa, el primer movimiento ya cae fuera de la barra
+  addEventListener("pointermove", e => {
     if (!arr || e.pointerId !== arr.pid) return;
     if (!arr.activo) {
       if (Math.hypot(e.clientX - arr.x0, e.clientY - arr.y0) < 8) return;
@@ -185,10 +223,11 @@ function enlazarArrastrePestanas(nav) {
       arr.el.classList.add("arrastrando"); nav.classList.add("con-arrastre");
     }
     e.preventDefault();
-    const fue = fuera(e);
-    arr.el.classList.toggle("fuera", fue && Plataforma.hayVentanas());
-    if (fue) return;
-    // dentro de la barra: la pestaña se pone donde está el ratón (pasando la mitad de la vecina)
+    const s = sitio(e);
+    arr.el.classList.toggle("fuera", s.tipo === "partir" || (s.tipo === "fuera" && Plataforma.hayVentanas()));
+    pintarZona(s);
+    if (s.tipo !== "barra") return;
+    // en la barra: la pestaña se pone donde está el ratón (pasando la mitad de la vecina)
     const lista = arr.el.parentNode;
     for (const otra of lista.querySelectorAll(".pt[data-id]")) {
       if (otra === arr.el) continue;
@@ -204,14 +243,18 @@ function enlazarArrastrePestanas(nav) {
     if (!a.activo) return;
     trasArrastre = true; setTimeout(() => { trasArrastre = false; }, 0);   // el clic que viene detrás no cambia de pestaña
     nav.classList.remove("con-arrastre");
+    pintarZona(null);
+    const s = cancelado ? null : sitio(e), barra = nav.getBoundingClientRect().bottom;
     // el orden nuevo de la barra pasa a la lista de pestañas
     const orden = [...nav.querySelectorAll(".pt-lista .pt[data-id]")].map(el => el.dataset.id);
     if (!cancelado) pests.sort((x, y) => orden.indexOf(x.id) - orden.indexOf(y.id));
     pintarPestanas(); guardarPestanasDisco();
-    if (!cancelado && fuera(e) && Plataforma.hayVentanas()) soltarFuera(a.id, e.clientX / innerWidth, e.clientY / innerHeight);
+    if (!s) return;
+    if (s.tipo === "partir") soltarAlLado(a.id, s.lado);
+    else if (s.tipo === "fuera" && Plataforma.hayVentanas()) soltarFuera(a.id, e.clientX / innerWidth, e.clientY / innerHeight, barra);
   };
-  nav.addEventListener("pointerup", e => terminar(e, false));
-  nav.addEventListener("pointercancel", e => terminar(e, true));
+  addEventListener("pointerup", e => terminar(e, false));
+  addEventListener("pointercancel", e => terminar(e, true));
 }
 
 /** Clic derecho en una pestaña: ventana nueva y cerrar. */

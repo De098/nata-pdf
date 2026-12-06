@@ -236,8 +236,11 @@ const Plataforma = (() => {
     /** PC: abre el archivo «ruta» en una ventana nueva. */
     async ventanaNueva(ruta, lugar) { await window.__TAURI__.core.invoke("ventana_nueva", { ruta, lugar: lugar || null }); },
     /** PC: una pestaña se ha soltado fuera de la ventana (fx, fy = punto en fracción del ancho y alto de la ventana).
-     *  Devuelve {destino: etiqueta de otra ventana de la app que estaba debajo, o null; y dónde abrir una ventana nueva}. */
-    async dondeSuelta(fx, fy) { return await window.__TAURI__.core.invoke("donde_suelta", { fx, fy }); },
+     *  barra: alto de la barra de pestañas (px). Devuelve {destino: otra ventana de la app en cuya barra de pestañas
+     *  se soltó, o null; junto y lado: ventana en cuyo documento se soltó y de qué lado ponerse; y dónde abrir una nueva}. */
+    async dondeSuelta(fx, fy, barra) { return await window.__TAURI__.core.invoke("donde_suelta", { fx, fy, barra }); },
+    /** PC: etiqueta de esta ventana («main», «v1»…), para abrir una ventana nueva a su lado. */
+    estaVentana: () => etiquetaVentana(),
     /** PC: abre el archivo «ruta» en una pestaña de otra ventana de la app. */
     async pasarAVentana(ventana, ruta) { await window.__TAURI__.core.invoke("pasar_a_ventana", { ventana, ruta }); },
     /** PC: cierra esta ventana sin preguntar (una ventana extra que se ha quedado sin documentos). */

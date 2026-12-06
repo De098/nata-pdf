@@ -293,7 +293,8 @@ const VisorPc = (() => {
     $("pil-zoom").onchange = e => {
       const v = e.target.value; e.target.value = "act";
       if (v === "ancho" || v === "pagina") Visor.ajustar(v); else if (v !== "act") Visor.ponerZoomPct(+v);
-      e.target.blur();
+      // fuera el foco también después: en WebKitGTK la lista, al cerrarse, se lo devolvía y Av Pág cambiaba el zoom
+      const sel = e.target; sel.blur(); setTimeout(() => { if (document.activeElement === sel) sel.blur(); }, 0);
     };
   }
 

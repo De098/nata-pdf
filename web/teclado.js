@@ -865,7 +865,8 @@ const Teclado = (() => {
     const act = document.activeElement;
     const enDoc = !act || act === document.body || act === area() || (act.closest && act.closest("#area"));
     if (enDoc && encendido()) return false;   // en el documento con el modo teclado: lo de siempre (teclaDocumento, cursor)
-    if (act && (act.isContentEditable || /^(TEXTAREA|SELECT)$/.test(act.tagName) || (act.matches && act.matches(".org-pag")))) return false;
+    // el desplegable de zoom de abajo NO: se queda con el foco tras elegir «Ajustar al ancho» y Av Pág le cambiaba la opción (→ 50 %)
+    if (act && (act.isContentEditable || (/^(TEXTAREA|SELECT)$/.test(act.tagName) && act.id !== "pil-zoom") || (act.matches && act.matches(".org-pag")))) return false;
     if (cursor) salirCursor(true);   // el foco ya no está en el documento: fuera el cursor, como con cualquier otra tecla
     desplazar(k === "PageDown" ? pantallaDoc() : -pantallaDoc());
     return true;

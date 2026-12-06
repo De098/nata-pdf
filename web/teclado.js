@@ -775,7 +775,7 @@ const Teclado = (() => {
     const html =
       sec("tcSecMover", [["Tab / " + K.may + "+Tab", "tcAyTab"], [K.flechas, "tcAyFlechas"], [K.intro + " / " + K.esp, "tcAyIntro"], ["Esc", "tcAyEsc"],
         ["F", "tcAyF"], ["Ctrl+K", "tcAyK"], ["?", "tcAyAyuda"]]) +
-      sec("tcSecGeneral", [["Ctrl+O", "abrirArchivo"], ["Ctrl+Tab", "tcAyPest"], ["Ctrl+1…9", "tcAyPestN"], ["Ctrl+W", "pestCerrar"], ["Ctrl+S", "guardar"],
+      sec("tcSecGeneral", [["Ctrl+O", "abrirArchivo"], ["Ctrl+Tab", "tcAyPest"], ["Ctrl+1…9", "tcAyPestN"], ["Ctrl+W", "pestCerrar"], ["Ctrl+" + K.may + "+N", "ventanaNueva"], ["Ctrl+S", "guardar"],
         ["Ctrl+" + K.may + "+S", "guardarCopia"], ["Ctrl+Z / Ctrl+Y", "tcAyDeshacer"], ["Ctrl+,", "ajustes"], ["Alt+← / Alt+→", "tcAyAtras"]]) +
       sec("tcSecDoc", [["J / K", "tcAyJK"], [K.esp + " / " + K.may + "+" + K.esp, "tcAyEspacio"], ["N / P", "tcAyNP"], [K.ini + " / " + K.fin, "tcAyIniFin"],
         ["G / Ctrl+G", "irPaginaTitulo"], ["+ / − / 0", "tcAyZoom"], ["A / E", "tcAyAjuste"], ["/ / Ctrl+F", "buscar"], ["I", "pcIndice"],

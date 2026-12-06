@@ -2,12 +2,17 @@
 // - Linux y Windows: por argumentos (doble clic o «Abrir con»).
 // - Mac: por el evento «Opened» (el Finder no pasa argumentos).
 // - Con la app ya abierta, otro doble clic no abre una segunda ventana: el archivo va a la que ya está (single-instance).
+// - Desde una pestaña se puede sacar el documento a una ventana nueva (ventana_nueva), p. ej. para tenerlo en otro monitor.
 // Todo lo demás lo hace la web con los plugins dialog y fs.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use tauri::{Emitter, Manager};
+
+/// Número de la siguiente ventana extra (sus etiquetas son «v1», «v2»…; la de siempre es «main»).
+static CONT_VENTANAS: AtomicUsize = AtomicUsize::new(0);
 
 /// Archivo recibido por el evento «Opened» del Mac antes de que la web lo pida.
 static ABIERTO_MAC: Mutex<Option<String>> = Mutex::new(None);
@@ -37,6 +42,30 @@ fn archivo_inicial() -> Option<String> {
     }
     let dir = std::env::current_dir().unwrap_or_default();
     archivo_de_args(std::env::args(), &dir)
+}
+
+/// Abre una ventana nueva de la app con el archivo «ruta» (la web lo saca de su pestaña).
+/// El archivo va en un guion que se ejecuta antes que la web (window.__NATA_ARCHIVO), así sobrevive a la recarga
+/// de desplazamiento_en_la_pagina y la ventana nueva no vuelve a abrir el archivo de los argumentos del arranque.
+/// Va «async» a propósito: crear una ventana desde una orden síncrona se queda colgado en Windows.
+#[tauri::command]
+async fn ventana_nueva(app: tauri::AppHandle, ruta: String) -> Result<(), String> {
+    if !Path::new(&ruta).is_file() {
+        return Err("no existe".into());
+    }
+    let etiqueta = format!("v{}", CONT_VENTANAS.fetch_add(1, Ordering::SeqCst) + 1);
+    let guion = format!("window.__NATA_ARCHIVO = {};", serde_json::to_string(&ruta).map_err(|e| e.to_string())?);
+    let w = tauri::WebviewWindowBuilder::new(&app, etiqueta, tauri::WebviewUrl::App("index.html".into()))
+        .title("Nata PDF")
+        .inner_size(1280.0, 800.0)
+        .min_inner_size(480.0, 480.0)
+        .initialization_script(&guion)
+        .build()
+        .map_err(|e| e.to_string())?;
+    #[cfg(target_os = "linux")]
+    let _ = w.with_webview(|v| desplazamiento_en_la_pagina(&v.inner()));
+    let _ = w.set_focus();
+    Ok(())
 }
 
 /// Abre un enlace en el navegador del sistema (solo https, para no ejecutar nada raro).
@@ -302,13 +331,20 @@ fn main() {
     let app = tauri::Builder::default()
         // tiene que ir el primero: si ya hay una ventana abierta, le pasa el archivo y se cierra esta
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            // con varias ventanas, el archivo va a UNA: la que tiene el foco, si no la principal, si no cualquiera
+            // (el aviso llega a todas; cada web mira si «ventana» es la suya)
+            let ventanas = app.webview_windows();
+            let w = ventanas
+                .values()
+                .find(|w| w.is_focused().unwrap_or(false))
+                .or_else(|| ventanas.get("main"))
+                .or_else(|| ventanas.values().next());
+            let Some(w) = w else { return };
             if let Some(f) = archivo_de_args(args, Path::new(&cwd)) {
-                let _ = app.emit("abrir-archivo", f);
+                let _ = app.emit("abrir-archivo", serde_json::json!({ "ventana": w.label(), "ruta": f }));
             }
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.unminimize();
-                let _ = w.set_focus();
-            }
+            let _ = w.unminimize();
+            let _ = w.set_focus();
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -319,7 +355,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![archivo_inicial, abrir_enlace, pdf_permisos, pdf_descifrar, pdf_cifrar, pdf_reparar])
+        .invoke_handler(tauri::generate_handler![archivo_inicial, ventana_nueva, abrir_enlace, pdf_permisos, pdf_descifrar, pdf_cifrar, pdf_reparar])
         .build(tauri::generate_context!())
         .expect("error al arrancar Nata PDF");
 
@@ -332,7 +368,7 @@ fn main() {
                 if let Ok(mut g) = ABIERTO_MAC.lock() {
                     *g = Some(ruta.clone());
                 }
-                let _ = _app.emit("abrir-archivo", ruta);
+                let _ = _app.emit("abrir-archivo", serde_json::json!({ "ventana": "main", "ruta": ruta }));
             }
         }
     });

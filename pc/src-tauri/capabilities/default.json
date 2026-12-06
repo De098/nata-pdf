@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permisos de la ventana principal: elegir archivos y leer/escribir lo que elija el usuario",
-  "windows": ["main"],
+  "description": "Permisos de la ventana principal y de las que se sacan de una pestaña (v1, v2…): elegir archivos y leer/escribir lo que elija el usuario",
+  "windows": ["main", "v*"],
   "permissions": [
     "core:default",
     "core:window:allow-destroy",

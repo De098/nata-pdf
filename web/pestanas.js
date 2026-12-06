@@ -132,6 +132,27 @@ async function cerrarPestana(id) {
     }
   } finally { ocupadoPest = false; $("cargando").hidden = true; pintarPestanas(); guardarPestanasDisco(); avisarTecladoPestana(); }
 }
+/** Saca el documento de una pestaña a una ventana nueva (PC), p. ej. para tenerlo en otro monitor.
+ *  Con cambios sin guardar primero se pregunta, igual que al cerrar la pestaña (guardar o descartar). */
+async function aVentanaNueva(id) {
+  const p = pestanaPorId(id); if (!p || ocupadoPest || !Plataforma.hayVentanas()) return;
+  if (p.ref == null || p.nuevo || (id === pestActiva && doc && doc.nuevo)) { aviso(t("ventanaSinArchivo")); return; }   // aún no está en el disco
+  const ref = p.ref;
+  await cerrarPestana(id);
+  if (pestanaPorId(id)) return;   // ha cancelado
+  try { await Plataforma.ventanaNueva(ref); }
+  catch (e) { aviso(t("ventanaError")); abrirEnPestana(ref, p.nombre); }   // no se ha podido: vuelve a su pestaña
+}
+
+/** Clic derecho en una pestaña: ventana nueva y cerrar. */
+function menuPestana(id, punto) {
+  if (!pestanaPorId(id)) return;
+  menu(punto, [
+    { texto: t("ventanaNueva"), icono: "doc", desactivado: !Plataforma.hayVentanas(), accion: () => aVentanaNueva(id) },
+    { texto: t("pestCerrar"), accion: () => cerrarPestana(id) }
+  ], true);
+}
+
 /** teclado.js: el foco vuelve a donde se dejó en la pestaña que queda a la vista. */
 function avisarTecladoPestana() { if (typeof Teclado !== "undefined") Teclado.alCambiarPestana(); }
 
@@ -144,6 +165,7 @@ function pestanaVecina(delta) {
 
 // ---------------------------------------------------------------- reabrir al arrancar
 function guardarPestanasDisco() {
+  if (Plataforma.ventanaExtra && Plataforma.ventanaExtra()) return;   // solo la ventana principal recuerda sus pestañas
   const con = pests.filter(p => p.ref != null);
   const act = pestanaActual();
   const datos = { lista: con.map(p => ({ ref: p.ref, nombre: p.nombre, tipo: p.tipo })), activa: act ? con.indexOf(act) : -1 };
@@ -151,7 +173,7 @@ function guardarPestanasDisco() {
 }
 /** Crea las pestañas guardadas SIN leer los archivos y carga solo la activa. true si había algo que reabrir. */
 async function restaurarPestanas() {
-  if (!hayPestanas() || !AJ.pestanas) return false;
+  if (!hayPestanas() || !AJ.pestanas || (Plataforma.ventanaExtra && Plataforma.ventanaExtra())) return false;
   let g = null;
   try { g = JSON.parse(localStorage.getItem(PEST_CLAVE) || "null"); } catch (e) { g = null; }
   if (!g || !Array.isArray(g.lista) || !g.lista.length) return false;
@@ -239,6 +261,11 @@ function enlazarPestanas() {
     const pt = e.target.closest(".pt[data-id]");
     if (pt) activarPestana(pt.dataset.id);
   });
+  nav.addEventListener("contextmenu", e => {
+    const pt = e.target.closest(".pt[data-id]"); if (!pt) return;
+    e.preventDefault();
+    menuPestana(pt.dataset.id, { getBoundingClientRect: () => ({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }) });
+  });
   nav.addEventListener("mousedown", e => { if (e.button === 1) e.preventDefault(); });   // sin el autodesplazamiento de la rueda
   nav.addEventListener("auxclick", e => {
     if (e.button !== 1) return;
@@ -246,6 +273,7 @@ function enlazarPestanas() {
     if (pt) { e.preventDefault(); cerrarPestana(pt.dataset.id); }
   });
   // atajos (Cmd en Mac igual que Ctrl): Ctrl+K paleta · Ctrl+Tab / Ctrl+Mayús+Tab pestañas · Ctrl+W cerrar · Ctrl+O abrir
+  // · Ctrl+Mayús+N la pestaña a la vista a una ventana nueva
   document.addEventListener("keydown", e => {
     if (!hayPestanas() || !(e.ctrlKey || e.metaKey) || e.altKey) return;
     const pa = pantallaActiva(); if (pa !== "inicio" && pa !== "visor") return;
@@ -255,6 +283,7 @@ function enlazarPestanas() {
     if (e.key === "Tab") { e.preventDefault(); pestanaVecina(e.shiftKey ? -1 : 1); }
     else if (k === "w" && !e.shiftKey) { e.preventDefault(); if (pestActiva) cerrarPestana(pestActiva); }
     else if (k === "o" && !e.shiftKey) { e.preventDefault(); elegirYAbrir(); }
+    else if (k === "n" && e.shiftKey) { e.preventDefault(); if (pestActiva) aVentanaNueva(pestActiva); }
   });
 }
 

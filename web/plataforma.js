@@ -20,6 +20,10 @@ const Plataforma = (() => {
   const android = typeof window.NataAndroid !== "undefined";
   const tauri = !android && !!(window.__TAURI__ && window.__TAURI__.core);
   const nombre = android ? "android" : tauri ? "tauri" : "web";
+  /** Etiqueta de Tauri de esta ventana: «main» la de siempre, «v1», «v2»… las sacadas de una pestaña. */
+  function etiquetaVentana() {
+    try { const w = window.__TAURI__.window.getCurrentWindow(); return w && w.label ? w.label : "main"; } catch (e) { return "main"; }
+  }
 
   // ---------- recientes (en localStorage en todas las plataformas) ----------
   const CLAVE_REC = "nata.recientes";
@@ -208,6 +212,8 @@ const Plataforma = (() => {
         return s ? JSON.parse(s) : null;
       }
       if (tauri) {
+        if (window.__NATA_ARCHIVO) return { ref: window.__NATA_ARCHIVO, nombre: nombreDeRuta(window.__NATA_ARCHIVO) };   // ventana sacada de una pestaña
+        if (etiquetaVentana() !== "main") return null;   // nunca el archivo de los argumentos: ese ya lo abrió la principal
         const r = await window.__TAURI__.core.invoke("archivo_inicial");
         return r ? { ref: r, nombre: nombreDeRuta(r) } : null;
       }
@@ -216,8 +222,19 @@ const Plataforma = (() => {
     /** Si la app ya está abierta y llega otro archivo desde fuera (Android: «Abrir con»/compartir; PC: otro doble clic). */
     alRecibirExterno(f) {
       alRecibirExterno = f;
-      if (tauri && window.__TAURI__.event) window.__TAURI__.event.listen("abrir-archivo", e => { if (e && e.payload) f({ ref: e.payload, nombre: nombreDeRuta(e.payload) }); });
+      // el aviso llega a todas las ventanas: solo lo abre aquella a la que va («ventana» = etiqueta de Tauri)
+      if (tauri && window.__TAURI__.event) window.__TAURI__.event.listen("abrir-archivo", e => {
+        const d = e && e.payload; if (!d || !d.ruta || d.ventana !== etiquetaVentana()) return;
+        f({ ref: d.ruta, nombre: nombreDeRuta(d.ruta) });
+      });
     },
+
+    /** PC: se pueden abrir más ventanas (sacar una pestaña a otra ventana, p. ej. para otro monitor). */
+    hayVentanas: () => tauri,
+    /** PC: esta es una ventana extra (no la principal): no guarda ni restaura las pestañas de la vez anterior. */
+    ventanaExtra: () => tauri && etiquetaVentana() !== "main",
+    /** PC: abre el archivo «ruta» en una ventana nueva. */
+    async ventanaNueva(ruta) { await window.__TAURI__.core.invoke("ventana_nueva", { ruta }); },
 
     /** Cerrar la ventana de la app. fn() es async y devuelve true si se puede cerrar (guardado, descartado o sin cambios);
      *  hayCambios() es síncrona (solo la usa el navegador, que no admite diálogos propios al salir y enseña el aviso nativo).

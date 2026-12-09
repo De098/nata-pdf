@@ -354,7 +354,9 @@ function usarDeFila(id, sinContar) {
 }
 function menuMas(boton) {
   const sinPdf = !Visor.abierto() || !esPdf;
-  menu(boton, FILA.map(id => ({ texto: t("anH_" + id), icono: HERR[id].ic, desactivado: sinPdf, clase: id === herr ? "este" : "", accion: () => usarDeFila(id) })));
+  menu(boton, [...FILA.map(id => ({ texto: t("anH_" + id), icono: HERR[id].ic, desactivado: sinPdf, clase: id === herr ? "este" : "", accion: () => usarDeFila(id) })),
+    // 10-dic, D: el color de la letra también aquí (además de en Convertir); si hay texto seleccionado, se abre para eso
+    "sep", { texto: t("clTitulo"), icono: "colorletra", desactivado: sinPdf, accion: () => ColorLetra.abrirConSeleccion() }]);
 }
 
 // ---------------------------------------------------------------- capas sobre las páginas (cajas para tocar lo hecho en esta sesión)

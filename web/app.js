@@ -28,6 +28,7 @@ const ICO = (() => {
     presentacion: svg48(`<rect x="6" y="8" width="36" height="24" rx="3" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><path d="M24,32 L24,38 M17,42 L24,37 L31,42" fill="none" stroke="${G}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M20,14 L30,20 L20,26 Z" fill="${AC}"/>`),
     lectura: svg48(`<path d="M5,11 Q14,6 24,12 Q34,6 43,11 V37 Q34,32 24,38 Q14,32 5,37 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.4" stroke-linejoin="round"/><path d="M24,12 V38" stroke="${G}" stroke-width="3"/>` +
       l(10, 18, 19, C, 2.6) + l(10, 25, 19, C, 2.6) + l(29, 18, 38, C, 2.6) + l(29, 25, 38, AC, 2.6)),
+    colorletra: svg48(`<path d="M13,31 L24,7 L35,31 M17.6,23 H30.4" fill="none" stroke="${G}" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><rect x="8" y="35" width="32" height="7" rx="2.5" fill="${AC}"/>`),
     ver: svg48(`<path d="M5,24 Q24,6 43,24 Q24,42 5,24 Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.4" stroke-linejoin="round"/><circle cx="24" cy="24" r="6.5" fill="${C}"/><circle cx="24" cy="24" r="2.8" fill="${AC}"/>`),
     borrar: svg48(`<path d="M12,14 L14.5,40 a3,3 0 0 0 3,2.7 H30.5 a3,3 0 0 0 3,-2.7 L36,14" fill="#FFFFFF" stroke="${G}" stroke-width="3.4" stroke-linejoin="round"/>` + l(8, 13, 40, G, 3.4) + `<path d="M19,13 V8 H29 V13" fill="none" stroke="${G}" stroke-width="3.2" stroke-linejoin="round"/><g stroke="${C}" stroke-width="2.8" stroke-linecap="round"><line x1="20" y1="20" x2="20.8" y2="35"/><line x1="28" y1="20" x2="27.2" y2="35"/></g>`),
     rueda: svg48(`<path d="${d} Z" fill="#FFFFFF" stroke="${G}" stroke-width="3.2" stroke-linejoin="round"/><circle cx="24" cy="24" r="6" fill="none" stroke="${C}" stroke-width="3.2"/>`),
@@ -1081,6 +1082,7 @@ const HERRAMIENTAS = {
   pdfa: { grupo: "convertir", ic: "pdfa", nom: "paTitulo", vista: "pdfa" },
   ocr: { grupo: "convertir", ic: "ocr", nom: "ocTitulo", vista: "ocr" },
   gris: { grupo: "convertir", ic: "ver", nom: "cvGris", el: "cv-gris" },
+  colorletra: { grupo: "convertir", ic: "colorletra", nom: "clTitulo", vista: "colorletra" },
   comprimir: { grupo: "convertir", ic: "convertir", nom: "cvComprimir", vista: "comprimir" },
   unir: { grupo: "crear", ic: "organizar", nom: "unir" },
   imponer: { grupo: "convertir", ic: "organizar", nom: "imTitulo", vista: "imponer" },

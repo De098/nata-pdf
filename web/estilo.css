@@ -1084,3 +1084,14 @@ body:has(#lectura) #aviso { z-index: 9001; }   /* los avisos (voz, sin texto) po
   .fila > .ico { border-radius: 8px; transition: background-color .12s, box-shadow .12s; }
   .fila:has(> .info:hover) > .ico { background-color: var(--sel); box-shadow: 0 0 0 4px var(--sel); }
 }
+/* «Cambiar el color de la letra» (colorletra.js): lista de colores del texto y colores nuevos */
+.cl-rotulo { margin: 6px 4px 0; font-weight: 700; }
+.cl-lista { display: flex; flex-direction: column; gap: 6px; }
+.cl-color { display: flex; align-items: center; gap: 12px; text-align: left; min-height: 52px; padding: 6px 12px; border: 2px solid var(--borde); border-radius: 14px; background: var(--tarjeta); }
+.cl-color.marcado, .cl-nuevo.marcado { border-color: var(--acento); }
+.cl-nombre { display: flex; flex-direction: column; font-weight: 700; min-width: 0; }
+.cl-nombre small { font-weight: 400; opacity: .8; overflow-wrap: anywhere; }
+.cl-muestra { flex: none; width: 28px; height: 28px; border-radius: 8px; border: 1px solid rgba(0, 0, 0, .25); }
+.cl-nuevos { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.cl-nuevo { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 64px; padding: 6px 4px; border: 2px solid var(--borde); border-radius: 14px; background: var(--tarjeta); font-size: .9em; line-height: 1.15; text-align: center; cursor: pointer; }
+.cl-otro input[type="color"] { width: 28px; height: 28px; padding: 0; border: 1px solid rgba(0, 0, 0, .25); border-radius: 8px; background: none; cursor: pointer; }

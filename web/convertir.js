@@ -101,8 +101,9 @@ function herramientasConvertir(c) {
   if (cvVista === "tablas") { Tablas.formulario(c); return; }    // tablas.js
   if (cvVista === "pdfa") { PdfA.formulario(c); return; }        // pdfa.js
   if (cvVista === "ocr") { Ocr.formulario(c); return; }          // ocr.js
+  if (cvVista === "colorletra") { ColorLetra.formulario(c); return; }   // colorletra.js
   c.insertAdjacentHTML("beforeend",
-    `<div class="cv-menu">${b("cv-imagenes", t("cvImagenes"))}${b("cv-sacarimg", t("cvSacarImg"))}${b("cv-texto", t("cvTexto"))}${b("cv-tablas", t("tbTitulo"))}${b("cv-gris", t("cvGris"))}${b("cv-comprimir", t("cvComprimir"))}${b("cv-pdfa", t("paTitulo"))}${b("cv-ocr", t("ocTitulo"))}${b("cv-imponer", t("imTitulo"))}${b("cv-poster", t("poTitulo"))}${b("cv-reparar", t("rpHerr"))}${b("cv-epub", t("epHerr"))}</div>`);
+    `<div class="cv-menu">${b("cv-imagenes", t("cvImagenes"))}${b("cv-sacarimg", t("cvSacarImg"))}${b("cv-texto", t("cvTexto"))}${b("cv-tablas", t("tbTitulo"))}${b("cv-gris", t("cvGris"))}${b("cv-colorletra", t("clTitulo"))}${b("cv-comprimir", t("cvComprimir"))}${b("cv-pdfa", t("paTitulo"))}${b("cv-ocr", t("ocTitulo"))}${b("cv-imponer", t("imTitulo"))}${b("cv-poster", t("poTitulo"))}${b("cv-reparar", t("rpHerr"))}${b("cv-epub", t("epHerr"))}</div>`);
   ["tablas", "pdfa", "ocr", "poster"].forEach(v => { $("cv-" + v).onclick = () => { cvVista = v; abrirGrupo("convertir"); }; });
   $("cv-epub").onclick = () => { cvVista = "epub"; abrirGrupo("convertir"); };
   $("cv-reparar").onclick = () => { cvVista = "reparar"; abrirGrupo("convertir"); };
@@ -112,6 +113,7 @@ function herramientasConvertir(c) {
   $("cv-sacarimg").onclick = () => { cvVista = "sacarimg"; abrirGrupo("convertir"); };
   $("cv-texto").onclick = () => { contarUso("extraertexto"); sacarTexto(); };
   $("cv-gris").onclick = () => { contarUso("gris"); pasarAGris(); };
+  $("cv-colorletra").onclick = () => { cvVista = "colorletra"; abrirGrupo("convertir"); };
 }
 
 const opcionesHtml = (ops, sel) => ops.map(([v, tx]) => `<option value="${v}"${String(sel) === String(v) ? " selected" : ""}>${eh(tx)}</option>`).join("");

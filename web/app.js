@@ -351,6 +351,7 @@ function mostrar(nombre) {
   Plataforma.pantallaEncendida(nombre === "visor" && !!AJ.pantalla);
   pintarPestanas();   // la barra de pestañas solo se ve en Inicio y Visor (y solo en el PC)
   if (nombre === "visor") setTimeout(() => Visor.relayout(), 0);
+  if (nombre === "inicio") revisarRecientes();
 }
 
 /** PC: a la pestaña Inicio sin cerrar el documento; «adelante» (ratón, Alt+→) vuelve a él. Lo usan la flecha de atrás y el botón Inicio de las pestañas. */
@@ -500,6 +501,15 @@ async function pintarRecientes() {
     cont.appendChild(f);
   });
 }
+/** 9-dic (D): cada vez que se ve el Inicio (también al arrancar), fuera de Recientes los archivos que ya no existen. */
+let revisandoRec = null;
+function revisarRecientes() {
+  if (!revisandoRec) revisandoRec = Plataforma.quitarQueFaltan()
+    .then(n => { if (n) pintarRecientes(); }, () => {})
+    .finally(() => { revisandoRec = null; });
+  return revisandoRec;
+}
+
 function cerrarFiltro() { $("filtro").hidden = true; $("blupa").classList.remove("abierta"); filtroTexto = ""; $("ifiltro").value = ""; pintarRecientes(); }
 
 // ---------------------------------------------------------------- abrir documentos
@@ -522,6 +532,10 @@ const guardarPosicionLuego = () => { clearTimeout(tPos); tPos = setTimeout(guard
 
 async function abrirReciente(r) {
   if (r.ref == null && Plataforma.nombre === "web") { aviso(t("errReciente")); return; }
+  // 9-dic (D): si el archivo se ha movido o borrado, fuera de Recientes y aviso
+  if ((await Plataforma.faltan([r.ref])).length) {
+    await Plataforma.quitarReciente(r.ref, r.nombre); pintarRecientes(); aviso(t("recienteNoEsta")); return;
+  }
   await abrirDocumento(r.ref, r.nombre);
 }
 
@@ -1215,6 +1229,7 @@ async function iniciar() {
   if (fuera) { await abrirDocumento(fuera.ref, fuera.nombre); return; }
   if (restauradas) return;
   if (AJ.alAbrir === "ultimo") {
+    await revisarRecientes();   // si el último ya no existe, no se intenta abrir
     const rec = await Plataforma.recientes();
     if (rec.length && (rec[0].ref != null)) await abrirDocumento(rec[0].ref, rec[0].nombre);
   }

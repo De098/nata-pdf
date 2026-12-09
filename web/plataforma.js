@@ -5,7 +5,7 @@
 //   Navegador normal → input type=file (para probar en Firefox/Chromium sin nada más).
 // Una «ref» es la forma de volver a abrir un archivo: URI en Android, ruta en PC, null en el navegador.
 // API (todo promesas): elegirArchivos, leerArchivo, guardarArchivo, guardarComo, recientes, anotarReciente,
-// quitarReciente, borrarRecientes, archivoInicial, compartir, pantallaEncendida, pantallaCompleta, escalaLetra, heicAJpeg,
+// quitarReciente, borrarRecientes, faltan, quitarQueFaltan, archivoInicial, compartir, pantallaEncendida, pantallaCompleta, escalaLetra, heicAJpeg,
 // puedeCifrar, permisosPdf, descifrarPdf, cifrarPdf (contraseñas, solo PC).
 // Píxeles de pantalla por píxel CSS de lo que cuelga del documento: devicePixelRatio × el zoom de la letra de Ajustes
 // (html.style.zoom). La hoja del visor (#area) lleva el zoom deshecho, así que allí basta devicePixelRatio; las miniaturas,
@@ -71,7 +71,7 @@ const Plataforma = (() => {
     const e = esperando.get(m.id);
     if (!e) return;
     if (m.tipo === "error") { esperando.delete(m.id); e.fallo(new Error(m.mensaje || "error")); return; }
-    if (m.tipo === "elegidos" || m.tipo === "guardado") { esperando.delete(m.id); e.ok(m); return; }
+    if (m.tipo === "elegidos" || m.tipo === "guardado" || m.tipo === "existen") { esperando.delete(m.id); e.ok(m); return; }
     if (m.tipo === "trozo") {   // lectura por trozos: se guardan y al final se juntan en un único Uint8Array
       (e.partes = e.partes || []).push(aBytes(m.datos));
       if (m.fin) {
@@ -204,6 +204,30 @@ const Plataforma = (() => {
       escribirRec(leerRec().filter(r => (r.ref == null ? "n:" + r.nombre : r.ref) !== clave));
     },
     async borrarRecientes() { escribirRec([]); },
+    /** 9-dic (D): de estas refs, las que seguro que ya no existen (archivo movido o borrado). Ante la duda se dan por existentes. */
+    async faltan(refs) {
+      refs = refs.filter(r => typeof r === "string" && r);
+      if (!refs.length) return [];
+      if (android) {
+        if (!window.NataAndroid.faltan) return [];   // APK anterior sin la comprobación
+        const [id, p] = nuevaLlamada();
+        window.NataAndroid.faltan(id, JSON.stringify(refs));
+        return (await p).faltan || [];
+      }
+      if (tauri) {
+        const r = [];
+        for (const x of refs) { try { if (!(await window.__TAURI__.fs.exists(x))) r.push(x); } catch (e) { /* sin permiso: se deja */ } }
+        return r;
+      }
+      return [];   // navegador: no hay rutas
+    },
+    /** Quita de Recientes los que ya no existen. Devuelve cuántos ha quitado. */
+    async quitarQueFaltan() {
+      const f = new Set(await this.faltan(leerRec().map(r => r.ref)));
+      if (!f.size) return 0;
+      escribirRec(leerRec().filter(r => !f.has(r.ref)));
+      return f.size;
+    },
 
     /** El archivo que llegó desde fuera (doble clic, «Abrir con», compartir): {ref, nombre} o null. */
     async archivoInicial() {

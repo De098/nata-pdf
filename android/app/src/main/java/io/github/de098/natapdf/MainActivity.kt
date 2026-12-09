@@ -205,6 +205,24 @@ class MainActivity : Activity() {
             Copias.borrar(this@MainActivity, Uri.parse(ref))
         }
 
+        /** 9-dic (D): qué refs de Recientes ya no existen (movidas o borradas) → {tipo:"existen", id, faltan:[…]}.
+         *  Solo pregunta al proveedor (no abre el archivo: así no se descarga nada de la nube). Ante la duda
+         *  (sin permiso, proveedor que no contesta) se da por existente: solo se quita lo que seguro que no está. */
+        @JavascriptInterface
+        fun faltan(id: Int, refsJson: String) {
+            thread {
+                val faltan = JSONArray()
+                try {
+                    val a = JSONArray(refsJson)
+                    for (i in 0 until a.length()) {
+                        val ref = a.optString(i)
+                        if (ref.isEmpty() || !existeSeguro(ref)) faltan.put(ref)
+                    }
+                } catch (_: Exception) { }
+                responder(JSONObject().put("tipo", "existen").put("id", id).put("faltan", faltan))
+            }
+        }
+
         /** Borra las copias propias que ya no están en Recientes (refsJson: todas las refs de la lista). */
         @JavascriptInterface
         fun limpiarCopias(refsJson: String) {
@@ -467,6 +485,20 @@ class MainActivity : Activity() {
             finally { copiando.remove(ref); fin.countDown() }
         }
         return JSONObject(d.toString()).put("ref", ref)
+    }
+
+    /** false solo si el archivo de ref seguro que ya no está; cualquier duda → true (ver faltan). */
+    private fun existeSeguro(ref: String): Boolean {
+        if (copiando[ref] != null || ref in nuevas) return true   // copia propia de esta sesión
+        val u = try { Uri.parse(ref) } catch (_: Exception) { return false }
+        Copias.archivo(this, u)?.let { return it.isFile }           // copia propia: es un archivo nuestro
+        if (u.scheme == "file") return u.path?.let { java.io.File(it).exists() } ?: false
+        return try {
+            contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { it.count > 0 } ?: true
+        } catch (_: SecurityException) { true }                    // sin permiso no se sabe: se deja
+        catch (_: java.io.FileNotFoundException) { false }
+        catch (_: IllegalArgumentException) { false }              // DocumentsProvider: documento que ya no existe
+        catch (_: Exception) { true }
     }
 
     private fun leerLleno(s: java.io.InputStream, b: ByteArray): Int {

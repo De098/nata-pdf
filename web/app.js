@@ -169,7 +169,10 @@ let cierraDialogo = null;
 function dialogo(o) {
   return new Promise(res => {
     const caja = $("caja-dialogo");
-    caja.innerHTML = `<h2>${eh(o.titulo)}</h2>` + (o.texto ? `<p class="nota">${eh(o.texto)}</p>` : "") +
+    caja.classList.toggle("conf-borrar", !!o.borrar);   // ventana de «¿Seguro que quieres borrarlo?» (confirmarBorrar)
+    caja.innerHTML = (o.borrar ? ic("borrar", "cb-ico") : "") + `<h2>${eh(o.titulo)}</h2>` +
+      (o.imagen ? `<span class="cb-mini"><img alt="" src="${eh(o.imagen)}"></span>` : "") +
+      (o.fuerte ? `<p class="cb-que">${eh(o.fuerte)}</p>` : "") + (o.texto ? `<p class="nota">${eh(o.texto)}</p>` : "") +
       (o.error ? `<p class="nota error">${eh(o.error)}</p>` : "") +
       (o.campo ? (o.campo.ojo   // ojo: botón para ver la contraseña
         ? `<span class="campo-clave"><input class="texto" id="dcampo" type="${o.campo.tipo || "text"}" value="${eh(o.campo.valor || "")}"><button type="button" class="ojo" id="dojo" title="${eh(t("prVer"))}" aria-label="${eh(t("prVer"))}">${ic("ver")}</button></span>`
@@ -188,8 +191,16 @@ function dialogo(o) {
     const c = $("dcampo");
     if ($("dojo")) $("dojo").onclick = () => { c.type = c.type === "password" ? "text" : "password"; c.focus(); };
     if (c) { c.focus(); c.select(); c.onkeydown = e => { if (e.key === "Enter") cerrar("ok"); }; }
-    else { const bs = caja.querySelectorAll(".botones button"); (caja.querySelector(".botones .primario") || bs[bs.length - 1])?.focus({ preventScroll: true }); }
+    else { const bs = caja.querySelectorAll(".botones button"); (o.borrar ? bs[0] : caja.querySelector(".botones .primario") || bs[bs.length - 1])?.focus({ preventScroll: true }); }
   });
+}
+/** Antes de borrar algo guardado en la app (firmas, imágenes, membretes, recetas): «¿Seguro que quieres borrarlo?» como en
+ *  Recordatorios, con Cancelar | Borrar (en rojo). que = qué se borra; imagen = miniatura para ver cuál es (opcional).
+ *  Devuelve true solo si se pulsa Borrar; tocar fuera, atrás o Esc = no. Cancelar sale marcado (Intro no borra sin querer). */
+async function confirmarBorrar(que, imagen) {
+  const r = await dialogo({ borrar: true, titulo: t("cbTitulo"), fuerte: que, imagen, texto: t("cbNoDeshacer"),
+    botones: [{ texto: t("cancelar"), valor: null }, { texto: t("cbBorrar"), valor: "ok", clase: "cb-si" }] });
+  return r.boton === "ok";
 }
 // teclado en los diálogos: flechas para pasar de un botón a otro (el marcado sale en azul clarito) e Intro para pulsarlo
 document.addEventListener("keydown", e => {

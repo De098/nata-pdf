@@ -86,6 +86,8 @@ async function pintarListasMb() {
       pintarListasMb();
     });
     cont.querySelectorAll("[data-borrar]").forEach(b => b.onclick = async () => {
+      const r = l.find(x => x.id === b.dataset.borrar);
+      if (!(await confirmarBorrar(t("cbMembrete", r ? r.nombre : ""), r && r.mini))) return;   // app.js
       try { await MbAlmacen.borrar(b.dataset.borrar); } catch (e) { /* sin almacenamiento */ }
       pintarListasMb();
     });

@@ -144,6 +144,8 @@ async function pintarListasPi() {
       pintarListasPi();
     });
     cont.querySelectorAll("[data-borrar]").forEach(b => b.onclick = async () => {
+      const r = l.find(x => x.id === b.dataset.borrar);
+      if (!(await confirmarBorrar(t("cbImagen"), r && r.mini))) return;   // app.js
       try { await PiAlmacen.borrar(b.dataset.borrar); } catch (e) { /* sin almacenamiento */ }
       pintarListasPi();
     });

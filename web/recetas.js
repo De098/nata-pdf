@@ -155,9 +155,9 @@ const Recetas = (() => {
     cont.querySelectorAll("[data-borrar]").forEach(b => {
       b.onclick = async () => {
         const r = l[+b.dataset.borrar], movil = enVentana();
-        const q = await dialogo({ titulo: t("rcBorrarTitulo"), texto: t("rcBorrarTexto", r.nombre), botones: [{ texto: t("cancelar"), valor: null }, { texto: t("borrar"), valor: "ok", clase: "peligro" }] });
-        if (q.boton === "ok") { l.splice(+b.dataset.borrar, 1); guardar(l); }
-        if (movil) abrirCajaMovil(); else if (q.boton === "ok") pintar(cont);
+        const si = await confirmarBorrar(t("cbReceta", r.nombre));   // app.js
+        if (si) { l.splice(+b.dataset.borrar, 1); guardar(l); }
+        if (movil) abrirCajaMovil(); else if (si) pintar(cont);
       };
     });
     $("rc-nueva").onclick = () => { editando = { receta: { id: String(Date.now()), nombre: "", pasos: [] }, k: -1 }; pintar(cont); };

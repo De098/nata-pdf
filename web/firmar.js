@@ -178,8 +178,11 @@ function pintarListaFirmas() {
     im.onload = () => empezarColocar({ tipo: "firma", png: src, asp: im.naturalWidth / im.naturalHeight });
     im.src = src;
   });
-  cont.querySelectorAll("[data-borrar]").forEach(bt => bt.onclick = () => {
-    const l2 = leerFirmas(); l2.splice(+bt.dataset.borrar, 1); escribirFirmas(l2); pintarListaFirmas();
+  cont.querySelectorAll("[data-borrar]").forEach(bt => bt.onclick = async () => {
+    const src = leerFirmas()[+bt.dataset.borrar]; if (!src) return;
+    if (!(await confirmarBorrar(t("cbFirma"), src))) return;   // app.js: «¿Seguro que quieres borrarlo?» con la firma a la vista
+    const l2 = leerFirmas(), k = l2.indexOf(src); if (k >= 0) { l2.splice(k, 1); escribirFirmas(l2); }
+    if ($("fir-lista") && $("fir-lista").isConnected) pintarListaFirmas();
   });
 }
 

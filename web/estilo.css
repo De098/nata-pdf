@@ -78,6 +78,22 @@ h2.seccion { margin: 4px 4px 8px; padding: 0 0 4px 4px; font-size: 1.15rem; font
 /* diálogos (#dialogo: confirmaciones, campos de texto, cajas de datos, índice…): ventana en medio, no hoja de abajo */
 #dialogo { align-items: center; padding: calc(16px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom)); }
 #dialogo .caja { border-radius: 16px; padding-bottom: 16px; max-height: 100%; box-shadow: 0 10px 40px rgba(0,0,0,.35); }
+/* «¿Seguro que quieres borrarlo?» (confirmarBorrar en app.js): copiada de la de Recordatorios (menu.js, #bcaja): papelera arriba,
+   todo centrado, lo que se borra en negrita y dos botones iguales Cancelar | Borrar, este relleno de rojo */
+#caja-dialogo.conf-borrar { max-width: 380px; text-align: center; border-radius: 22px; border: 2px solid var(--borde); gap: 6px; }
+#caja-dialogo.conf-borrar .cb-ico { width: 48px; height: 48px; display: block; margin: 0 auto 2px; }
+#caja-dialogo.conf-borrar .cb-ico svg { width: 100%; height: 100%; }
+#caja-dialogo.conf-borrar h2 { margin: 0 0 2px; padding: 0 0 4px; }
+#caja-dialogo.conf-borrar .cb-que { margin: 0; color: var(--texto); font-weight: 600; overflow-wrap: anywhere; }
+#caja-dialogo.conf-borrar .nota { margin: 0; }
+#caja-dialogo.conf-borrar .cb-mini { justify-self: center; display: flex; align-items: center; justify-content: center; max-width: 200px; height: 72px;
+  padding: 6px; background: #ffffff; border-radius: 10px; border: 1px solid var(--linea); }
+#caja-dialogo.conf-borrar .cb-mini img { max-width: 100%; max-height: 100%; object-fit: contain; }
+#caja-dialogo.conf-borrar .botones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+#caja-dialogo.conf-borrar .botones button { min-height: 48px; border-radius: 14px; font-weight: 600; border: 2px solid var(--borde); }
+#caja-dialogo.conf-borrar .botones .cb-si { background: #c01c28; color: #ffffff; border-color: #a51d2d; }
+#caja-dialogo.conf-borrar .botones button:active { transform: scale(.96); }
+:is(.con-teclado, .solo-teclado) #caja-dialogo.conf-borrar .botones .cb-si:focus { background: #c01c28; color: #ffffff; outline-color: var(--rojo); outline-offset: 2px; }
 
 /* formulario de ajustes (como #editar .grupo / .campo) */
 .grupo { background: var(--tarjeta); border-radius: 14px; padding: 0 14px; overflow: hidden; }

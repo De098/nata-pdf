@@ -232,6 +232,9 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 #grupos button.este .ico { opacity: 1; filter: none; }
 #estado, #minis { display: none; }
 #grupos #bminis { display: none; }
+#grupos button.hist-movil .ico { opacity: 1; filter: none; }   /* móvil: Deshacer a todo color cuando se puede */
+#grupos button.hist-movil:disabled { opacity: .4; }
+#grupos button.hist-movil:disabled .ico { filter: grayscale(1); }
 #grupos .hist, #grupos .hist-sep { display: none; }   /* deshacer/rehacer/borrar arriba: solo en el PC */   /* el panel de miniaturas solo existe en ventana ancha */
 /* bandeja: caja que sube desde abajo (móvil) */
 #bandeja { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; z-index: 15; }

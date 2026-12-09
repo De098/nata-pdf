@@ -815,6 +815,12 @@ function pintarGrupos() {
     b.onclick = () => (grupoAbierto === id ? cerrarGrupo() : abrirGrupo(id));
     barra.appendChild(b);
   });
+  // móvil: «Deshacer» ocupa el cuarto hueco de la barra de abajo (gris si no hay nada que deshacer); en el PC está arriba
+  const bd = document.createElement("button");
+  bd.id = "bdeshacer"; bd.type = "button"; bd.className = "solo-movil hist-movil"; bd.title = t("deshacer");
+  bd.innerHTML = ic("deshacer") + `<span>${eh(t("deshacer"))}</span>`;
+  bd.onclick = () => deshacerDoc();
+  barra.appendChild(bd);
   if (window.pintarFilaAnotar) pintarFilaAnotar(barra);   // anotar.js
   if (grupoAbierto) abrirGrupo(grupoAbierto);
   encajarGrupos();
@@ -831,6 +837,7 @@ function encajarGrupos() {
 }
 /** Activa o apaga deshacer, rehacer y borrar de la fila de arriba (PC). Se llama en cada cambio del documento y al seleccionar en Anotar. */
 function refrescarBotonesHist() {
+  const m = $("bdeshacer"); if (m) m.disabled = !doc || !hayDeshacer();   // el de la barra de abajo del móvil
   const d = $("hdeshacer"); if (!d) return;
   d.disabled = !doc || !hayDeshacer(); $("hrehacer").disabled = !doc || !hayRehacer();
   $("hborrar").disabled = !(window.anotSel && window.anotSel());

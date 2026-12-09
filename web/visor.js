@@ -634,7 +634,10 @@ const Visor = (() => {
     div.className = "textLayer"; div.style.setProperty("--scale-factor", e); div.style.setProperty("--total-scale-factor", e);
     p.el.appendChild(div);
     try {
-      const capa = new pdfjs.TextLayer({ textContentSource: page.streamTextContent(), container: div, viewport: vp });
+      const contenido = await page.getTextContent();
+      if (!p.vivo || p.token !== mi) { div.remove(); return; }
+      letraDelPdf(contenido);
+      const capa = new pdfjs.TextLayer({ textContentSource: contenido, container: div, viewport: vp });
       p.capa = capa; await capa.render();
       rellenarHuecosTexto(capa.textDivs);
       // «fin de contenido» (como el visor de pdf.js): al arrastrar por zonas en blanco la selección no salta al final de la hoja
@@ -642,6 +645,75 @@ const Visor = (() => {
       if (p.vivo && p.token === mi) resaltar(i);
     } catch (er) { /* sin texto: no pasa nada */ }
     if (p.vivo && p.token === mi) pintarNotas(page, vp, p, mi);
+  }
+
+  /** La capa de texto de pdf.js mide cada trozo con una letra del sistema y luego lo estira hasta la anchura que dice el PDF.
+   *  En un trozo largo (una línea justificada entera) cada letra mide distinto que en el PDF y lo de en medio sale corrido:
+   *  el amarillo de la búsqueda empezaba antes de la palabra o se dejaba la última letra (el i3 tiene pocas letras
+   *  instaladas y se notaba mucho). Al pintar la página, pdf.js ya ha cargado en el navegador la letra que trae el PDF
+   *  (con el nombre fontName): si con ella los trozos miden lo que dice el PDF mejor que con la del sistema, se usa esa, con
+   *  la del sistema de respaldo. Si no está cargada o mide peor (PDF con letras raras), se queda como estaba. */
+  function letraDelPdf(tc) {
+    if (!tc || !tc.styles || !tc.items || !document.fonts) return;
+    const cargadas = new Set();
+    document.fonts.forEach(f => { if (f.status === "loaded") cargadas.add(f.family.replace(/^["']|["']$/g, "")); });
+    if (!cargadas.size) return;
+    const ctx = (letraDelPdf.cv ||= document.createElement("canvas")).getContext("2d");
+    const error = (fam, trozos) => {   // la mediana de cuánto se aleja cada trozo de su anchura en el PDF
+      ctx.font = `100px ${fam}`;
+      const e = trozos.map(([s, ancho, tam]) => { const w = ctx.measureText(s).width * tam / 100; return w > 0 ? Math.abs(Math.log(ancho / w)) : 9; });
+      return e.sort((a, b) => a - b)[e.length >> 1];
+    };
+    for (const [nombre, st] of Object.entries(tc.styles)) {
+      if (!cargadas.has(nombre) || st.vertical) continue;
+      const trozos = [];
+      for (const it of tc.items) {
+        if (it.fontName !== nombre || !it.str || it.str.trim().length < 3) continue;
+        const t = it.transform, tam = Math.hypot(t[2], t[3]);
+        if (Math.abs(t[1]) > 1e-3 || Math.abs(t[2]) > 1e-3 || !(tam > 0) || !(it.width > 0)) continue;   // solo texto recto
+        trozos.push([it.str, it.width, tam]);
+        if (trozos.length >= 40) break;
+      }
+      if (!trozos.length) continue;
+      const propia = `"${nombre}", ${st.fontFamily}`;
+      if (error(propia, trozos) < error(st.fontFamily, trozos)) st.fontFamily = propia;
+    }
+  }
+
+  /** Aun con la letra del PDF, en las líneas justificadas el hueco de más va unas veces entre letras y otras entre palabras,
+   *  y pdf.js lo reparte por igual: el amarillo puede quedar medio carácter corrido. Por eso sus dos bordes se arriman a la
+   *  tinta de verdad del dibujo de la página: «caja» en coordenadas de la página; «ini»/«fin»: qué hay antes y después de lo
+   *  encontrado (espacio = borde de palabra, se busca un hueco ancho; otra cosa = un hueco de al menos 1 píxel). */
+  function arrimarATinta(p, rp, k, caja, ini, fin) {
+    const h = caja.b - caja.t; if (!(h > 2)) return;
+    const t = caja.t + h * 0.2, b = caja.b - h * 0.2, x0 = caja.l - h * 0.7, x1 = caja.r + h * 0.7;
+    // el canvas que tiene dibujado ese trozo (el bueno; si no, el de baja calidad)
+    const cvs = [...p.el.querySelectorAll(":scope > canvas")].filter(c => c.width > 0).sort((a, c) => a.classList.contains("baja") - c.classList.contains("baja"));
+    for (const cv of cvs) {
+      const cr = cv.getBoundingClientRect(); if (!(cr.width > 0)) continue;
+      const sx = cv.width / cr.width, sy = cv.height / cr.height;
+      const X0 = Math.round((rp.left + x0 * k - cr.left) * sx), X1 = Math.round((rp.left + x1 * k - cr.left) * sx);
+      const Y0 = Math.round((rp.top + t * k - cr.top) * sy), Y1 = Math.round((rp.top + b * k - cr.top) * sy);
+      if (X0 < 0 || Y0 < 0 || X1 > cv.width || Y1 > cv.height || X1 - X0 < 4 || Y1 - Y0 < 1) continue;   // no lo tiene entero
+      let px;
+      try { px = cv.getContext("2d").getImageData(X0, Y0, X1 - X0, Y1 - Y0).data; } catch (er) { return; }
+      const W = X1 - X0, H = Y1 - Y0, lum = new Float32Array(W * H);
+      for (let n = 0; n < W * H; n++) lum[n] = px[4 * n] * 0.3 + px[4 * n + 1] * 0.59 + px[4 * n + 2] * 0.11;
+      const fondo = Float32Array.from(lum).sort()[(W * H) >> 1];   // lo que más hay es el fondo (blanco o el color del recuadro)
+      const tinta = new Uint8Array(W);
+      for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) if (Math.abs(lum[y * W + x] - fondo) > 70) { tinta[x] = 1; break; }
+      const aPag = X => ((X0 + X) / sx + cr.left - rp.left) / k;   // columna del canvas → x de la página
+      const deP = x => (rp.left + x * k - cr.left) * sx - X0;      // x de la página → columna del canvas
+      const ancho = Math.max(2, Math.round(h * 0.14 * k * sx)), margen = h * 0.06, maxMover = h * 0.6 * k * sx;
+      const limpio = (a, z) => { if (a < 0 || z >= W) return false; for (let x = a; x <= z; x++) if (tinta[x]) return false; return true; };
+      const cerca = (obj, vale) => { let mejor = -1; for (let x = 0; x < W; x++) if (vale(x) && (mejor < 0 || Math.abs(x - obj) < Math.abs(mejor - obj))) mejor = x; return mejor >= 0 && Math.abs(mejor - obj) <= maxMover ? mejor : -1; };
+      const gi = ini === " " || !ini ? ancho : 1, gf = fin === " " || !fin ? ancho : 1;
+      const xi = ini === null ? -1 : cerca(deP(caja.l), x => tinta[x] && limpio(x - gi, x - 1));
+      const xf = fin === null ? -1 : cerca(deP(caja.r), x => tinta[x] && limpio(x + 1, x + gf));
+      const l = xi >= 0 ? aPag(xi) - margen : caja.l, r = xf >= 0 ? aPag(xf + 1) + margen : caja.r;
+      if (r - l > (caja.r - caja.l) * 0.4) { caja.l = l; caja.r = r; }
+      return;
+    }
   }
 
   /** La selección de pdf.js sale a trozos (huecos entre palabras y entre negrita y normal) porque cada span pinta solo su texto.
@@ -1312,6 +1384,15 @@ const Visor = (() => {
       const pag = p.el, rp = pag.getBoundingClientRect(), k = rp.width / (pag.offsetWidth || rp.width) || 1, cajas = [];
       capaDiv.querySelectorAll("span.resalte").forEach(m => [...m.getClientRects()].forEach(b => { if (b.width > 0.5 && b.height > 0.5)
         cajas.push({ l: (b.left - rp.left) / k, r: (b.right - rp.left) / k, t: (b.top - rp.top) / k, b: (b.bottom - rp.top) / k }); }));
+      // los bordes de lo encontrado se arriman a la tinta (los de en medio, en un salto de línea, no: null)
+      if (cajas.length) {
+        const antes = p.norm[r.ini - 1], despues = p.norm[r.fin];
+        const borde = ch => (ch === undefined || ch === " " ? " " : ch);
+        try {
+          if (cajas.length === 1) arrimarATinta(p, rp, k, cajas[0], borde(antes), borde(despues));
+          else { arrimarATinta(p, rp, k, cajas[0], borde(antes), null); arrimarATinta(p, rp, k, cajas[cajas.length - 1], null, borde(despues)); }
+        } catch (er) { /* sin dibujo a mano: se queda como estaba */ }
+      }
       if (cajas.length) { capaDiv.before(capaPintada("resalte-pintado", renglones(cajas))); capaDiv.classList.add("pinta-resalte"); }
     }
     if (primero && busq.llevar) {

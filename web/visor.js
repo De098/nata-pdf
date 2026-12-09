@@ -603,7 +603,7 @@ const Visor = (() => {
     if (rehacer) {   // recargar(): el contenido de la página cambió; se quitan las capas viejas (texto, notas, enlaces y las vistas previas de lo recién puesto)
       p.diferida = false;
       if (p.capa) { try { p.capa.cancel(); } catch (er) { /* ya terminada */ } p.capa = null; }
-      p.el.querySelectorAll(":scope > .textLayer, :scope > .sel-pintada, :scope > .nota-pdf, :scope > .texto-anot, :scope > .enlace-pdf, :scope > .previa-edicion").forEach(x => x.remove());
+      p.el.querySelectorAll(":scope > .textLayer, :scope > .sel-pintada, :scope > .resalte-pintado, :scope > .nota-pdf, :scope > .texto-anot, :scope > .enlace-pdf, :scope > .previa-edicion").forEach(x => x.remove());
       lienzo.querySelectorAll(`.previa-edicion[data-pag="${i}"]`).forEach(x => x.remove());   // formas y trazos de Anotar (viven en su capa, no en la página)
       capaTexto(i, page, vp, e, mi);
     // la capa de texto son cientos de elementos: se monta cuando se para el desplazamiento (sin ocupar el hueco de pintado)
@@ -692,6 +692,41 @@ const Visor = (() => {
     if (fin && ancla !== fin && ancla.parentElement === capa) capa.insertBefore(fin, alPrincipio ? ancla : ancla.nextSibling);
     rangoPrevio = rg.cloneRange();
   }
+  /** Cajas sueltas (una por trozo de texto, con alturas distintas) → renglones parejos {t, b, seg:[{l, r}]}: lo usan la
+   *  selección y el amarillo de la búsqueda, para que los dos salgan como una franja uniforme y no a escalones. */
+  function renglones(cajas) {
+    // 1) renglones: cajas que se solapan en vertical al menos la mitad de la más baja
+    cajas.sort((a, b) => a.t - b.t || a.l - b.l);
+    const lineas = [];
+    cajas.forEach(c => {
+      const h = c.b - c.t;
+      const L = lineas.find(L => Math.min(L.b, c.b) - Math.max(L.t, c.t) >= Math.min(h, L.b - L.t) * 0.5);
+      if (L) { L.t = Math.min(L.t, c.t); L.b = Math.max(L.b, c.b); L.c.push(c); } else lineas.push({ t: c.t, b: c.b, c: [c] });
+    });
+    // 2) dentro del renglón, trozos seguidos se juntan (huecos de palabra); un hueco grande (otra columna) los separa
+    lineas.forEach(L => {
+      const alto = L.b - L.t; L.c.sort((a, b) => a.l - b.l); L.seg = [];
+      L.c.forEach(c => { const u = L.seg[L.seg.length - 1]; if (u && c.l - u.r <= alto * 1.2) u.r = Math.max(u.r, c.r); else L.seg.push({ l: c.l, r: c.r }); });
+    });
+    // 3) renglones seguidos que se tocan casi: se encuentran a medio camino (sin hueco blanco ni franja doble)
+    lineas.sort((a, b) => a.t - b.t);
+    for (let n = 0; n < lineas.length - 1; n++) {
+      const A = lineas[n], B = lineas[n + 1], hueco = B.t - A.b, alto = Math.min(A.b - A.t, B.b - B.t);
+      const enfrente = A.seg.some(a => B.seg.some(b => Math.min(a.r, b.r) > Math.max(a.l, b.l)));
+      if (enfrente && hueco < alto * 0.8) { const m = (A.b + B.t) / 2; A.b = m; B.t = m; }
+    }
+    return lineas;
+  }
+  /** Capa con un rectángulo por renglón (clase "sel-pintada" = azul de la selección, "resalte-pintado" = amarillo de la búsqueda). */
+  function capaPintada(clase, lineas) {
+    const capa = document.createElement("div"); capa.className = clase;
+    lineas.forEach(L => L.seg.forEach(s => {
+      const d = document.createElement("div"), t = Math.round(L.t), l = Math.floor(s.l);
+      d.style.cssText = `left:${l}px;top:${t}px;width:${Math.ceil(s.r) - l}px;height:${Math.round(L.b) - t}px`;
+      capa.appendChild(d);
+    }));
+    return capa;
+  }
   function pintarSeleccion() {
     pintaPend = 0;
     if (!lienzo) return;
@@ -719,33 +754,8 @@ const Visor = (() => {
           cajas.push({ l: (b.left - rp.left) / k, r: (b.right - rp.left) / k, t: (b.top - rp.top) / k, b: (b.bottom - rp.top) / k }); });
       });
       if (!cajas.length) return;
-      // 1) renglones: cajas que se solapan en vertical al menos la mitad de la más baja
-      cajas.sort((a, b) => a.t - b.t || a.l - b.l);
-      const lineas = [];
-      cajas.forEach(c => {
-        const h = c.b - c.t;
-        const L = lineas.find(L => Math.min(L.b, c.b) - Math.max(L.t, c.t) >= Math.min(h, L.b - L.t) * 0.5);
-        if (L) { L.t = Math.min(L.t, c.t); L.b = Math.max(L.b, c.b); L.c.push(c); } else lineas.push({ t: c.t, b: c.b, c: [c] });
-      });
-      // 2) dentro del renglón, trozos seguidos se juntan (huecos de palabra); un hueco grande (otra columna) los separa
-      lineas.forEach(L => {
-        const alto = L.b - L.t; L.c.sort((a, b) => a.l - b.l); L.seg = [];
-        L.c.forEach(c => { const u = L.seg[L.seg.length - 1]; if (u && c.l - u.r <= alto * 1.2) u.r = Math.max(u.r, c.r); else L.seg.push({ l: c.l, r: c.r }); });
-      });
-      // 3) renglones seguidos que se tocan casi: se encuentran a medio camino (sin hueco blanco ni franja doble)
-      lineas.sort((a, b) => a.t - b.t);
-      for (let n = 0; n < lineas.length - 1; n++) {
-        const A = lineas[n], B = lineas[n + 1], hueco = B.t - A.b, alto = Math.min(A.b - A.t, B.b - B.t);
-        const enfrente = A.seg.some(a => B.seg.some(b => Math.min(a.r, b.r) > Math.max(a.l, b.l)));
-        if (enfrente && hueco < alto * 0.8) { const m = (A.b + B.t) / 2; A.b = m; B.t = m; }
-      }
-      const capaSel = document.createElement("div"); capaSel.className = "sel-pintada";
-      lineas.forEach(L => L.seg.forEach(s => {
-        const d = document.createElement("div"), t = Math.round(L.t), l = Math.floor(s.l);
-        d.style.cssText = `left:${l}px;top:${t}px;width:${Math.ceil(s.r) - l}px;height:${Math.round(L.b) - t}px`;
-        capaSel.appendChild(d);
-      }));
-      capa.before(capaSel);   // debajo de la capa de texto, encima de la imagen de la hoja
+      const lineas = renglones(cajas);
+      capa.before(capaPintada("sel-pintada", lineas));   // debajo de la capa de texto, encima de la imagen de la hoja
     });
   }
   document.addEventListener("selectionchange", () => {
@@ -857,7 +867,7 @@ const Visor = (() => {
   /** La escala cambió: se queda solo la imagen vieja (se estira con el marco) hasta que se pinte la nueva. */
   function caducar(i) {
     const p = P[i]; parar(p);
-    p.el.querySelectorAll(".textLayer, .sel-pintada, .nota-pdf, .texto-anot, .enlace-pdf").forEach(e => e.remove());
+    p.el.querySelectorAll(".textLayer, .sel-pintada, .resalte-pintado, .nota-pdf, .texto-anot, .enlace-pdf").forEach(e => e.remove());
     p.viejo = !!p.el.querySelector("canvas, img");
   }
   function liberar(i) {
@@ -1257,6 +1267,8 @@ const Visor = (() => {
   function quitarResalte(raiz) {
     if (!raiz) return;
     raiz.querySelectorAll(".textLayer .con-resalte").forEach(d => { d.textContent = d._txtOriginal; d.classList.remove("con-resalte"); });
+    raiz.querySelectorAll(".resalte-pintado").forEach(x => x.remove());
+    raiz.querySelectorAll(".textLayer.pinta-resalte").forEach(c => c.classList.remove("pinta-resalte"));
   }
   function limpiarResalte() { quitarResalte(lienzo); }
   function limpiarBusqueda() { busq.token++; busq = { token: busq.token, res: [], k: -1, texto: "" }; limpiarResalte(); }
@@ -1292,6 +1304,15 @@ const Visor = (() => {
       const m = document.createElement("span"); m.className = "resalte"; m.textContent = txt.slice(a, b);
       d.replaceChildren(...[txt.slice(0, a), m, txt.slice(b)].filter(x => x !== ""));
       if (!primero) primero = m;
+    }
+    // el amarillo de cada trozo sale con la altura de su letra (a escalones, con rayas entre palabras): igual que la selección,
+    // se pinta aparte por renglones parejos y el del trozo se esconde (pinta-resalte). Páginas giradas: se queda el del trozo.
+    const capaDiv = p.el.querySelector(":scope > .textLayer");
+    if (primero && capaDiv && !/^(90|270)$/.test(capaDiv.dataset.mainRotation || "")) {
+      const pag = p.el, rp = pag.getBoundingClientRect(), k = rp.width / (pag.offsetWidth || rp.width) || 1, cajas = [];
+      capaDiv.querySelectorAll("span.resalte").forEach(m => [...m.getClientRects()].forEach(b => { if (b.width > 0.5 && b.height > 0.5)
+        cajas.push({ l: (b.left - rp.left) / k, r: (b.right - rp.left) / k, t: (b.top - rp.top) / k, b: (b.bottom - rp.top) / k }); }));
+      if (cajas.length) { capaDiv.before(capaPintada("resalte-pintado", renglones(cajas))); capaDiv.classList.add("pinta-resalte"); }
     }
     if (primero && busq.llevar) {
       busq.llevar = false;

@@ -237,6 +237,10 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 #lienzo.an-herr .texto-anot, #lienzo.an-dib .texto-anot, #lienzo.an-moviendo .texto-anot, #lienzo.an-moviendo .nota-pdf { pointer-events: none; }
 /* resalte de la búsqueda: un span DENTRO del trozo de texto, solo sobre lo encontrado (visor.js); va en la línea, no suelto */
 .textLayer span.resalte { position: static; background: rgba(255, 213, 0, .55); border-radius: 2px; }
+/* …pero se ve el pintado por renglones (como la selección): misma altura en toda la línea, sin escalones ni rayas */
+.textLayer.pinta-resalte span.resalte { background: transparent; }
+.resalte-pintado { position: absolute; inset: 0; pointer-events: none; user-select: none; -webkit-user-select: none; }
+.resalte-pintado > div { position: absolute; background: rgba(255, 213, 0, .55); border-radius: 2px; }
 /* barra de 4 grupos: abajo en el móvil */
 /* móvil: la barra va ABAJO (order) y por encima del fondo oscuro de la bandeja, para cambiar de grupo con ella abierta */
 #grupos { order: 3; position: relative; z-index: 16;

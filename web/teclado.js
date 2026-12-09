@@ -403,7 +403,21 @@ const Teclado = (() => {
   let pendiente = null;       // «m» o «'» esperando la letra del sitio
   const claveDoc = () => (typeof doc !== "undefined" && doc ? String(doc.ref != null ? doc.ref : doc.nombre) : "");
   const area = () => $("area");
-  function desplazar(dy, dx = 0) { area().scrollBy({ top: dy, left: dx }); }
+  /* Tecla mantenida (Av Pág, flechas…) en equipos lentos como el i3: el teclado repite unas 40 veces por segundo y, si el
+   * equipo está pintando páginas, esas repeticiones se quedan en cola y se siguen cumpliendo después de soltar la tecla
+   * («se queda pillado»). Una repetición que llega tarde o antes de que se haya pintado el salto anterior se descarta. */
+  let teclaEnCurso = null, pintadoTrasMover = true;
+  function repeticionAtrasada() {
+    const e = teclaEnCurso; if (!e || !e.repeat) return false;
+    const retraso = performance.now() - e.timeStamp;   // si el sistema no da la hora bien, sale negativo y no cuenta
+    return !pintadoTrasMover || (retraso > 100 && retraso < 60000);
+  }
+  function desplazar(dy, dx = 0) {
+    if (repeticionAtrasada()) return;
+    pintadoTrasMover = false;
+    requestAnimationFrame(() => { pintadoTrasMover = true; });   // en un equipo rápido da tiempo entre repetición y repetición
+    area().scrollBy({ top: dy, left: dx });
+  }
   /** Salto de Re/Av Pág y Espacio: lo que se ve sin lo que tapan las barras flotantes de abajo,
    *  menos unas 3 líneas que se repiten para no perder el hilo (en pantallas bajas como la del i3 no se leía lo de abajo). */
   const pantallaDoc = () => {
@@ -874,6 +888,7 @@ const Teclado = (() => {
 
   document.addEventListener("keydown", e => {
     if (e.isComposing || ocupado()) return;
+    teclaEnCurso = e;
     if (pasarPagina(e)) { usado(e); return; }
     if (e.key === "Escape") trasEscape();
     const act = document.activeElement, k = e.key;

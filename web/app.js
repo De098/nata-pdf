@@ -116,7 +116,7 @@ const ICO = (() => {
 const ic = (nombre, clase = "") => `<span class="ico ${clase}">${ICO[nombre]}</span>`;
 
 // ---------------------------------------------------------------- ajustes (localStorage)
-const AJ_DEF = { idioma: "sistema", tema: "claro", letra: "normal", alAbrir: "inicio", nRecientes: "10", tamAbrir: "ancho", pantalla: false, barra: "recordar", barraOri: "horizontal", pestanas: true, hojaOscura: false, libro: false, libroPortada: true, libroRtl: false, equipoLento: null, recordarCert: false, soloTeclado: false, f11: "todo", lecturaLetra: "20", vozVelocidad: "1" };
+const AJ_DEF = { idioma: "sistema", tema: "claro", letra: "normal", alAbrir: "inicio", nRecientes: "10", tamAbrir: "ancho", pantalla: false, barra: "recordar", barraOri: "horizontal", pestanas: true, hojaOscura: false, libro: false, libroPortada: true, libroRtl: false, equipoLento: null, recordarCert: false, soloTeclado: false, buscarDentro: false, f11: "todo", lecturaLetra: "20", vozVelocidad: "1" };
 let AJ = { ...AJ_DEF };
 function cargarAjustes() { try { AJ = { ...AJ_DEF, ...JSON.parse(localStorage.getItem("nata.ajustes") || "{}") }; } catch (e) { AJ = { ...AJ_DEF }; } }
 function guardarAjustes() { try { localStorage.setItem("nata.ajustes", JSON.stringify(AJ)); } catch (e) { /* sin almacenamiento */ } }
@@ -647,6 +647,13 @@ function textoCabecera() {
 function abrirBusqueda() { $("vbuscar").hidden = false; $("vlupa").classList.add("abierta"); $("vq").focus(); $("vq").select(); VisorPc.sincronizar(); }
 function cerrarBusqueda() { $("vbuscar").hidden = true; $("vlupa").classList.remove("abierta"); $("vcuenta").textContent = ""; Visor.limpiarBusqueda(); VisorPc.sincronizar(); }
 let tBuscar = null;
+/** Intro, ↑ o ↓ de la búsqueda: con lo mismo escrito, al resultado siguiente (o al anterior); si se ha cambiado lo escrito
+ *  (o el ajuste de buscar dentro de las palabras), búsqueda nueva desde el primero. */
+function pasoBusqueda(atras) {
+  clearTimeout(tBuscar);
+  const igual = Visor.textoBuscado() === $("vq").value && Visor.buscaDentro() === !!AJ.buscarDentro;
+  if (igual && Visor.numResultados()) (atras ? Visor.anteriorResultado : Visor.siguienteResultado)(); else lanzarBusqueda();
+}
 async function lanzarBusqueda() {
   const q = $("vq").value;
   if (!q.trim()) { Visor.limpiarBusqueda(); $("vcuenta").textContent = ""; return; }
@@ -973,6 +980,7 @@ function pintarAjustesYa() {
       // (antes se podían tocar y no hacían nada, y parecía que no funcionaban)
       interruptor("libro", "aj_libro") + (AJ.libro ? interruptor("libroPortada", "aj_libroPortada") + interruptor("libroRtl", "aj_libroRtl") : "") +
       interruptor("pestanas", "aj_pestanas", "solo-pc") +
+      interruptor("buscarDentro", "aj_buscarDentro") +   // apagado: la búsqueda solo encuentra palabras y números enteros
       // «Equipo lento»: marcado según lo detectado mientras no se toque; debajo, qué hace y si se puso solo
       `<div class="campo"><label class="calarma"><span>${eh(t("aj_equipoLento"))}<small class="aj-nota">${eh(t(AJ.equipoLento == null && LENTO_AUTO ? "aj_equipoLentoAuto" : "aj_equipoLentoNota"))}</small></span><input type="checkbox" role="switch" data-aj="equipoLento"${equipoLento() ? " checked" : ""}></label></div>` +
     // lectura (lectura.js): solo en el móvil
@@ -989,7 +997,10 @@ function pintarAjustesYa() {
     b.onclick = () => { AJ[b.parentNode.dataset.ajseg] = b.dataset.v; guardarAjustes(); aplicarAjustes(); };
   });
   $("acuerpo").querySelectorAll("[data-aj]").forEach(e => {
-    e.onchange = () => { AJ[e.dataset.aj] = e.type === "checkbox" ? e.checked : e.value; guardarAjustes(); aplicarAjustes(); };
+    e.onchange = () => {
+      AJ[e.dataset.aj] = e.type === "checkbox" ? e.checked : e.value; guardarAjustes(); aplicarAjustes();
+      if (e.dataset.aj === "buscarDentro" && !$("vbuscar").hidden && $("vq").value.trim()) lanzarBusqueda();   // la búsqueda abierta, con el ajuste nuevo
+    };
   });
   $("aborrar").onclick = async () => {
     const r = await dialogo({ titulo: t("borrarTitulo"), texto: t("borrarTexto"),
@@ -1169,10 +1180,12 @@ function enlazar() {
   $("vq").onkeydown = e => {
     if (e.key !== "Enter") return;
     clearTimeout(tBuscar);
-    if (Visor.numResultados()) (e.shiftKey ? Visor.anteriorResultado : Visor.siguienteResultado)(); else lanzarBusqueda();
+    // Intro con lo mismo escrito: siguiente resultado; si se ha cambiado lo escrito (o el ajuste de buscar dentro de las
+    // palabras), búsqueda nueva desde el primero. Antes seguía saltando por los resultados de la palabra anterior.
+    pasoBusqueda(e.shiftKey);
   };
-  $("vsig").onclick = () => Visor.siguienteResultado();
-  $("vant").onclick = () => Visor.anteriorResultado();
+  $("vsig").onclick = () => pasoBusqueda(false);
+  $("vant").onclick = () => pasoBusqueda(true);
   $("vcerrarb").onclick = cerrarBusqueda;
   $("zmas").onclick = () => Visor.zoomMas();
   $("zmenos").onclick = () => Visor.zoomMenos();

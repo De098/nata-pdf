@@ -217,7 +217,7 @@ const Visor = (() => {
     const lista = ajustes.paginas && ajustes.paginas.length ? [...new Set(ajustes.paginas)].filter(i => P[i]) : P.map((_, i) => i);
     lista.forEach(i => {
       const p = P[i];
-      p.txt = null; p.items = null; p.offs = null;   // el texto de la búsqueda de esa página puede haber cambiado
+      p.norm = null; p.items = null; p.mk = null; p.mc = null;   // el texto de la búsqueda de esa página puede haber cambiado
       if (p.mini && p.mini.firstChild) miniCaducada(i);   // la miniatura nueva sustituirá a la vieja (sin prisa: ver miniCaducada)
       // fuera de la zona que se ve (o sin pintar): se pintará al volver a ella, ya con el contenido nuevo. Las vistas previas de
       // Anotar viven en su capa (no en la página) y liberar() no las quita: se quitan aquí para que no queden duplicadas.
@@ -1180,33 +1180,64 @@ const Visor = (() => {
   function marcarActual() { crearMiniaturasSiHaceFalta(); marcarMiniatura(actual, true); setTimeout(minisVisibles, 60); }
 
   // ---------------------------------------------------------------- búsqueda de texto
+  // Texto de cada página preparado para buscar: sin mayúsculas ni tildes (NFKD: también separa ligaduras «ﬁ» → «fi»), los
+  // espacios seguidos como uno solo y las palabras partidas con guion a final de línea vueltas a juntar («mine-» + «ría»).
+  // p.norm es ese texto y p.mk / p.mc dicen, para cada letra de p.norm, de qué trozo (span de la capa de texto) y de qué
+  // letra de ese trozo sale: así el resalte cae justo sobre lo encontrado aunque quitar tildes cambie las posiciones.
+  const normLetra = ch => ch.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+  const esPalabra = ch => !!ch && /[\p{L}\p{N}]/u.test(ch);
+  /** La búsqueda escrita, normalizada igual que el texto de las páginas. */
+  const normBuscar = s => Array.from(String(s)).map(normLetra).join("").replace(/\s+/g, " ").trim();
   async function textoDe(i) {
-    const p = P[i]; if (p.txt != null) return p.txt;
+    const p = P[i]; if (p.norm != null) return p.norm;
     const c = await (await doc.getPage(i + 1)).getTextContent();
-    p.items = []; p.offs = []; let s = "";
+    const items = [], mk = [], mc = []; let s = "";
+    const poner = (txt, k, ci) => { for (const x of txt) { s += x; mk.push(k); mc.push(ci); } };
     for (const it of c.items) {
       if (typeof it.str !== "string") continue;           // marcas de contenido: no son texto
-      p.offs.push(s.length); p.items.push(it.str); s += it.str + (it.hasEOL ? " " : "");
+      const k = items.length; items.push(it.str);
+      let ci = 0;
+      for (const ch of it.str) {
+        if (/\s/.test(ch)) { if (s && s[s.length - 1] !== " ") poner(" ", k, ci); }
+        else poner(normLetra(ch), k, ci);
+        ci += ch.length;
+      }
+      if (it.hasEOL) {
+        // guion de fin de línea pegado a una letra: se quita y la palabra sigue en la línea de abajo
+        if (/[-\u00ad\u2010]$/.test(it.str) && esPalabra(s[s.length - 2])) { s = s.slice(0, -1); mk.pop(); mc.pop(); }
+        else if (s && s[s.length - 1] !== " ") poner(" ", k, it.str.length);
+      }
     }
-    p.txt = s.toLowerCase();
-    return p.txt;
+    p.items = items; p.mk = mk; p.mc = mc; p.norm = s;
+    return s;
   }
 
-  /** Busca en TODAS las páginas. progreso(pct) mientras avanza. Devuelve el número de resultados y salta al primero. */
+  /** Busca en TODAS las páginas. progreso(pct) mientras avanza. Devuelve el número de resultados y salta al primero.
+   *  Sin distinguir mayúsculas ni tildes, y por defecto solo palabras o números enteros («762» no encuentra «1762» ni
+   *  «minería» encuentra «mineral»); con «Buscar también dentro de las palabras» en Ajustes, cualquier trozo. */
   async function buscar(texto, progreso) {
     const mi = ++busq.token; limpiarResalte();
-    busq = { token: mi, res: [], k: -1, texto: texto.trim().toLowerCase() };
-    if (!doc || !busq.texto) return 0;
+    const dentro = typeof AJ !== "undefined" && !!AJ.buscarDentro;
+    busq = { token: mi, res: [], k: -1, texto: normBuscar(texto), escrito: texto, dentro };
+    const q = busq.texto;
+    if (!doc || !q) return 0;
     for (let i = 0; i < P.length; i++) {
       const s = await textoDe(i);
       if (busq.token !== mi) return 0;                    // otra búsqueda ha empezado
-      for (let k = s.indexOf(busq.texto); k >= 0; k = s.indexOf(busq.texto, k + 1)) busq.res.push({ pag: i, ini: k });
+      for (let k = s.indexOf(q); k >= 0; k = s.indexOf(q, k + 1)) {
+        const fin = k + q.length;
+        if (!dentro && ((esPalabra(q[0]) && esPalabra(s[k - 1])) || (esPalabra(q[q.length - 1]) && esPalabra(s[fin])))) continue;
+        busq.res.push({ pag: i, ini: k, fin });
+      }
       if (progreso && i % 5 === 0) progreso(Math.round(100 * i / P.length));
       if (i % 5 === 0) await new Promise(r => setTimeout(r, 0));
     }
     if (busq.res.length) saltarA(0);
     return busq.res.length;
   }
+  /** Lo escrito en la búsqueda que hay hecha (para saber si al pulsar Intro hay que buscar de nuevo o pasar al siguiente). */
+  const textoBuscado = () => (busq.res.length || busq.texto ? busq.escrito : null);
+  const buscaDentro = () => !!busq.dentro;
   function saltarA(k) {
     const n = busq.res.length; if (!n) return;
     busq.k = (k + n) % n;
@@ -1222,29 +1253,46 @@ const Visor = (() => {
   const numResultados = () => busq.res.length;
   const indiceResultado = () => busq.k + 1;
 
-  function limpiarResalte() { lienzo && lienzo.querySelectorAll(".textLayer .resalte").forEach(e => e.classList.remove("resalte")); }
+  /** Quita el amarillo: los trozos marcados vuelven a ser un solo texto, como los dejó pdf.js. */
+  function quitarResalte(raiz) {
+    if (!raiz) return;
+    raiz.querySelectorAll(".textLayer .con-resalte").forEach(d => { d.textContent = d._txtOriginal; d.classList.remove("con-resalte"); });
+  }
+  function limpiarResalte() { quitarResalte(lienzo); }
   function limpiarBusqueda() { busq.token++; busq = { token: busq.token, res: [], k: -1, texto: "" }; limpiarResalte(); }
 
-  /** Marca el resultado actual si está en la página i (sus trozos de texto) y, justo después de saltar a él, lo deja a la vista.
+  /** Marca el resultado actual si está en la página i y, justo después de saltar a él, lo deja a la vista. Solo se pinta de
+   *  amarillo lo encontrado, no el trozo de texto entero que lo contiene (antes «762» marcaba también el «17» y el «7» que
+   *  iban en el mismo trozo): el span se parte en antes / <span class="resalte"> / después, sin tocar su posición ni escala.
    *  La búsqueda es ESTADO (busq): se vuelve a aplicar cada vez que la capa de texto de una página se rehace (al pintarla por
    *  primera vez, al volver a ella, tras un zoom o tras un cambio de Anotar). Solo toca la página i: antes limpiaba TODAS, y
    *  cualquier otra página que acabase su capa de texto después borraba la marca del resultado (se veía un momento y se iba). */
   function resaltar(i) {
     const p = P[i]; if (!p) return;
-    p.el.querySelectorAll(".textLayer .resalte").forEach(e => e.classList.remove("resalte"));
+    quitarResalte(p.el);
     const r = busq.res[busq.k]; if (!r || r.pag !== i || !p.capa) return;
-    if (!p.items) {   // un cambio (Anotar…) tiró el texto guardado de la página: se vuelve a leer y se marca entonces
+    if (!p.mk) {   // un cambio (Anotar…) tiró el texto guardado de la página: se vuelve a leer y se marca entonces
       const tk = busq.token, capa = p.capa;
       textoDe(i).then(() => { if (busq.token === tk && p.capa === capa) resaltar(i); }).catch(() => {});
       return;
     }
-    const fin = r.ini + busq.texto.length; let primero = null;
-    p.items.forEach((s, k) => {
-      if (p.offs[k] < fin && p.offs[k] + s.length > r.ini) {
-        const d = p.capa.textDivs[k];
-        if (d) { d.classList.add("resalte"); if (!primero) primero = d; }
-      }
-    });
+    // de cada trozo, desde qué letra hasta cuál
+    const tramos = new Map();
+    for (let j = r.ini; j < r.fin; j++) {
+      if (p.norm[j] === " ") continue;   // los espacios entre trozos no se marcan
+      const k = p.mk[j], c = p.mc[j], tr = tramos.get(k);
+      const largo = String.fromCodePoint(p.items[k].codePointAt(c) || 32).length;
+      if (!tr) tramos.set(k, [c, c + largo]); else { tr[0] = Math.min(tr[0], c); tr[1] = Math.max(tr[1], c + largo); }
+    }
+    let primero = null;
+    for (const [k, [a, b]] of tramos) {
+      const d = p.capa.textDivs[k], txt = p.items[k];
+      if (!d || d.textContent !== txt) continue;
+      d._txtOriginal = txt; d.classList.add("con-resalte");
+      const m = document.createElement("span"); m.className = "resalte"; m.textContent = txt.slice(a, b);
+      d.replaceChildren(...[txt.slice(0, a), m, txt.slice(b)].filter(x => x !== ""));
+      if (!primero) primero = m;
+    }
     if (primero && busq.llevar) {
       busq.llevar = false;
       const cr = cont.getBoundingClientRect(), pr = primero.getBoundingClientRect();
@@ -1345,7 +1393,7 @@ const Visor = (() => {
   return {
     iniciar, precalentar, abrir, recargar, congelar, descongelar, cerrar, soltar, destruirRetenido, irA, marcarActual, ajustar, ponerLibro, ponerLigero, enLigero: () => ligero, enLibro, bytesPdf, miniatura, posicion, irAPosicion, tipoPorBytes,
     zoomMas, zoomMenos, zoomA100, ponerZoomPct: pct => ponerZoom(pct / 100), fijar, relayout: () => { calcularBase(); recolocar(true); crearMiniaturasSiHaceFalta(); setTimeout(minisVisibles, 60); }, repintar,
-    buscar, siguienteResultado, anteriorResultado, numResultados, indiceResultado, limpiarBusqueda,
+    buscar, siguienteResultado, anteriorResultado, numResultados, indiceResultado, limpiarBusqueda, textoBuscado, buscaDentro,
     geomPagina: i => (P[i] ? { el: P[i].el, w: P[i].w, h: P[i].h } : null),   // marco en pantalla y tamaño en puntos (con giro) de la página i
     documento: () => (modo === "pdf" ? doc : null),   // el documento de pdf.js (índice, anotaciones, metadatos); null si es una imagen
     tamPagina: i => (P[i] ? { w: P[i].w, h: P[i].h, px: modo === "imagen" } : null),   // puntos PDF (o píxeles si es una imagen)

@@ -2923,3 +2923,12 @@ Object.assign(TEXTOS.pt, {
   aj_lecLetra: "Letra do modo de leitura",
   aj_vozVel: "Velocidade da voz"
 });
+
+// 9-dic: la búsqueda encuentra solo palabras y números enteros; este ajuste deja buscar también trozos de palabra
+Object.assign(TEXTOS.es, { aj_buscarDentro: "Buscar también dentro de las palabras" });
+Object.assign(TEXTOS.en, { aj_buscarDentro: "Also match parts of words when searching" });
+Object.assign(TEXTOS.fr, { aj_buscarDentro: "Chercher aussi à l’intérieur des mots" });
+Object.assign(TEXTOS.ca, { aj_buscarDentro: "Cercar també dins de les paraules" });
+Object.assign(TEXTOS.de, { aj_buscarDentro: "Auch innerhalb von Wörtern suchen" });
+Object.assign(TEXTOS.it, { aj_buscarDentro: "Cerca anche all’interno delle parole" });
+Object.assign(TEXTOS.pt, { aj_buscarDentro: "Procurar também dentro das palavras" });

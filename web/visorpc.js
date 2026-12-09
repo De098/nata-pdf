@@ -330,7 +330,7 @@ const VisorPc = (() => {
   function pintarBarra() {
     const b = $("bflot"), vert = AJ.barraOri === "vertical";
     b.classList.toggle("vert", vert);   // en vertical: botones en columna y el asa arriba
-    b.innerHTML = `<span class="asa" title="${eh(t("bfAsa"))}" aria-label="${eh(t("bfAsa"))}">${vert ? "⋯" : "⋮⋮"}</span>` +
+    b.innerHTML = `<span class="asa" title="${eh(t("bfAsa"))}" aria-label="${eh(t("bfAsa"))}">${vert ? "⋯" : "⋮"}</span>` +
       BOTONES.map(([id, icono, txt]) => (id === "resaltar" ? `<span class="bf-sep"></span>` : "") + `<button type="button" data-b="${id}" title="${eh(t(txt))}" aria-label="${eh(t(txt))}" aria-pressed="false">${ic(icono)}</button>`).join("");
     b.querySelectorAll("button").forEach(x => { x.onclick = () => pulsarBoton(x.dataset.b); });
     b.addEventListener("mousedown", e => { if (!e.target.closest(".asa")) e.preventDefault(); });   // pulsar un botón no deselecciona el texto

@@ -780,7 +780,8 @@ $("area").addEventListener("contextmenu", async e => {
   const deAnot = (window.menuAnotacion ? await window.menuAnotacion(e) : null) || (window.menuPegar ? window.menuPegar(e) : null);
   menu(punto, [
     ...(deAnot && deAnot.length ? [...deAnot, "sep"] : []),
-    ...(sel ? [{ texto: t("cpCopiar"), icono: "doc", accion: () => copiarTexto(sel) }, "sep"] : []),
+    ...(sel ? [{ texto: t("cpCopiar"), icono: "doc", accion: () => copiarTexto(sel) },
+      ...(esPdf && ColorLetra.haySeleccionViva() ? [{ texto: t("clTitulo"), icono: "colorletra", accion: () => ColorLetra.abrirConSeleccion() }] : []), "sep"] : []),
     enCompleta ? { texto: t("cpSalir"), icono: "completa", accion: () => pantallaCompletaVisor(false) }
                : { texto: t("cpMenu"), icono: "completa", accion: () => pantallaCompletaVisor(true) },
     { texto: t("prMenu"), icono: "presentacion", desactivado: !esPdf, accion: () => Presentacion.abrir() }

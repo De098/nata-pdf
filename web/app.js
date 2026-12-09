@@ -162,6 +162,13 @@ function aplicarAjustes() {
 let tAviso = null;
 function aviso(texto) {
   const a = $("aviso"); a.textContent = texto; a.hidden = false;
+  // 10-dic: un aviso de varias líneas tapaba la barra flotante de la herramienta (Medir, Editar texto…): si se montan, sube encima
+  a.style.bottom = "";
+  const b = $("an-barra");
+  if (b && !b.hidden && b.offsetParent) {
+    const z = parseFloat(document.documentElement.style.zoom) || 1, ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+    if (ra.top < rb.bottom && ra.bottom > rb.top && ra.left < rb.right && ra.right > rb.left) a.style.bottom = (innerHeight - rb.top) / z + 8 + "px";
+  }
   clearTimeout(tAviso); tAviso = setTimeout(() => { a.hidden = true; }, 3500);
 }
 

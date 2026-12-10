@@ -1021,6 +1021,25 @@ function pintarAjustesYa() {
   if ($("aolvidarcert")) $("aolvidarcert").onclick = () => { FirmaDigital.olvidar(); aviso(t("aj_certOlvidado")); pintarAjustes(); };
   const rc = $("acuerpo").querySelector('[data-aj="recordarCert"]');
   if (rc) rc.addEventListener("change", () => { if (!rc.checked && FirmaDigital.recordado()) { FirmaDigital.olvidar(); pintarAjustes(); } });   // al quitarlo se olvida el que hubiera
+  requestAnimationFrame(encajarAseg);
+}
+/** 10-dic: con la letra «Muy grande» en el móvil, «Automático» o «Pequeña» no cabían en su botón y se partían a media palabra
+ *  («Automáti-co»): si una palabra no cabe, ese grupo de botones baja la letra lo justo (hasta un 70 %). */
+function encajarAseg() {
+  $("acuerpo").querySelectorAll(".aseg").forEach(g => {
+    const bs = [...g.querySelectorAll("button")]; g.style.fontSize = "";
+    if (!g.offsetParent) return;
+    const nocabe = () => bs.some(b => b.scrollWidth > b.clientWidth + 1);
+    for (let f = 1; nocabe() && f > 0.7; f -= 0.05) g.style.fontSize = f.toFixed(2) + "rem";
+  });
+  // desplegables: si el texto elegido no cabe a la derecha del nombre, el desplegable baja a su propia línea
+  const cv = document.createElement("canvas").getContext("2d");
+  $("acuerpo").querySelectorAll(".campo > select").forEach(sel => {
+    const c = sel.parentNode; c.classList.remove("baja");
+    if (!sel.offsetParent || sel.selectedIndex < 0) return;
+    const st = getComputedStyle(sel); cv.font = `${st.fontWeight} ${st.fontSize} ${st.fontFamily}`;
+    if (cv.measureText(sel.options[sel.selectedIndex].text).width + parseFloat(st.paddingRight) > sel.clientWidth + 4) c.classList.add("baja");   // 4 px: la medida del lienzo sale algo mayor que la real
+  });
 }
 // «Acerca de»: su propia ventana encima de Ajustes; «Cerrar», tocar fuera, Escape o atrás la cierran (solo a ella)
 function abrirAcerca() { $("acercaver").textContent = t("aj_version") + " " + VERSION; $("acercadlg").hidden = false; }

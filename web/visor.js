@@ -73,14 +73,34 @@ const Visor = (() => {
     if (!hilo || hilo.destroyed) hilo = new pdfjs.PDFWorker({ name: "nata" });
     return hilo;
   }
+  /** Lienzos auxiliares de pdf.js (ver opcionesPdfjs): como los suyos, pero al reutilizar uno se cambia por otro nuevo. */
+  class FabricaLienzos {
+    constructor({ ownerDocument = globalThis.document } = {}) { this.d = ownerDocument; }
+    create(w, h) {
+      if (w <= 0 || h <= 0) throw new Error("Invalid canvas size");
+      const c = this.d.createElement("canvas"); c.width = w; c.height = h;
+      return { canvas: c, context: c.getContext("2d", { willReadFrequently: true }) };
+    }
+    reset(cc, w, h) {
+      if (cc.canvas) { cc.canvas.width = 0; cc.canvas.height = 0; }
+      const n = this.create(w, h); cc.canvas = n.canvas; cc.context = n.context;
+    }
+    destroy(cc) {
+      if (cc.canvas) { cc.canvas.width = 0; cc.canvas.height = 0; }
+      cc.canvas = null; cc.context = null;
+    }
+  }
   /** Opciones de getDocument de toda la app (con el hilo compartido). Llamar después de cargarPdfjs(). */
   const opcionesPdfjs = (bytes, clave) => ({
     data: bytes, isEvalSupported: false, password: clave || undefined, worker: hiloPdfjs(),
-    // PC de Linux/Mac (WebKit): las imágenes NO van como ImageBitmap. Con la gráfica de por medio (10-dic, el i3: Intel HD 4000,
-    // WebKitGTK 2.52) un ImageBitmap ya pintado en una página salía mal en las siguientes: logos y marca de agua repetidos y
-    // fuera de sitio, títulos (que son imágenes) mordidos o aplastados. La primera página que se pintaba salía bien y el resto
-    // no. Así el lienzo sigue pintando con la gráfica (no hace falta quitársela: eso iba lento) y las imágenes salen bien.
-    isOffscreenCanvasSupported: location.protocol !== "tauri:",
+    // PC de Linux/Mac (WebKit), dos cosas para que las imágenes salgan bien con la gráfica de por medio (10-dic, el i3: Intel
+    // HD 4000, WebKitGTK 2.52; probado allí con las 83 págs. del Libro Blanco contra el mismo PDF pintado sin gráfica):
+    // - las imágenes NO van como ImageBitmap: uno ya pintado en una página salía mal en las siguientes (logos y marca de agua
+    //   repetidos y fuera de sitio, títulos, que son imágenes, mordidos o aplastados; solo la 1.ª página pintada salía bien);
+    // - un lienzo auxiliar NUEVO para cada imagen (FabricaLienzos): pdf.js reutiliza el mismo para las del mismo tamaño y
+    //   WebKit pintaba la anterior («AE8» en los 8 rótulos AE1…AE8, «F2 F2 F4 F4…», párrafos que faltaban).
+    // El lienzo de la página sigue pintando con la gráfica (quitársela entera iba lento).
+    ...(location.protocol === "tauri:" ? { isOffscreenCanvasSupported: false, CanvasFactory: FabricaLienzos } : {}),
     cMapUrl: new URL("vendor/pdfjs/cmaps/", document.baseURI).href, cMapPacked: true,
     standardFontDataUrl: new URL("vendor/pdfjs/standard_fonts/", document.baseURI).href
   });

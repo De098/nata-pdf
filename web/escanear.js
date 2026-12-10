@@ -343,7 +343,7 @@ function pintarEscanear() {
       `<button class="mas" data-a="quita" aria-label="${eh(t("crQuitar"))}">✕</button></div>`).join("") + `</div>`;
   }
   h += `<div class="tarjeta">${campoCv("esc-tam", "crTamPag", [["imagen", t("crComoImagen")], ["a4", "A4"], ["carta", t("crCarta")]], esc.tam)}</div>`;
-  h += `<div class="org-fila">` + (hayCamaraEsc() ? `<button id="esc-cam">${eh(t("escCamara"))}</button>` : "") +
+  h += `<div class="org-fila">` + (hayCamaraEsc() ? `<button id="esc-camara">${eh(t("escCamara"))}</button>` : "") +
     `<button id="esc-mas">${eh(t(hayCamaraEsc() ? "escFotos" : esc.hojas.length ? "crAnadir" : "crAnadir1"))}</button>` +
     `<button id="esc-hacer" class="primario"${esc.hojas.length ? "" : " disabled"}>${eh(t("escCrear"))}</button></div>`;
   cuerpo.innerHTML = h;
@@ -358,7 +358,7 @@ function pintarEscanear() {
   }));
   $("esc-tam").onchange = () => { esc.tam = $("esc-tam").value; };
   $("esc-mas").onclick = elegirFotosEsc;
-  if ($("esc-cam")) $("esc-cam").onclick = () => abrirCamaraEsc();
+  if ($("esc-camara")) $("esc-camara").onclick = () => abrirCamaraEsc();
   $("esc-hacer").onclick = () => { contarUso("escanear"); crearPdfEscaneo(); };
 }
 

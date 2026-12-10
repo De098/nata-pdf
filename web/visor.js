@@ -1268,6 +1268,7 @@ const Visor = (() => {
   // letra de ese trozo sale: así el resalte cae justo sobre lo encontrado aunque quitar tildes cambie las posiciones.
   const normLetra = ch => ch.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
   const esPalabra = ch => !!ch && /[\p{L}\p{N}]/u.test(ch);
+  const esCifra = ch => !!ch && /\p{N}/u.test(ch);
   /** La búsqueda escrita, normalizada igual que el texto de las páginas. */
   const normBuscar = s => Array.from(String(s)).map(normLetra).join("").replace(/\s+/g, " ").trim();
   async function textoDe(i) {
@@ -1295,8 +1296,9 @@ const Visor = (() => {
   }
 
   /** Busca en TODAS las páginas. progreso(pct) mientras avanza. Devuelve el número de resultados y salta al primero.
-   *  Sin distinguir mayúsculas ni tildes, y por defecto solo palabras o números enteros («762» no encuentra «1762» ni
-   *  «minería» encuentra «mineral»); con «Buscar también dentro de las palabras» en Ajustes, cualquier trozo. */
+   *  Sin distinguir mayúsculas ni tildes, y por defecto desde el principio de una palabra («balast» encuentra «balasto»,
+   *  pero «last» no, ni «minería» encuentra «mineral») y números enteros («762» no encuentra «17», «1762» ni «7620»);
+   *  con «Buscar también dentro de las palabras» en Ajustes, cualquier trozo. */
   async function buscar(texto, progreso) {
     const mi = ++busq.token; limpiarResalte();
     const dentro = typeof AJ !== "undefined" && !!AJ.buscarDentro;
@@ -1308,7 +1310,9 @@ const Visor = (() => {
       if (busq.token !== mi) return 0;                    // otra búsqueda ha empezado
       for (let k = s.indexOf(q); k >= 0; k = s.indexOf(q, k + 1)) {
         const fin = k + q.length;
-        if (!dentro && ((esPalabra(q[0]) && esPalabra(s[k - 1])) || (esPalabra(q[q.length - 1]) && esPalabra(s[fin])))) continue;
+        // por defecto tiene que empezar donde empieza una palabra, pero puede acabar a mitad de ella para ir encontrando
+        // mientras se escribe («balast» → «balasto»); si acaba en cifra, el número tiene que ser entero («762» ≠ «7620»)
+        if (!dentro && ((esPalabra(q[0]) && esPalabra(s[k - 1])) || (esCifra(q[q.length - 1]) && esPalabra(s[fin])))) continue;
         busq.res.push({ pag: i, ini: k, fin });
       }
       if (progreso && i % 5 === 0) progreso(Math.round(100 * i / P.length));

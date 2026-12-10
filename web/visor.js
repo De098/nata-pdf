@@ -73,6 +73,9 @@ const Visor = (() => {
       try {
         doc = await pdfjs.getDocument({
           data: bytes, isEvalSupported: false,
+          // PC de Linux/Mac (WebKit): imágenes sin ImageBitmap; con la gráfica del i3 (Intel HD 4000) salían repetidas,
+          // fuera de sitio o mordidas a partir de la segunda página pintada (10-dic)
+          isOffscreenCanvasSupported: location.protocol !== "tauri:",
           cMapUrl: new URL("vendor/pdfjs/cmaps/", document.baseURI).href, cMapPacked: true,
           standardFontDataUrl: new URL("vendor/pdfjs/standard_fonts/", document.baseURI).href
         }).promise;

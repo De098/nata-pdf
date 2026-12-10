@@ -76,6 +76,11 @@ const Visor = (() => {
   /** Opciones de getDocument de toda la app (con el hilo compartido). Llamar después de cargarPdfjs(). */
   const opcionesPdfjs = (bytes, clave) => ({
     data: bytes, isEvalSupported: false, password: clave || undefined, worker: hiloPdfjs(),
+    // PC de Linux/Mac (WebKit): las imágenes NO van como ImageBitmap. Con la gráfica de por medio (10-dic, el i3: Intel HD 4000,
+    // WebKitGTK 2.52) un ImageBitmap ya pintado en una página salía mal en las siguientes: logos y marca de agua repetidos y
+    // fuera de sitio, títulos (que son imágenes) mordidos o aplastados. La primera página que se pintaba salía bien y el resto
+    // no. Así el lienzo sigue pintando con la gráfica (no hace falta quitársela: eso iba lento) y las imágenes salen bien.
+    isOffscreenCanvasSupported: location.protocol !== "tauri:",
     cMapUrl: new URL("vendor/pdfjs/cmaps/", document.baseURI).href, cMapPacked: true,
     standardFontDataUrl: new URL("vendor/pdfjs/standard_fonts/", document.baseURI).href
   });

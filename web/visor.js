@@ -489,10 +489,14 @@ const Visor = (() => {
       else if ((p.vivo || p.viejo) && (i < gDesde || i > gHasta)) fuera.push(i);
     });
     conservar(fuera);
-    // capas de texto (cientos de letras invisibles por página) de las páginas que quedan lejos: escondidas. Con 25 páginas
-    // guardadas el i3 bajaba de ~45 a ~20 fotogramas por segundo al desplazarse aunque no se viesen. «visibility» y no
-    // «display»: siguen midiendo (el resalte de la búsqueda se coloca con ellas).
-    P.forEach((p, i) => { const l = i < desde || i > hasta; if (!!p.lejos !== l) { p.lejos = l; p.el.classList.toggle("lejos", l); } });
+    // capas de texto (cientos de letras invisibles por página) de las páginas que quedan lejos: fuera (display: none). Con 25
+    // páginas guardadas el i3 bajaba de ~45 a ~20 fotogramas por segundo al desplazarse aunque no se viesen; y solo escondidas
+    // (visibility) WebKit las seguía colocando: cada página nueva tardaba el doble en pintarse (saltar 40 páginas: de 1,5 a
+    // 3,9 s en el i3). Lo que mide en ellas se ocupa: resaltar quita «lejos» antes de medir, y la selección se vuelve a pintar
+    // cuando una página vuelve a estar cerca (sin su capa no salía el azul).
+    let volvio = false;
+    P.forEach((p, i) => { const l = i < desde || i > hasta; if (!!p.lejos !== l) { p.lejos = l; p.el.classList.toggle("lejos", l); if (!l) volvio = true; } });
+    if (volvio && !pintaPend) { const s = window.getSelection(); if (s && s.rangeCount && !s.isCollapsed) pintaPend = requestAnimationFrame(pintarSeleccion); }
     for (let i = desde; i <= hasta; i++) {
       const p = P[i];
       verBaja(p, i);
@@ -1458,6 +1462,7 @@ const Visor = (() => {
    *  cualquier otra página que acabase su capa de texto después borraba la marca del resultado (se veía un momento y se iba). */
   function resaltar(i) {
     const p = P[i]; if (!p) return;
+    if (p.lejos) { p.lejos = false; p.el.classList.remove("lejos"); }   // sin capa de texto colocada no se puede medir (actualizar la vuelve a quitar si sigue lejos)
     quitarResalte(p.el);
     const r = busq.res[busq.k]; if (!r || r.pag !== i || !p.capa) return;
     if (!p.mk) {   // un cambio (Anotar…) tiró el texto guardado de la página: se vuelve a leer y se marca entonces

@@ -213,7 +213,7 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 .textLayer { position: absolute; top: 0; right: 0; bottom: 0; left: 0; overflow: clip; line-height: 1; transform-origin: 0 0; text-align: initial; opacity: 1; -webkit-text-size-adjust: none; text-size-adjust: none; }
 .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0 0; }
 .textLayer :is(span, br) { z-index: 1; }
-.pagina.lejos > .textLayer { visibility: hidden; }   /* páginas guardadas lejos de lo que se ve: no se pintan (visor.js, actualizar) */
+.pagina.lejos > .textLayer { display: none; }   /* páginas guardadas lejos de lo que se ve: ni se pintan ni se colocan (visor.js, actualizar) */
 /* el azul del navegador sale span a span (alturas distintas, rayas y huecos): se esconde y visor.js lo pinta por renglones */
 .textLayer ::selection, .textLayer span::selection { background: transparent; }
 .textLayer:is([data-main-rotation="90"], [data-main-rotation="270"]) ::selection { background: rgba(53, 132, 228, .13); }

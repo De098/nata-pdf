@@ -53,6 +53,11 @@ const Visor = (() => {
   // páginas que se pintan a la vez: UNA. pdf.js tiene un solo hilo de trabajo, así que dos a la vez solo competían por él y por
   // el hilo de la ventana (medido en WebKitGTK con 2 núcleos lentos: menos tirones al desplazarse y nada peor en equipos buenos)
   const A_LA_VEZ = 1;
+  // PC: las páginas ya pintadas se CONSERVAN aunque te alejes (hasta este tope de píxeles de lienzo, ~4 bytes cada uno: unos
+  // 190 MB), y con el documento quieto se pintan por adelantado las de alrededor (ver adelantar). Un PDF escaneado a 600 ppp
+  // (el Libro Blanco del i3: páginas de 4961×7016) tarda unos 4 s por página en el i3; antes, al alejarse más de 1,5 pantallas
+  // la página se soltaba y al volver eran otros 4 s en blanco. En el móvil se queda como estaba (memoria más justa).
+  const CACHE_PX = location.protocol === "tauri:" ? 48e6 : 0, ADELANTO_PAGS = 20;
 
   // pdf.js y su hilo de trabajo se cargan UNA vez para toda la app (visor, Anotar, Convertir, Comparar, EPUB, pestañas…).
   // Sin pasarle «worker», pdf.js arranca un hilo nuevo por cada documento (y vuelve a leer su programa de 1,4 MB): eso pasaba
@@ -336,7 +341,7 @@ const Visor = (() => {
     P.forEach((p, i) => {
       const el = document.createElement("div");
       el.className = "pagina"; el.dataset.n = i + 1;
-      p.el = el; p.vivo = false; p.viejo = false; p.token = 0; p.gen = 0; p.tarea = null; p.capa = null; p.banda = false; p.region = null; p.refrescar = false; p.diferida = false;
+      p.el = el; p.lejos = false; p.vivo = false; p.viejo = false; p.token = 0; p.gen = 0; p.tarea = null; p.capa = null; p.banda = false; p.region = null; p.refrescar = false; p.diferida = false;
     });
     montarMarcos();
   }
@@ -477,10 +482,17 @@ const Visor = (() => {
     const n = paginaEn(y0 + H * LECTURA);
     if (n !== actual || cb.primera !== true) { actual = n; cb.primera = true; cb.pagina && cb.pagina(actual, P.length); soltarMarca(); }
     cb.mover && cb.mover();
+    const fuera = [];
     P.forEach((p, i) => {
-      if ((p.vivo || p.viejo) && (i < gDesde || i > gHasta)) liberar(i);
-      else if (p.tarea && (i < desde || i > hasta)) liberar(i);   // se estaba pintando y ya salió de la zona: no gastar tiempo en ella
+      if (p.adelanto) return;   // se está pintando por adelantado: sigue (si hace falta sitio para lo que se ve, se para abajo)
+      if (p.tarea && (i < desde || i > hasta)) liberar(i);   // se estaba pintando y ya salió de la zona: no gastar tiempo en ella
+      else if ((p.vivo || p.viejo) && (i < gDesde || i > gHasta)) fuera.push(i);
     });
+    conservar(fuera);
+    // capas de texto (cientos de letras invisibles por página) de las páginas que quedan lejos: escondidas. Con 25 páginas
+    // guardadas el i3 bajaba de ~45 a ~20 fotogramas por segundo al desplazarse aunque no se viesen. «visibility» y no
+    // «display»: siguen midiendo (el resalte de la búsqueda se coloca con ellas).
+    P.forEach((p, i) => { const l = i < desde || i > hasta; if (!!p.lejos !== l) { p.lejos = l; p.el.classList.toggle("lejos", l); } });
     for (let i = desde; i <= hasta; i++) {
       const p = P[i];
       verBaja(p, i);
@@ -489,7 +501,53 @@ const Visor = (() => {
       else if (p.banda && !p.viejo && !p.tarea && !p.refrescar && !cubierta(p, i)) { p.refrescar = true; if (!cola.includes(i)) cola.push(i); }
     }
     cola.sort((x, y) => Math.abs(x - actual) - Math.abs(y - actual));
+    // lo que se ve espera a una página que se estaba pintando por adelantado: se para (lo que se ve va primero)
+    if (cola.length && activos) P.forEach((p, i) => { if (p.adelanto && p.vivo && i !== actual && (i < desde || i > hasta)) liberar(i); });
     bombear();
+    programarAdelanto();
+  }
+  /** Páginas pintadas que quedan fuera de la zona de guardar: las más cercanas a la actual se conservan mientras quepan en
+   *  CACHE_PX; el resto (y las que no sirven: estiradas de otra escala, por trozos o a medio pintar) se sueltan. */
+  function conservar(fuera) {
+    if (!fuera.length) return;
+    fuera.sort((x, y) => Math.abs(x - actual) - Math.abs(y - actual));
+    let px = 0;
+    for (const i of fuera) {
+      const p = P[i];
+      if (CACHE_PX && p.vivo && !p.viejo && !p.banda && !p.tarea && !p.refrescar && p.px && px + p.px <= CACHE_PX && Math.abs(i - actual) <= ADELANTO_PAGS * 2) px += p.px;
+      else liberar(i);
+    }
+  }
+
+  /** Con el documento quieto y nada que pintar a la vista, se pinta UNA página más alrededor de la actual (primero las de
+   *  abajo, que es hacia donde se suele leer), hasta ADELANTO_PAGS por cada lado o hasta llenar CACHE_PX. Así, al volver
+   *  atrás o avanzar deprisa, la página ya está. Si mientras tanto hace falta una de las que se ven, se para (actualizar). */
+  let tAdelanto = 0;
+  function programarAdelanto() {
+    if (!CACHE_PX || tAdelanto) return;
+    tAdelanto = setTimeout(adelantar, 350);
+  }
+  function adelantar() {
+    tAdelanto = 0;
+    if (!CACHE_PX || modo !== "pdf" || !doc || !P.length || !cont.clientHeight || !cont.offsetParent) return;
+    if (gesto || anim || activos || cola.length || foto || document.hidden) { programarAdelanto(); return; }
+    const espera = 600 - (performance.now() - ultimoScroll);   // que lleve un rato quieto: si salta enseguida, no tiene que esperar a una adelantada
+    if (espera > 0) { tAdelanto = setTimeout(adelantar, espera + 20); return; }
+    let px = 0;
+    P.forEach(p => { if (p.vivo && p.px) px += p.px; });
+    const f = Math.min(window.devicePixelRatio || 1, ligero ? 1.5 : DPR_MAX);
+    for (let d = 1; d <= ADELANTO_PAGS; d++) {
+      for (const i of [actual + d, actual - d]) {
+        const p = P[i];
+        if (!p || p.vivo || p.viejo || p.tarea || (p.fallos || 0) > 2) continue;
+        const est = Math.round(p.pw * f) * Math.round(p.ph * f);
+        if (est > (ligero ? BANDA_PX / 2 : BANDA_PX)) return;   // zoom alto (por trozos): no se adelanta nada
+        if (px + est > CACHE_PX) return;
+        p.adelanto = true; activos++;
+        dibujar(i, false, false).catch(() => {}).finally(() => { p.adelanto = false; activos--; bombear(); programarAdelanto(); });
+        return;
+      }
+    }
   }
 
   function bombear() {
@@ -621,7 +679,10 @@ const Visor = (() => {
     p.el.querySelectorAll(":scope > canvas:not(.baja), :scope > img").forEach(c => { if (c.tagName === "CANVAS") { c.width = 0; c.height = 0; } c.remove(); });
     const baja = p.el.querySelector(":scope > canvas.baja");
     if (baja) baja.after(cv); else p.el.prepend(cv);   // el fondo en baja calidad queda siempre debajo del trozo bueno
-    p.viejo = false; p.banda = banda; p.region = banda ? r : null;
+    p.viejo = false; p.banda = banda; p.region = banda ? r : null; p.px = cv.width * cv.height;
+    // página entera pintada: lo que pdf.js tiene preparado para dibujarla (las imágenes ya descodificadas: 140 MB una página
+    // escaneada a 600 ppp) ya no hace falta. Si se pinta por trozos se queda: cada trozo nuevo lo vuelve a usar.
+    if (!banda) page.cleanup();
     verBaja(p, i); empujar();
     if (banda && (!baja || rehacer)) fondoBaja(i, page, mi);
     else if (!banda && baja) { baja.width = 0; baja.height = 0; baja.remove(); }   // ya cabe entera: no hace falta
@@ -968,7 +1029,7 @@ const Visor = (() => {
     p.viejo = !!p.el.querySelector("canvas, img");
   }
   function liberar(i) {
-    const p = P[i]; parar(p); p.viejo = false;
+    const p = P[i]; parar(p); p.viejo = false; p.px = 0;
     vaciarCanvas(p);
     p.el.replaceChildren();
     if (doc) doc.getPage(i + 1).then(pg => pg.cleanup()).catch(() => {});
@@ -1198,6 +1259,7 @@ const Visor = (() => {
         if (doc !== d || p.mini !== caja || (caja.firstChild && !forzar)) return;
         if (ligero) await calma();   // equipo lento: primero las páginas; las miniaturas cuando el documento está quieto
         if (doc !== d || p.mini !== caja || (caja.firstChild && !forzar)) return;
+        if (!forzar && copiarMini(i, caja)) return;
         const page = await d.getPage(i + 1), f = Math.min(dprLetra(), ligero ? 1 : 3);   // la columna de miniaturas va con el zoom de la letra (120 px de ancho: hasta ×3 sigue siendo poco)
         const vp = page.getViewport({ scale: MINI_ANCHO / page.getViewport({ scale: 1 }).width });
         const cv = document.createElement("canvas");
@@ -1209,6 +1271,7 @@ const Visor = (() => {
         clearTimeout(reloj);
         if (doc !== d || p.mini !== caja) { cv.width = 0; cv.height = 0; return; }
         caja.replaceChildren(cv);
+        if (!p.banda) page.cleanup();   // suelta las imágenes descodificadas para la miniatura (no si la página se pinta por trozos)
       } catch (e) {
         clearTimeout(reloj);
         try { if (tarea) tarea.cancel(); } catch (er) { /* ya terminada */ }
@@ -1216,11 +1279,24 @@ const Visor = (() => {
       } finally { p.miniEnCola = false; }
     });
   }
+  /** Miniatura sacada de la página grande ya pintada entera (reducir un lienzo cuesta nada; volver a pintarla, lo mismo que la
+   *  página: en un escaneo a 600 ppp, segundos). false si la página no está pintada entera y al día. */
+  function copiarMini(i, caja) {
+    const p = P[i], g = p && p.el.querySelector(":scope > canvas:not(.baja):not(.banda)");
+    if (!p || !g || !g.width || !p.vivo || p.viejo || p.banda || p.tarea || p.refrescar || p.diferida) return false;
+    const f = Math.min(dprLetra(), ligero ? 1 : 3), cv = document.createElement("canvas");
+    cv.width = Math.max(1, Math.round(MINI_ANCHO * f)); cv.height = Math.max(1, Math.round(MINI_ANCHO * f * g.height / g.width));
+    cv.style.width = "100%"; cv.style.height = "100%";
+    const c = cv.getContext("2d", { alpha: false });
+    c.imageSmoothingQuality = "high"; c.drawImage(g, 0, 0, cv.width, cv.height);
+    caja.replaceChildren(cv);
+    return true;
+  }
   /** Espera a que no se esté pintando ninguna página ni haya desplazamiento ni zoom en los últimos 600 ms (máx. 15 s). */
   async function calma() {
     const t0 = performance.now();
     while (performance.now() - t0 < 15000) {
-      if (!activos && !cola.length && !gesto && performance.now() - ultimoScroll > 600) return;
+      if (!(activos - P.filter(p => p.adelanto).length) && !cola.length && !gesto && performance.now() - ultimoScroll > 600) return;   // pintar por adelantado no cuenta
       await new Promise(r => setTimeout(r, 250));
     }
   }

@@ -258,7 +258,7 @@ function cerrarEditor() {
   a.capa.remove();
   if (a.volver && a.volver.isConnected) { try { a.volver.focus({ preventScroll: true }); } catch (e) { /* sin foco */ } }
 }
-window.editarTextoCerrar = cerrarEditor;
+window.editarTextoCerrar = () => { cerrarEditor(); cache = null; };   // al dejar la herramienta se suelta también la copia pintada de la página (hasta 32 MB)
 
 /** Lo llama anotar.js al soltar el puntero con la herramienta: a y b son fracciones de la página vista (iguales si fue un toque). */
 window.editarTextoAbrir = async (pag, a, b) => {

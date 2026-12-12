@@ -1089,9 +1089,9 @@ body:has(#lectura) #aviso { z-index: 9001; }   /* los avisos (voz, sin texto) po
    «Abrir archivo» de Herramientas más usadas. Lo que ya está elegido (.este, .on, .actual, .marcada) se queda como está.
    Recientes: solo se marca el icono del PDF o de la imagen, no la fila entera. Solo con ratón: en el móvil no hay nada. */
 @media (hover: hover), (min-width: 900px) and (not (pointer: coarse)) {
-  button:not(:disabled):not(:is(.primario, .grande, .habrir, .apie button, #acercacerrar, .lec-leer,
+  button:not(:disabled):not(:is(.primario, .grande, .habrir, .apie button, #acercacerrar, .lec-leer, .cb-si,
     .este, .on, .actual, .marcada, .abierta, .pt, .circulos button)):hover { background-color: var(--sel) !important; }
-  :is(.primario, .grande, .habrir, .apie button, #acercacerrar, .lec-leer):not(:disabled):hover { filter: brightness(1.08); }
+  :is(.primario, .grande, .habrir, .apie button, #acercacerrar, .lec-leer, .cb-si):not(:disabled):hover { filter: brightness(1.08); }
   .circulos button:not(.este):hover { border-color: var(--suave); }
   select:not(:disabled):hover { background-color: var(--sel); border-color: var(--acento); }
   label.calarma:hover > input:not(:disabled) { box-shadow: 0 0 0 3px var(--sel); }

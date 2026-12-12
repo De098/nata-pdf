@@ -20,7 +20,8 @@ const ColorLetra = (() => {
   const aHex = ([r, g, b]) => hex2(r) + hex2(g) + hex2(b);
   const fmt = v => { const s = (Math.round(v * 1000) / 1000).toFixed(3).replace(/0+$/, "").replace(/\.$/, ""); return s === "-0" ? "0" : s; };
   const SEGUROS = new Set(["BT", "ET", "Td", "TD", "Tm", "T*", "Tc", "Tw", "Tz", "TL", "Tf", "Ts", "Tr", "cm", "w", "J", "j", "M", "d", "ri", "i",
-    "gs", "m", "l", "c", "v", "y", "h", "re", "BMC", "BDC", "EMC", "MP", "DP", "BX", "EX", "d0", "d1"]);
+    "gs", "BMC", "BDC", "EMC", "MP", "DP", "BX", "EX", "d0", "d1"]);
+  // (las de trazar, m l c re…, no están: entre trazar y pintar no puede ir un cambio de color, así que se vuelve antes de empezar)
   const MUESTRA = new Set(["Tj", "TJ", "'", "\""]);
   const RELLENO_TR = [true, false, true, true, true, false, true, false];   // ¿usa el relleno según Tr (0-7)? 3 y 7 = invisible
   const TRAZO_TR = [false, true, true, false, false, true, true, false];
@@ -166,7 +167,8 @@ const ColorLetra = (() => {
     let ponF = false, ponS = false;   // ¿está puesto ahora mismo el color nuevo en el relleno / trazo?
     const ws = c => c === " " || c === "\n" || c === "\r" || c === "\t" || c === "\f" || c === "\0";
     const delim = c => "()<>[]{}/%".includes(c);
-    const meter = (en, texto) => { sal.push(txt.slice(ult, en), texto); ult = en; cambiado = true; };
+    // con salto de línea delante: en los PDF compactos («0 Tc(hola)Tj») lo de antes acaba pegado y salía «Tc1 0 0 rg» (texto perdido)
+    const meter = (en, texto) => { sal.push(txt.slice(ult, en), "\n", texto); ult = en; cambiado = true; };
     const vuelta = c => (c.csTxt ? c.csTxt + " " : "") + c.colTxt;
     /** Lo que hay que escribir para volver al color de verdad (y lo apunta como ya vuelto). */
     const textoVuelta = () => {
@@ -378,14 +380,25 @@ const ColorLetra = (() => {
     const colores = new Map();
     let cambiadas = 0, dudosas = 0, pagActual = 0;
     const contar = (hex, n) => { const c = colores.get(hex) || { n: 0, pags: new Set() }; c.n += n; c.pags.add(pagActual); colores.set(hex, c); };
-    const copias = new Map();   // formulario + color de partida → nombre del recurso de su copia cambiada (o null)
-    let nCopia = 0;
+    const copias = new Map();   // formulario + color de partida → ref de su copia cambiada (o null)
+    /** Apunta la copia en la lista de recursos xo (cada página suele tener la suya: si no se apunta, la cabecera o el logo
+     *  desaparece de esa página) y devuelve el nombre que tiene en ella. */
+    const apuntar = (xo, ref) => {
+      for (let k = 1; ; k++) {
+        const nm = "NataLetra" + k, hay = xo.get(N(nm));
+        if (!hay) xo.set(N(nm), ref); else if (String(hay) !== String(ref)) continue;
+        return nm;
+      }
+    };
     let selPag = null;   // {dentro(x, y)} de la página que se está recorriendo
     const formulario = async (res, nombre, rel, tra, tr, ctm, texto, prof) => {
       const xo = res && res.lookupMaybe(N("XObject"), L.PDFDict), ref = xo && xo.get(N(nombre));
       if (!(ref instanceof L.PDFRef) || prof > 6) return null;
       const clave = ref.toString() + "|" + rel.hex + "|" + tra.hex + "|" + tr + "|" + (nuevo ? "c" : "a") + (sel ? "|" + pagActual + "|" + ctm.join(",") + "|" + JSON.stringify(texto) : "");
-      if (nuevo && copias.has(clave)) return copias.get(clave);
+      if (nuevo && copias.has(clave)) {
+        const c = copias.get(clave);
+        return c ? apuntar(xo, c) : null;
+      }
       const st = ctx.lookup(ref);
       if (!(st instanceof L.PDFRawStream) || U.nombre(st.dict, "Subtype") !== "Form") return null;
       let datos; try { datos = L.decodePDFRawStream(st).decode(); } catch (e) { dudosas++; return null; }
@@ -395,24 +408,24 @@ const ColorLetra = (() => {
       const r = await recorrer(aStrBin(datos), { espacioDe: espacios(L, U, resF), viejos, nuevo, rel: fuera(rel), tra: fuera(tra), tr, contar,
         sel: selPag, fuente: selPag ? fuentes(L, U, resF) : null, ctm: ctmF, texto,
         form: (nm, a, b, t, m, tx) => formulario(resF, nm, a, b, t, m, tx, prof + 1) });
-      let nombreNuevo = null;
+      let copia = null;
       if (nuevo && r.cambiado) {
         if (!r.fiable) dudosas++;
         else {
           // copia propia del formulario (el original puede usarse en otras páginas o en otro color)
           const dic = st.dict.clone(ctx), comp = await deflarCv(aBytesBin(r.txt));
           dic.set(N("Filter"), N("FlateDecode")); dic.delete(N("DecodeParms")); dic.set(N("Length"), L.PDFNumber.of(comp.length));
-          const nref = ctx.register(L.PDFRawStream.of(dic, comp));
-          do nombreNuevo = "NataLetra" + (++nCopia); while (xo.has(N(nombreNuevo)));
-          xo.set(N(nombreNuevo), nref);
+          copia = ctx.register(L.PDFRawStream.of(dic, comp));
         }
       }
-      copias.set(clave, nombreNuevo);
-      return nombreNuevo;
+      copias.set(clave, copia);
+      return copia ? apuntar(xo, copia) : null;
     };
     const hechos = new Map();   // contenido compartido entre páginas: ref de los flujos → ref del nuevo
+    let ult = performance.now();
     for (let k = 0; k < idx.length; k++) {
       const i = idx[k]; pagActual = i;
+      if (performance.now() - ult > 40) { await new Promise(r => setTimeout(r, 0)); ult = performance.now(); }   // sin parar la pantalla en documentos largos
       if (avance) avance(k + 1, idx.length);
       const nodo = paginas[i].node, res = nodo.Resources();
       selPag = null;

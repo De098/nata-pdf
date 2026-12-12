@@ -25,6 +25,18 @@ const Plataforma = (() => {
     try { const w = window.__TAURI__.window.getCurrentWindow(); return w && w.label ? w.label : "main"; } catch (e) { return "main"; }
   }
 
+  /** PC: el archivo no está, pero ¿puede ser porque su disco o carpeta de red no está conectado ahora? Entonces no se da por
+   *  borrado (al desenchufar un disco externo desaparecían de Recientes todos sus archivos, y al volver a enchufarlo no volvían).
+   *  Fuera de los sitios donde se montan discos: no. En ellos: solo se sabe que falta si su carpeta (no la raíz del disco, que
+   *  puede quedarse vacía al desmontarlo) sigue ahí. */
+  async function discoSinMontar(ruta) {
+    const m = /^(\/run\/media\/[^/]+\/[^/]+|\/run\/user\/\d+\/gvfs\/[^/]+|\/media\/[^/]+(?:\/[^/]+(?=\/))?|\/mnt\/[^/]+|\/Volumes\/[^/]+|[A-Za-z]:(?=[\\/])|\\\\[^\\]+\\[^\\]+)[\\/]/.exec(ruta);
+    if (!m) return false;
+    const carpeta = ruta.replace(/[\\/][^\\/]*$/, "");
+    if (/^[A-Za-z]:$/.test(m[1])) return !(await window.__TAURI__.fs.exists(m[1] + "\\"));   // Windows: ¿está la unidad?
+    return carpeta === m[1] || !(await window.__TAURI__.fs.exists(carpeta));
+  }
+
   // ---------- recientes (en localStorage en todas las plataformas) ----------
   const CLAVE_REC = "nata.recientes";
   function leerRec() { try { return JSON.parse(localStorage.getItem(CLAVE_REC)) || []; } catch (e) { return []; } }
@@ -216,7 +228,7 @@ const Plataforma = (() => {
       }
       if (tauri) {
         const r = [];
-        for (const x of refs) { try { if (!(await window.__TAURI__.fs.exists(x))) r.push(x); } catch (e) { /* sin permiso: se deja */ } }
+        for (const x of refs) { try { if (!(await window.__TAURI__.fs.exists(x)) && !(await discoSinMontar(x))) r.push(x); } catch (e) { /* sin permiso: se deja */ } }
         return r;
       }
       return [];   // navegador: no hay rutas

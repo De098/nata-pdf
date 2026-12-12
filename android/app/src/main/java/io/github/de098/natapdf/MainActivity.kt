@@ -65,6 +65,7 @@ class MainActivity : Activity() {
     private var heicEntrada: ByteArrayOutputStream? = null   // bytes de una foto HEIC que llegan por trozos desde la página
     private var voz: TextToSpeech? = null              // modo lectura: se crea en el primer «Leer en voz alta»
     private var vozLista = false
+    private var vozFallo = false                       // el motor de voz no ha arrancado
     private var vozPendiente: (() -> Unit)? = null
     private var idVozPendiente = 0                     // llamada que espera a que arranque el motor (si falla, se le responde a ella)
     private fun responderVoz(id: Int, evento: String, motivo: String) = responder(JSONObject().put("tipo", "voz").put("id", id).put("evento", evento).put("motivo", motivo))
@@ -274,8 +275,9 @@ class MainActivity : Activity() {
             if (voz != null && vozLista) hacer()
             else if (voz == null) {
                 vozPendiente = hacer; idVozPendiente = id
+                vozFallo = false
                 voz = TextToSpeech(this@MainActivity) { estado ->
-                    if (estado != TextToSpeech.SUCCESS) { voz?.shutdown(); voz = null; vozPendiente = null; responderVoz(idVozPendiente, "error", "motor"); return@TextToSpeech }
+                    if (estado != TextToSpeech.SUCCESS) { vozFallo = true; voz?.shutdown(); voz = null; vozPendiente = null; responderVoz(idVozPendiente, "error", "motor"); return@TextToSpeech }
                     voz?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(u: String?) {}
                         override fun onDone(u: String?) { u?.removePrefix("v")?.toIntOrNull()?.let { responderVoz(it, "fin", "") } }
@@ -285,6 +287,9 @@ class MainActivity : Activity() {
                     vozLista = true
                     vozPendiente?.invoke(); vozPendiente = null
                 }
+                // sin ningún motor de voz instalado, Android avisa del fallo dentro del propio constructor, antes de la asignación de
+                // arriba: sin esto quedaba guardado uno inservible y el segundo «Leer en voz alta» se quedaba esperando para siempre
+                if (vozFallo) { voz?.shutdown(); voz = null }
             } else { vozPendiente = hacer; idVozPendiente = id }   // se está iniciando: se dice en cuanto esté
         }
 

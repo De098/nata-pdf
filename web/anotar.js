@@ -68,6 +68,7 @@ function herramientasAnotar(c) {
     `<h3 class="ap-tit">${eh(t("hdTodas"))}</h3>` +
     `<div class="cv-menu"><button id="an-marca">${eh(t("hdMarcaAgua"))}</button><button id="an-numeros">${eh(t("hdNumeros"))}</button><button id="an-bates">${eh(t("btTitulo"))}</button><button id="an-membrete">${eh(t("mbTitulo"))}</button><button id="an-encab">${eh(t("hdEncab"))}</button></div>` +
     `<h3 class="ap-tit">${eh(t("hdLimpiar"))}</h3>` +
+    `<div class="cv-menu"><button id="an-quitarmarca">${eh(t("qmTitulo"))}</button></div>` +
     `<div class="org-fila"><button id="an-limpiar" class="peligro">${eh(t("hdQuitarAnot"))}</button></div>`);
   const boton = id => `<button data-h="${id}" class="an-h">${ic(HERR[id].ic)}<span>${eh(t("anH_" + id))}</span></button>`;
   $("an-herr-1").innerHTML = ["resaltar", "subrayar", "tachar"].map(boton).join("");
@@ -77,6 +78,7 @@ function herramientasAnotar(c) {
   $("an-bates").onclick = () => abrirVista("anotar", "bates");
   $("an-membrete").onclick = () => abrirVista("anotar", "membrete");   // membrete.js
   $("an-encab").onclick = () => abrirVista("anotar", "encabezado");
+  $("an-quitarmarca").onclick = () => abrirVista("anotar", "quitarmarca");   // quitarmarca.js
   $("an-limpiar").onclick = quitarAnotaciones;   // paginas.js
   $("an-herr-1").parentNode.querySelectorAll(".an-rej button").forEach(b => b.onclick = () => {
     contarUso(["rect", "circulo", "flecha"].includes(b.dataset.h) ? "formas" : b.dataset.h);
@@ -356,7 +358,8 @@ function menuMas(boton) {
   const sinPdf = !Visor.abierto() || !esPdf;
   menu(boton, [...FILA.map(id => ({ texto: t("anH_" + id), icono: HERR[id].ic, desactivado: sinPdf, clase: id === herr ? "este" : "", accion: () => usarDeFila(id) })),
     // 10-dic, D: el color de la letra también aquí (además de en Convertir); si hay texto seleccionado, se abre para eso
-    "sep", { texto: t("clTitulo"), icono: "colorletra", desactivado: sinPdf, accion: () => ColorLetra.abrirConSeleccion() }]);
+    "sep", { texto: t("clTitulo"), icono: "colorletra", desactivado: sinPdf, accion: () => ColorLetra.abrirConSeleccion() },
+    { texto: t("qmTitulo"), icono: "quitarmarca", desactivado: sinPdf, accion: () => { if (herr) elegirHerr(herr); abrirVista("anotar", "quitarmarca"); } }]);
 }
 
 // ---------------------------------------------------------------- capas sobre las páginas (cajas para tocar lo hecho en esta sesión)

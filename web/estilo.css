@@ -1123,3 +1123,13 @@ body:has(#lectura) #aviso { z-index: 9001; }   /* los avisos (voz, sin texto) po
 
 /* 10-dic: el texto de ejemplo del buscador de herramientas se cortaba a media palabra en el móvil; ahora acaba en «…» */
 #pq, #pq::placeholder { text-overflow: ellipsis; }
+
+/* «Quitar marcas y membretes» (quitarmarca.js): recortes de la lista y recuadros rojos sobre las páginas */
+.qm-fila { display: flex; flex-direction: column; gap: 4px; }
+.qm-fila > .cl-color { width: 100%; }
+.qm-muestra { flex: none; width: 72px; height: 48px; border-radius: 8px; border: 1px solid var(--borde); background: #fff; overflow: hidden; }
+.qm-muestra canvas { display: block; width: 100%; height: 100%; }
+.qm-capa { position: absolute; z-index: 5; pointer-events: none; overflow: visible; }
+.qm-capa path { fill: rgba(220, 30, 30, .2); stroke: #d11; stroke-width: 2px; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+.qm-encima path { fill: rgba(30, 110, 220, .16); stroke: #1a6edc; stroke-dasharray: none; }
+.qm-senalando .pagina, .qm-senalando .pagina * { cursor: pointer !important; }

@@ -111,6 +111,8 @@ const ICO = (() => {
     // recetas: tres pasos seguidos con flechas
     recetas: svg48(`<rect x="5" y="6" width="12" height="12" rx="3" fill="#FFFFFF" stroke="${G}" stroke-width="3"/><rect x="31" y="6" width="12" height="12" rx="3" fill="${C}" stroke="${G}" stroke-width="3"/>` +
       `<rect x="18" y="30" width="12" height="12" rx="3" fill="${AC}" stroke="${G}" stroke-width="3"/><path d="M19,12 H28 M25,9 L28,12 L25,15 M37,20 L28,30 M28,25 V30 H33" fill="none" stroke="${G}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`),
+    // quitar marcas: la hoja con la marca de agua, tachada
+    quitarmarca: svg48(`<rect x="7" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><path d="M12,34 L30,14" stroke="${C}" stroke-width="7" stroke-linecap="round"/><circle cx="34" cy="34" r="10" fill="${AC}"/><path d="M30,30 L38,38 M38,30 L30,38" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round"/>`),
     quitaranot: svg48(`<g transform="rotate(-45 24 24)"><rect x="9" y="15" width="30" height="18" rx="4" fill="${C}" stroke="${G}" stroke-width="3.2"/><path d="M22,15 V33" stroke="${G}" stroke-width="3"/></g>` + l(8, 42, 40, AC, 3.4))
   };
 })();
@@ -1090,6 +1092,7 @@ const HERRAMIENTAS = {
   bates: { grupo: "anotar", ic: "bates", nom: "btTitulo", vista: "bates" },
   membrete: { grupo: "anotar", ic: "membrete", nom: "mbTitulo", vista: "membrete" },
   encabezado: { grupo: "anotar", ic: "encabezado", nom: "hdEncab", vista: "encabezado" },
+  quitarmarca: { grupo: "anotar", ic: "quitarmarca", nom: "qmTitulo", vista: "quitarmarca" },
   quitaranot: { grupo: "anotar", ic: "quitaranot", nom: "hdQuitarAnot", el: "an-limpiar" },
   formulario: { grupo: "firmar", ic: "editar", nom: "h_formulario", el: "fir-form" },
   firmadigital: { grupo: "firmar", ic: "certificado", nom: "fdSeccion", el: "fir-digital" },

@@ -106,11 +106,11 @@ function lector(buf) {
       i++;
       const ini = i;
       while (i < n && !ES_ESPACIO(buf[i]) && !ES_DELIM(buf[i])) i++;
-      return { t: "name", v: Array.from(buf.subarray(ini, i), b => String.fromCharCode(b)).join("") };
+      return { t: "name", v: aTexto(buf, ini, i) };
     }
     const ini = i;
     while (i < n && !ES_ESPACIO(buf[i]) && !ES_DELIM(buf[i])) i++;
-    const s = Array.from(buf.subarray(ini, i), b => String.fromCharCode(b)).join("");
+    const s = aTexto(buf, ini, i);
     if (RE_NUM.test(s)) return { t: "num", v: parseFloat(s) };
     return { t: "op", v: s };
   };
@@ -269,7 +269,7 @@ function bytesDeStream(L, st) {
 const fmt = v => { const s = (Math.round(v * 1000) / 1000).toFixed(3).replace(/0+$/, "").replace(/\.$/, ""); return s === "-0" ? "0" : s; };
 const hexDe = b => "<" + Array.from(b, x => x.toString(16).padStart(2, "0")).join("") + ">";
 const aBytes = s => Uint8Array.from(s, c => c.charCodeAt(0));
-const aTexto = (buf, ini, fin) => Array.from(buf.subarray(ini, fin), b => String.fromCharCode(b)).join("");
+const aTexto = (buf, ini, fin) => { let s = ""; for (; ini < fin; ini++) s += String.fromCharCode(buf[ini]); return s; };
 
 /** Pasa por el contenido y devuelve {salida (Uint8Array), quitados}. */
 async function reescribir(L, buf, recursos, cajas) {
@@ -385,6 +385,9 @@ async function reescribir(L, buf, recursos, cajas) {
   trozos.forEach(t => { salida.set(t, p); p += t.length; });
   return { salida, quitados, cambiado };
 }
+
+/** Lector del contenido, para otras herramientas (quitarmarca.js). */
+window.ContenidoPdf = { operaciones, mul, aplica, dentro };
 
 /** Borra los glifos cuyo centro cae dentro de alguna caja. Devuelve {quitados, ok}; con ok:false la página queda como estaba. */
 window.borrarTextoEnCajas = async (dd, L, pagina, cajas) => {

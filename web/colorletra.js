@@ -610,5 +610,5 @@ const ColorLetra = (() => {
     finally { trabajando = false; ocupadoCv = false; ocupado(false); }
   }
 
-  return { analizar, cambiar, nombreColor, formulario, abrirConSeleccion, haySeleccionViva };
+  return { analizar, cambiar, nombreColor, formulario, abrirConSeleccion, haySeleccionViva, fuentes };   // fuentes: también quitarmarca.js
 })();

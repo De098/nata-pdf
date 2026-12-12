@@ -125,15 +125,20 @@ const Ocr = (() => {
     const o = {
       workerPath: base + "worker.min.js",
       corePath: base + (haySimd() ? "tesseract-core-simd-lstm.wasm.js" : "tesseract-core-lstm.wasm.js"),   // un archivo concreto: así no busca variantes que no se incluyen
-      langPath: base + "lang", gzip: true, cacheMethod: "none", logger: alLog
+      langPath: base + "lang", gzip: Plataforma.nombre !== "android", cacheMethod: "none", logger: alLog
     };
+    // Android: al hacer el APK, Gradle descomprime los .gz de los assets y les quita la extensión (quedan spa.traineddata y
+    // eng.traineddata): allí se piden sin .gz, que si no no se encuentran y el OCR falla siempre
     if (location.protocol === "tauri:") {   // como el worker de pdf.js (visor.js): en el PC de Linux/Mac se crea desde un blob
       try {
         const r = await fetch(o.workerPath);
         if (r.ok) { o.workerPath = URL.createObjectURL(new Blob([await r.text()], { type: "text/javascript" })); o.workerBlobURL = false; }
       } catch (e) { /* se usa la dirección normal */ }
     }
-    const h = await Tesseract.createWorker(idiomas.split("+"), 1, o);
+    // si no puede cargar el modelo, Tesseract solo lo cuenta por errorHandler y createWorker no termina nunca: la ventana se
+    // quedaba en «Página 1 de 1» sin decir nada
+    const fallo = new Promise((_, mal) => { o.errorHandler = e => mal(new Error("tesseract: " + e)); });
+    const h = await Promise.race([Tesseract.createWorker(idiomas.split("+"), 1, o), fallo]);
     await h.setParameters({ user_defined_dpi: String(PPP) });
     return h;
   }

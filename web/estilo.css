@@ -26,7 +26,7 @@ input, select { font: inherit; color: var(--texto); }
 
 /* ---------- elementos del tema ---------- */
 .tarjeta { background: var(--tarjeta); border: 2px solid var(--borde); border-radius: 14px; padding: 10px; margin-bottom: 12px; }
-h2.seccion { margin: 4px 4px 8px; padding: 0 0 4px 10%; font-size: 1.15rem; font-weight: 800; color: var(--texto);
+h2.seccion { margin: 4px 4px 8px; padding: 0 0 4px 4px; font-size: 1.15rem; font-weight: 800; color: var(--texto);
   border-bottom: 1px solid var(--borde); }
 .fila { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-top: 1px solid var(--linea); }
 .fila:first-of-type { border-top: 0; }
@@ -50,7 +50,7 @@ h2.seccion { margin: 4px 4px 8px; padding: 0 0 4px 10%; font-size: 1.15rem; font
 .caja { background: var(--fondo); width: 100%; max-width: 560px; border-radius: 16px 16px 0 0;
   padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); display: grid; gap: 10px; max-height: 92%; overflow-y: auto; }
 .caja > * { min-width: 0; }
-.caja h2 { margin: 0 4px 2px; padding: 0 0 4px 10%; font-size: 1.15rem; font-weight: 800; color: var(--texto);
+.caja h2 { margin: 0 4px 2px; padding: 0 0 4px 4px; font-size: 1.15rem; font-weight: 800; color: var(--texto);
   border-bottom: 1px solid var(--borde); }
 .caja .nota { color: var(--suave); font-size: .95rem; margin: 0 4px; }
 .caja .botones { display: flex; gap: 8px; }
@@ -294,6 +294,10 @@ label.calarma:has(> input:checked) { color: var(--acento); }
   font-family: Helvetica, Arial, "Liberation Sans", sans-serif; }
 .cv-campo { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--tarjeta); border-radius: 14px; padding: 0 14px; min-height: 48px; }
 .cv-campo select { background: none; border: 0; text-align: right; font-weight: 600; max-width: 60%; }
+/* 10-dic: un desplegable con un texto largo («Todo el documento», «Automática (según la página)»…) ya no se corta:
+   si no cabe al lado del nombre, baja a su propia línea, pegado a la derecha */
+.cv-campo:has(> select) { flex-wrap: wrap; row-gap: 0; padding-top: 4px; padding-bottom: 4px; }
+.cv-campo > select { max-width: 100%; margin-left: auto; }
 #crear .cv-campo { background: var(--fondo); }
 #ajustes h2.seccion { margin-top: 12px; }
 #ajustes .seccion + .grupo { margin-top: -4px; }
@@ -396,7 +400,6 @@ label.calarma:has(> input:checked) { color: var(--acento); }
   .tgh p { margin: 0 0 10px; color: var(--suave); }
   .tgh .primario { background: var(--acento); color: var(--hoy-texto); font-weight: 800; border-radius: 12px; padding: 0 18px; min-height: 44px; }
   .gh-x { position: absolute; top: 6px; right: 6px; width: 36px; min-height: 36px; padding: 0; background: none; color: var(--suave); }
-  #bienvenida .tarjeta h2.seccion { padding-left: 4px; }
   #hcards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
   @media (min-width: 1800px) { #hcards { grid-template-columns: repeat(6, 1fr); } }   /* pantalla muy ancha: las 6 en una fila */
   .hcard { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px; text-align: left; min-height: 130px;
@@ -412,7 +415,7 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 /* ---------- PESTAÑAS DE DOCUMENTOS y PALETA Ctrl+K (solo PC, ≥ 900 px) ---------- */
 #paleta { z-index: 22; align-items: flex-start; padding-top: 12vh; background: rgba(0,0,0,.3); }
 #paleta .caja { max-width: 620px; border-radius: 16px; max-height: 70%; padding: 12px; gap: 8px; }
-#pres { overflow-y: auto; display: grid; gap: 2px; max-height: 52vh; }
+#pres { overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; max-height: 52vh; }   /* columna fija al ancho: un nombre largo ya no la ensancha y corta lo de la derecha */
 .pa-sec { margin: 6px 6px 2px; font-size: .8rem; font-weight: 800; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; }
 .pa-fila { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 4px 10px; text-align: left; background: none; border-radius: 10px; }
 .pa-fila.marcada { background: var(--sel); box-shadow: inset 0 0 0 2px var(--acento); }
@@ -456,3 +459,8 @@ label.calarma:has(> input:checked) { color: var(--acento); }
 .ind-acc button:disabled { opacity: .3; }
 .caja-ind-fila { display: flex; align-items: center; gap: 2px; background: var(--tarjeta); border-radius: 12px; }
 .caja-ind-fila .ind-t { flex: 1; min-width: 0; background: none; text-align: left; overflow-wrap: anywhere; }
+/* 10-dic: pantallas bajas (1280×720…): los 14 iconos de la columna caben sin que el último quede medio tapado */
+@media (min-width: 900px) and (max-height: 740px) {
+  #colicon { gap: 2px; padding: 4px 0; }
+  #colicon .col-sep { margin: 2px 0; }
+}

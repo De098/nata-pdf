@@ -729,7 +729,10 @@ const Visor = (() => {
       letraDelPdf(contenido);
       const capa = new pdfjs.TextLayer({ textContentSource: contenido, container: div, viewport: vp });
       p.capa = capa; await capa.render();
+      // página pintada por adelantado: su capa está escondida («lejos») y así todo mide cero; se enseña lo justo para medirla
+      if (p.lejos) p.el.classList.remove("lejos");
       rellenarHuecosTexto(capa.textDivs);
+      if (p.lejos) p.el.classList.add("lejos");
       // «fin de contenido» (como el visor de pdf.js): al arrastrar por zonas en blanco la selección no salta al final de la hoja
       const fin = document.createElement("div"); fin.className = "endOfContent"; div.appendChild(fin);
       if (p.vivo && p.token === mi) resaltar(i);
@@ -1380,7 +1383,7 @@ const Visor = (() => {
     const p = P[i]; if (p.norm != null) return p.norm;
     const c = await (await doc.getPage(i + 1)).getTextContent();
     const items = [], mk = [], mc = []; let s = "";
-    const poner = (txt, k, ci) => { for (const x of txt) { s += x; mk.push(k); mc.push(ci); } };
+    const poner = (txt, k, ci) => { s += txt; for (let n = 0; n < txt.length; n++) { mk.push(k); mc.push(ci); } };   // una por unidad de s (los emojis y otros signos raros ocupan dos)
     for (const it of c.items) {
       if (typeof it.str !== "string") continue;           // marcas de contenido: no son texto
       const k = items.length; items.push(it.str);
@@ -1391,8 +1394,9 @@ const Visor = (() => {
         ci += ch.length;
       }
       if (it.hasEOL) {
-        // guion de fin de línea pegado a una letra: se quita y la palabra sigue en la línea de abajo
-        if (/[-\u00ad\u2010]$/.test(it.str) && esPalabra(s[s.length - 2])) { s = s.slice(0, -1); mk.pop(); mc.pop(); }
+        // guion de fin de línea pegado a una letra: se quita y la palabra sigue en la línea de abajo (tras una cifra no: «2020-/2021»).
+        // Se mira en s y no en it.str: pdf.js suele mandar el salto de línea en un trozo vacío aparte
+        if (/[-\u00ad\u2010]$/.test(s) && esPalabra(s[s.length - 2]) && !esCifra(s[s.length - 2])) { s = s.slice(0, -1); mk.pop(); mc.pop(); }
         else if (s && s[s.length - 1] !== " ") poner(" ", k, it.str.length);
       }
     }
@@ -1462,9 +1466,9 @@ const Visor = (() => {
    *  cualquier otra página que acabase su capa de texto después borraba la marca del resultado (se veía un momento y se iba). */
   function resaltar(i) {
     const p = P[i]; if (!p) return;
-    if (p.lejos) { p.lejos = false; p.el.classList.remove("lejos"); }   // sin capa de texto colocada no se puede medir (actualizar la vuelve a quitar si sigue lejos)
     quitarResalte(p.el);
     const r = busq.res[busq.k]; if (!r || r.pag !== i || !p.capa) return;
+    if (p.lejos) { p.lejos = false; p.el.classList.remove("lejos"); }   // sin capa de texto colocada no se puede medir (actualizar la vuelve a quitar si sigue lejos)
     if (!p.mk) {   // un cambio (Anotar…) tiró el texto guardado de la página: se vuelve a leer y se marca entonces
       const tk = busq.token, capa = p.capa;
       textoDe(i).then(() => { if (busq.token === tk && p.capa === capa) resaltar(i); }).catch(() => {});

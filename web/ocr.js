@@ -368,11 +368,14 @@ const Ocr = (() => {
       const hs = huecos(im.gris, im.px, im.py, bloques);
       if (!hs.length) return extra;
       const exist = palabrasDe(bloques);
-      await hilo.setParameters({ tessedit_pageseg_mode: "11" });
-      for (const h of hs) {
-        if (h.x1 - h.x0 < 8 || h.y1 - h.y0 < 8) continue;
-        const r = await hilo.recognize(await recorte(im.gris, im.px, h), {}, { blocks: true });
-        extra.push(...bloquesDeHueco(r.data.blocks, h.x0, h.y0, exist.concat(palabrasDe(extra))));
+      // dos modos: «texto suelto» (11) y «un bloque» (6); el segundo recoge las cifras sueltas de una columna (un 4 o un 9 solos), que el primero se salta
+      for (const psm of ["11", "6"]) {
+        await hilo.setParameters({ tessedit_pageseg_mode: psm });
+        for (const h of hs) {
+          if (h.x1 - h.x0 < 8 || h.y1 - h.y0 < 8) continue;
+          const r = await hilo.recognize(await recorte(im.gris, im.px, h), {}, { blocks: true });
+          extra.push(...bloquesDeHueco(r.data.blocks, h.x0, h.y0, exist.concat(palabrasDe(extra))));
+        }
       }
     } catch (e) { /* se queda con lo leído */ }
     try { await hilo.setParameters({ tessedit_pageseg_mode: "3" }); } catch (e) { /* hilo ya cerrado */ }

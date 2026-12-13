@@ -18,6 +18,41 @@ async function progresoCede(clave, k, n) {
   progreso(t(clave, k, n));
   if (performance.now() - ultimoRespiro > 50) { await new Promise(r => setTimeout(r, 0)); ultimoRespiro = performance.now(); }
 }
+// Aviso de «esto va a tardar» antes de los trabajos largos (OCR y mejorar letras). Se calcula tirando por lo alto: la primera vez con
+// SEG_INICIO, pensado para un equipo lento; después, con lo que tardó de verdad en este aparato la última vez, por MARGEN_TARDA.
+const SEG_INICIO = { ocr: { pc: 10, movil: 40 }, letras: { pc: 1, movil: 4 } };   // segundos por página / por millón de puntos de la imagen nueva
+const MARGEN_TARDA = 2, AVISO_TARDA = 60, CLAVE_TARDA = "nata.tarda";             // se avisa a partir de AVISO_TARDA segundos
+const leerTarda = () => { try { return JSON.parse(localStorage.getItem(CLAVE_TARDA)) || {}; } catch (e) { return {}; } };
+/** Segundos que puede tardar, por lo alto, un trabajo de «n» páginas (o millones de puntos). */
+function calcularTarda(tipo, n) {
+  const m = leerTarda()[tipo];
+  return n * (m > 0 ? m * MARGEN_TARDA : SEG_INICIO[tipo][Plataforma.nombre === "android" ? "movil" : "pc"]);
+}
+/** Apunta lo que ha tardado de verdad. Si esta vez ha ido más rápido, baja solo a medias: otro documento puede ser más pesado. */
+function anotarTarda(tipo, n, seg) {
+  if (!(n > 0) || !(seg > 0)) return;
+  const o = leerTarda(), v = seg / n;
+  o[tipo] = o[tipo] > v ? (o[tipo] + v) / 2 : v;
+  try { localStorage.setItem(CLAVE_TARDA, JSON.stringify(o)); } catch (e) { /* sin almacenamiento */ }
+}
+/** Segundos → «8 min», «25 min», «2 h 30 min», siempre redondeando hacia arriba. */
+function textoTarda(seg) {
+  let m = Math.ceil(seg / 60);
+  m = m <= 10 ? m : m <= 60 ? Math.ceil(m / 5) * 5 : Math.ceil(m / 30) * 30;
+  const h = Math.floor(m / 60), r = m % 60;
+  return (h ? h + " h" : "") + (h && r ? " " : "") + (r || !h ? r + " min" : "");
+}
+/** Si va para largo, lo dice y pregunta si se empieza. clave: texto con la cuenta ({0} = cuantos). Devuelve false si se cancela. */
+async function avisarTarda(tipo, n, titulo, clave, cuantos) {
+  const seg = calcularTarda(tipo, n);
+  if (seg <= AVISO_TARDA) return true;
+  const texto = t(clave, cuantos) + " " + t("tdCalculo", textoTarda(seg)) + " " + t(Plataforma.nombre === "android" ? "tdMovil" : "tdPc");
+  ocupado(false);
+  const r = await dialogo({ titulo, texto, botones: [{ texto: t("cancelar"), valor: null }, { texto: t("tdEmpezar"), valor: "ok", clase: "primario" }] });
+  if (r.boton !== "ok") return false;
+  ocupado(true);
+  return true;
+}
 const soltar = cv => { cv.width = 0; cv.height = 0; };
 const aBlob = (cv, mime, q) => new Promise(ok => cv.toBlob(ok, mime, q));
 const aBytesBlob = async b => new Uint8Array(await b.arrayBuffer());

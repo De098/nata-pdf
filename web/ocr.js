@@ -467,24 +467,34 @@ const Ocr = (() => {
     let hilo = null, pdfjsDoc = null, abrir = null;
     const cerrarHilo = h => { try { Promise.resolve(h.terminate()).catch(() => { /* ya cerrado */ }); } catch (e) { /* ya cerrado */ } };
     try {
-      progreso(t("cvPagX", 1, o.paginas.length));
       const base = sucio ? await bytesCompactos(bytesDoc) : bytesDoc;
       const L = await cargarPdfLib();
       const dest = await L.PDFDocument.load(base.slice(), { updateMetadata: false });
       pdfjsDoc = await abrirBytesPdfjs(base.slice());
+      // primero se mira qué páginas hay que reconocer de verdad: con esa cuenta se avisa de lo que puede tardar
+      const van = [];
+      let saltadas = 0, palabras = 0;
+      for (const i of o.paginas) {
+        if (o.saltar) {
+          const p = await pdfjsDoc.getPage(i + 1);
+          try { if (await tieneTexto(p)) { saltadas++; continue; } } finally { p.cleanup(); }
+        }
+        van.push(i);
+      }
+      if (van.length && !await avisarTarda("ocr", van.length, t("ocTitulo"), "tdPaginas", van.length)) return;
+      if (van.length) progreso(t("cvPagX", 1, van.length));
+      Plataforma.pantallaEncendida(true);   // si el móvil se apaga a medias, el trabajo se para
       const fuente = await dest.embedFont(L.StandardFonts.Helvetica);
       const set = new Set(fuente.getCharacterSet());
       // Tesseract (y sus modelos, varios MB) solo se carga cuando hay una página que reconocer de verdad
       const asegurarHilo = async () => { if (!hilo) hilo = await crearHilo(o.idioma); };
       const hechas = [], textos = [];
-      let saltadas = 0, palabras = 0;
-      const pdfPaginas = dest.getPages();
-      for (let k = 0; k < o.paginas.length; k++) {
-        const i = o.paginas[k];
-        progreso(t("cvPagX", k + 1, o.paginas.length));
+      const pdfPaginas = dest.getPages(), t0 = performance.now();
+      for (let k = 0; k < van.length; k++) {
+        const i = van[k];
+        progreso(t("cvPagX", k + 1, van.length));
         const p = await pdfjsDoc.getPage(i + 1);
         try {
-          if (o.saltar && await tieneTexto(p)) { saltadas++; continue; }
           await asegurarHilo();
           const im = await pintar(p);
           const r = await hilo.recognize(im.blob, {}, { text: true, blocks: true });
@@ -498,6 +508,7 @@ const Ocr = (() => {
           if (n) { hechas.push(i); palabras += n; textos.push(t("cvPagTxt", i + 1) + "\n\n" + romanos((r.data.text || "").trim() + (masTexto ? "\n" + masTexto : ""))); }
         } finally { p.cleanup(); }
       }
+      if (van.length >= 3) anotarTarda("ocr", van.length, (performance.now() - t0) / 1000);   // con una o dos páginas no dice mucho
       if (!hechas.length) { ocupado(false); aviso(saltadas ? t("ocTodasConTexto") : t("ocNadaReconocido")); return; }
       progreso(t("ocGuardando"));
       const salida = await dest.save({ useObjectStreams: false, updateFieldAppearances: false });
@@ -522,6 +533,7 @@ const Ocr = (() => {
     } finally {
       if (hilo) cerrarHilo(hilo);
       if (pdfjsDoc) { try { pdfjsDoc.destroy(); } catch (e) { /* ya cerrado */ } }
+      Plataforma.pantallaEncendida(!!AJ.pantalla);   // como estaba en el visor
       ocupadoCv = false; ocupado(false);
     }
     if (abrir) await abrirDocumento(abrir.ref, abrir.nombre);   // ya sin nada en marcha: si no, no dejaría cambiar de pestaña

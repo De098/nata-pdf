@@ -258,10 +258,12 @@ const MejorarImg = (() => {
 
   // ---------------------------------------------------------------- cambiar las imágenes del documento
   const respirar = () => new Promise(r => setTimeout(r, 0));
-  /** Cambia las imágenes de las páginas «idx» del PDFDocument. avance(k, n) avisa de por dónde va. Devuelve cuántas ha mejorado. */
-  async function mejorar(L, pdf, idx, avance) {
+  /** Cambia las imágenes de las páginas «idx» del PDFDocument. avance(k, n) avisa de por dónde va. Devuelve cuántas ha mejorado.
+   *  empezar(n, mp), si se da, recibe cuántas son y los millones de puntos que salen; si devuelve false no se hace nada (null). */
+  async function mejorar(L, pdf, idx, avance, empezar) {
     const van = elegir(L, pdf, idx), N = utilesLib(L).N, ctx = pdf.context;
     if (!van.length) return 0;
+    if (empezar && !await empezar(van.length, van.reduce((a, im) => a + im.W * im.H * im.s * im.s, 0) / 1e6)) return null;
     // pdf.js lee los puntos (sabe de todos los formatos): copia con una página por imagen, a su tamaño y sin su transparencia
     const copia = await L.PDFDocument.create();
     const cp = L.PDFObjectCopier.for(ctx, copia.context);
@@ -341,12 +343,20 @@ const MejorarImg = (() => {
     ocupadoCv = true; ocupado(true);
     try {
       const L = await cargarPdfLib(), pdf = await L.PDFDocument.load(antes.slice(), { updateMetadata: false });
-      const n = await mejorar(L, pdf, idx, (k, m) => progreso(t("cvImgX", k, m)));
+      let mp = 0, t0 = 0;
+      const n = await mejorar(L, pdf, idx, (k, m) => progreso(t("cvImgX", k, m)), async (cuantas, puntos) => {
+        if (!await avisarTarda("letras", puntos, t("miTitulo"), "tdImagenes", cuantas)) return false;
+        Plataforma.pantallaEncendida(true);   // si el móvil se apaga a medias, el trabajo se para
+        mp = puntos; t0 = performance.now();
+        return true;
+      });
+      if (n === null) return;
+      if (mp >= 10) anotarTarda("letras", mp, (performance.now() - t0) / 1000);
       if (!n) { aviso(t("miNada")); return; }
       const salida = await pdf.save({ useObjectStreams: true });
       await aplicarSalida(salida, t(n === 1 ? "miHecho1" : "miHecho", n, formatoTam(antes.length), formatoTam(salida.length)));
     } catch (e) { aviso(t("cvError")); }
-    finally { ocupadoCv = false; ocupado(false); }
+    finally { Plataforma.pantallaEncendida(!!AJ.pantalla); ocupadoCv = false; ocupado(false); }
   }
   return { plan, quitarFilos, ampliar, paleta, esFoto, a4bits, elegir, mejorar, formulario };
 })();

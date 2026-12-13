@@ -12,11 +12,13 @@
 "use strict";
 
 const MejorarImg = (() => {
-  const PPP_META = 400;        // resolución a la que se quiere llegar
+  const PPP_META = 300;        // resolución a la que se quiere llegar (a 500 ppp de zoom no se distingue de 400 y pesa la mitad)
   const PPP_BASTA = 250;       // con esta o más ya se ve bien: no se toca
   const PX_MAX = 16e6;         // tope de puntos de la imagen nueva (memoria del móvil y tiempo de pintarla)
   const LADO_MIN = 24;         // más pequeñas son adornos
   const RADIO = 2, GANANCIA = 2.2, VUELTAS = 2;
+  const FOTO_MAX = 2;          // máximo de veces que se amplía una imagen con muchos colores
+  const CALIDAD_JPG = 0.85;    // calidad de las que se guardan como JPG
   const tope = (v, m) => (v < 0 ? 0 : v > m ? m : v);
 
   /** Cuántas veces ampliar una imagen de W × H puntos que se ve a «ppp»; 0 = dejarla. */
@@ -231,6 +233,12 @@ const MejorarImg = (() => {
     }
     return sal;
   }
+  /** ¿Tiene más de 4000 colores distintos (foto, mapa, JPG)? Esas no ganan nada pasando de 2 veces más puntos y pesan muchísimo ampliadas. */
+  function esFoto(rgba, W, H) {
+    const vistos = new Set();
+    for (let i = 0, k = 0, N = W * H; i < N; i++, k += 4) { vistos.add(rgba[k] << 16 | rgba[k + 1] << 8 | rgba[k + 2]); if (vistos.size > 4000) return true; }
+    return false;
+  }
   /** Las que se pueden cambiar: [{ref, st, W, H, s}], con la transparencia (SMask) como una imagen más. */
   function elegir(L, pdf, idx) {
     const U = utilesLib(L), N = U.N, todas = buscar(L, pdf, idx), sal = new Map();
@@ -282,7 +290,9 @@ const MejorarImg = (() => {
     p.cleanup();
     const px = cx.getImageData(0, 0, im.W, im.H).data; soltar(cv);
     if (!im.mascara) quitarFilos(px, im.W, im.H);
-    const r = ampliar(px, im.W, im.H, im.s);
+    // letras sobre fondo liso (pocos colores) se amplían lo que diga el plan; lo que parece foto, como mucho al doble: a 3-4 veces pesa
+    // 7-10 veces más y no se ve más nítido
+    const r = ampliar(px, im.W, im.H, !im.mascara && im.s > FOTO_MAX && esFoto(px, im.W, im.H) ? FOTO_MAX : im.s);
     if (!r) return false;
     await respirar();
     let bytes, filtro = "FlateDecode", bits = 8, color;
@@ -298,7 +308,7 @@ const MejorarImg = (() => {
       const id = new ImageData(r.w, r.h), a = id.data, [R, G, B] = r.n === 1 ? [r.canales[0], r.canales[0], r.canales[0]] : r.canales;
       for (let i = 0, j = 0; i < R.length; i++, j += 4) { a[j] = R[i]; a[j + 1] = G[i]; a[j + 2] = B[i]; a[j + 3] = 255; }
       c2.getContext("2d", { alpha: false }).putImageData(id, 0, 0);
-      const blob = await aBlob(c2, "image/jpeg", 0.9); soltar(c2);
+      const blob = await aBlob(c2, "image/jpeg", CALIDAD_JPG); soltar(c2);
       if (!blob) return false;
       bytes = await aBytesBlob(blob); filtro = "DCTDecode"; color = N("DeviceRGB");
     }
@@ -338,6 +348,6 @@ const MejorarImg = (() => {
     } catch (e) { aviso(t("cvError")); }
     finally { ocupadoCv = false; ocupado(false); }
   }
-  return { plan, quitarFilos, ampliar, paleta, a4bits, elegir, mejorar, formulario };
+  return { plan, quitarFilos, ampliar, paleta, esFoto, a4bits, elegir, mejorar, formulario };
 })();
 if (typeof module !== "undefined") module.exports = MejorarImg;

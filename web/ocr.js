@@ -18,6 +18,8 @@ const Ocr = (() => {
   const MIN_LETRAS_CON_TEXTO = 10;   // una página con tantas letras o más ya «tiene texto»
   const ASC_DESC = 0.925;      // en Helvetica, ascendente (0,718) + descendente (0,207): altura de una línea con altas y bajas
   const HUECO_MIN = 0.2;       // hueco mínimo entre palabras (veces el tamaño de letra): pdf.js y poppler separan a partir de 0,1
+  const CONF_HUECO = 60;       // en la segunda lectura (zonas con tinta que la primera no leyó) solo valen las palabras con esta confianza o más
+  const CELDA = 48, TINTA_CELDA = 12, GRIS_TINTA = 150, HUECOS_MAX = 30;   // cuadrícula de búsqueda de tinta sin leer: lado, puntos de tinta que hacen falta, gris que cuenta como tinta, tope de zonas
   const IDIOMAS = ["spa", "eng", "spa+eng"];
   const CLAVE = "nata.ocr";
   // ejes de la página sin girar, en el sentido en que se ve la página: «ex» hacia la derecha de la pantalla, «up» hacia arriba
@@ -224,6 +226,62 @@ const Ocr = (() => {
     } catch (e) { /* se queda como estaba */ }
   }
 
+
+  // ---------------------------------------------------------------- segunda lectura de lo que la primera se dejó (puro)
+  const solape = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+  const areaCaja = a => Math.max(0, a.x1 - a.x0) * Math.max(0, a.y1 - a.y0);
+  const palabrasDe = bloques => { const o = []; for (const bl of bloques || []) for (const pa of bl.paragraphs || []) for (const ln of pa.lines || []) for (const w of ln.words || []) o.push(w); return o; };
+  /**
+   * Con la segmentación automática, Tesseract a veces se salta zonas enteras (columnas de cifras cortas, etiquetas en celdas de color):
+   * se buscan en la imagen los rectángulos con tinta que ningún recuadro de palabra cubre. gris: grises (an × al); bloques: data.blocks.
+   * Devuelve [{x0, y0, x1, y1}] (como mucho HUECOS_MAX, los de más tinta primero).
+   */
+  function huecos(gris, an, al, bloques) {
+    const cub = new Uint8Array(an * al);
+    for (const w of palabrasDe(bloques)) {
+      if (!(w.confidence >= CONF_MIN)) continue;
+      const x0 = Math.max(0, Math.floor(w.bbox.x0) - 3), x1 = Math.min(an, Math.ceil(w.bbox.x1) + 3), y0 = Math.max(0, Math.floor(w.bbox.y0) - 3), y1 = Math.min(al, Math.ceil(w.bbox.y1) + 3);
+      for (let y = y0; y < y1; y++) if (x1 > x0) cub.fill(1, y * an + x0, y * an + x1);
+    }
+    const gx = Math.ceil(an / CELDA), gy = Math.ceil(al / CELDA), cuenta = new Uint16Array(gx * gy);
+    for (let y = 0; y < al; y++) for (let x = 0, p = y * an, f = (y / CELDA | 0) * gx; x < an; x++, p++) if (!cub[p] && gris[p] < GRIS_TINTA) cuenta[f + (x / CELDA | 0)]++;
+    const cal = new Uint8Array(gx * gy), res = [];
+    for (let i = 0; i < cal.length; i++) cal[i] = cuenta[i] >= TINTA_CELDA ? 1 : 0;
+    for (let s = 0; s < cal.length; s++) if (cal[s] === 1) {
+      const pila = [s]; cal[s] = 2; let x0 = gx, x1 = 0, y0 = gy, y1 = 0, tinta = 0;
+      while (pila.length) {
+        const p = pila.pop(), x = p % gx, y = p / gx | 0;
+        tinta += cuenta[p]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -2; dx <= 2; dx++) {   // vecinos: hasta dos celdas en horizontal (entre palabras)
+          const nx = x + dx, ny = y + dy;
+          if (nx >= 0 && ny >= 0 && nx < gx && ny < gy && cal[ny * gx + nx] === 1) { cal[ny * gx + nx] = 2; pila.push(ny * gx + nx); }
+        }
+      }
+      res.push({ x0: Math.max(0, (x0 - 1) * CELDA), y0: Math.max(0, (y0 - 1) * CELDA), x1: Math.min(an, (x1 + 2) * CELDA), y1: Math.min(al, (y1 + 2) * CELDA), tinta });
+    }
+    return res.sort((a, b) => b.tinta - a.tinta).slice(0, HUECOS_MAX).map(({ x0, y0, x1, y1 }) => ({ x0, y0, x1, y1 }));
+  }
+  /** Los bloques de la lectura de un recorte, pasados a las coordenadas de la página (desplazados dx, dy) y sin las palabras flojas
+   *  o que ya estaban leídas (exist: palabras de la primera lectura). Devuelve bloques o [] si no queda nada. */
+  function bloquesDeHueco(bloques, dx, dy, exist) {
+    const mover = bb => ({ ...bb, x0: bb.x0 + dx, x1: bb.x1 + dx, y0: bb.y0 + dy, y1: bb.y1 + dy });
+    const buenas = exist.filter(w => w.confidence >= CONF_MIN).map(w => w.bbox), out = [];
+    for (const bl of bloques || []) for (const pa of bl.paragraphs || []) for (const ln of pa.lines || []) {
+      const ws = [];
+      for (const w of ln.words || []) {
+        if (!(w.confidence >= CONF_HUECO)) continue;
+        const bb = mover(w.bbox);
+        if (buenas.some(b => solape(b, bb) > 0.2 * areaCaja(bb))) continue;
+        ws.push({ ...w, bbox: bb });
+      }
+      if (!ws.length) continue;
+      const b = ln.baseline, base = b ? { ...b, x0: b.x0 + dx, x1: b.x1 + dx, y0: b.y0 + dy, y1: b.y1 + dy } : b;
+      for (const w of ws) buenas.push(w.bbox);
+      out.push({ paragraphs: [{ lines: [{ ...ln, words: ws, bbox: mover(ln.bbox), baseline: base }] }] });
+    }
+    return out;
+  }
+
   // ---------------------------------------------------------------- Tesseract.js (carga local, sin red)
   let promesaScript = null;
   function cargarScript() {
@@ -268,7 +326,7 @@ const Ocr = (() => {
   }
 
   // ---------------------------------------------------------------- pintar una página para reconocerla
-  /** Pinta la página (de pdf.js) a ≈300 ppp; devuelve {blob PNG, px, py}. Sin anotaciones (annotationMode 0, como censurar.js): los campos
+  /** Pinta la página (de pdf.js) a ≈300 ppp; devuelve {blob PNG, px, py, gris (los mismos puntos en gris)}. Sin anotaciones (annotationMode 0, como censurar.js): los campos
    *  de formulario y las notas ya tienen su texto; si se pintasen, ese texto saldría repetido en la capa invisible. */
   async function pintar(p) {
     const v0 = p.getViewport({ scale: 1 });
@@ -283,8 +341,42 @@ const Ocr = (() => {
       await p.render({ canvasContext: cx, viewport: v, background: "#fff", annotationMode: 0 }).promise;
       limpiarLienzo(cx, cv.width, cv.height);
       const blob = await aBlob(cv, "image/png");
-      return { blob, px: cv.width, py: cv.height };
+      return { blob, px: cv.width, py: cv.height, gris: grisDe(cx, cv.width, cv.height) };
     } finally { cv.width = cv.height = 0; }
+  }
+  function grisDe(cx, an, al) {
+    const d = cx.getImageData(0, 0, an, al).data, g = new Uint8Array(an * al);
+    for (let p = 0, q = 0; p < g.length; p++, q += 4) g[p] = (d[q] * 77 + d[q + 1] * 150 + d[q + 2] * 29) >> 8;
+    return g;
+  }
+  /** Un trozo de la imagen en gris (rectángulo h) como PNG. */
+  async function recorte(gris, an, h) {
+    const w = h.x1 - h.x0, al = h.y1 - h.y0, cv = document.createElement("canvas");
+    cv.width = w; cv.height = al;
+    try {
+      const im = new ImageData(w, al), d = im.data;
+      for (let y = 0; y < al; y++) for (let x = 0, p = (h.y0 + y) * an + h.x0, q = y * w * 4; x < w; x++, p++, q += 4) { d[q] = d[q + 1] = d[q + 2] = gris[p]; d[q + 3] = 255; }
+      cv.getContext("2d").putImageData(im, 0, 0);
+      return await aBlob(cv, "image/png");
+    } finally { cv.width = cv.height = 0; }
+  }
+  /** Lee otra vez las zonas con tinta que la primera lectura se dejó, con el modo de «texto suelto» (PSM 11). Devuelve bloques nuevos
+   *  (en coordenadas de la página) para añadir a los de la primera. Si algo falla, devuelve lo que lleve. */
+  async function segundaLectura(hilo, im, bloques) {
+    const extra = [];
+    try {
+      const hs = huecos(im.gris, im.px, im.py, bloques);
+      if (!hs.length) return extra;
+      const exist = palabrasDe(bloques);
+      await hilo.setParameters({ tessedit_pageseg_mode: "11" });
+      for (const h of hs) {
+        if (h.x1 - h.x0 < 8 || h.y1 - h.y0 < 8) continue;
+        const r = await hilo.recognize(await recorte(im.gris, im.px, h), {}, { blocks: true });
+        extra.push(...bloquesDeHueco(r.data.blocks, h.x0, h.y0, exist.concat(palabrasDe(extra))));
+      }
+    } catch (e) { /* se queda con lo leído */ }
+    try { await hilo.setParameters({ tessedit_pageseg_mode: "3" }); } catch (e) { /* hilo ya cerrado */ }
+    return extra;
   }
   /** ¿La página ya tiene texto de verdad? */
   async function tieneTexto(p) {
@@ -347,9 +439,12 @@ const Ocr = (() => {
           await asegurarHilo();
           const im = await pintar(p);
           const r = await hilo.recognize(im.blob, {}, { text: true, blocks: true });
+          const extra = await segundaLectura(hilo, im, r.data.blocks);
+          im.gris = null;
           const g = geometria(p.view, p.rotate);
-          const n = capaDeTexto(L, pdfPaginas[i], fuente, set, g, im.px, im.py, r.data.blocks);
-          if (n) { hechas.push(i); palabras += n; textos.push(t("cvPagTxt", i + 1) + "\n\n" + romanos(r.data.text || "").trim()); }
+          const n = capaDeTexto(L, pdfPaginas[i], fuente, set, g, im.px, im.py, extra.length ? r.data.blocks.concat(extra) : r.data.blocks);
+          const masTexto = extra.map(b => palabrasDe([b]).map(w => w.text).join(" ")).join("\n");
+          if (n) { hechas.push(i); palabras += n; textos.push(t("cvPagTxt", i + 1) + "\n\n" + romanos((r.data.text || "").trim() + (masTexto ? "\n" + masTexto : ""))); }
         } finally { p.cleanup(); }
       }
       if (!hechas.length) { ocupado(false); aviso(saltadas ? t("ocTodasConTexto") : t("ocNadaReconocido")); return; }
@@ -380,6 +475,6 @@ const Ocr = (() => {
     }
     if (abrir) await abrirDocumento(abrir.ref, abrir.nombre);   // ya sin nada en marcha: si no, no dejaría cambiar de pestaña
   }
-  return { geometria, aPdf, capaDeTexto, textoEscribible, medidasLinea, limpiar, blanquearFondos, romanos, formulario, ejecutar, IDIOMAS, crearHilo, pintar, limpiarLienzo };
+  return { geometria, aPdf, capaDeTexto, textoEscribible, medidasLinea, limpiar, blanquearFondos, romanos, formulario, ejecutar, IDIOMAS, crearHilo, pintar, limpiarLienzo, huecos, bloquesDeHueco, segundaLectura };
 })();
 if (typeof module !== "undefined") module.exports = Ocr;

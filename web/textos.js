@@ -3172,3 +3172,61 @@ Object.assign(TEXTOS.pt, {
   qmFoto: "Esta página está digitalizada: o que se vê faz parte da fotografia e não se pode tirar à parte.",
   qmAquiNada: "Aí não há nada que se possa tirar."
 });
+
+// 0.13: mejorar las letras de las imágenes (mejorarimg.js)
+Object.assign(TEXTOS.es, {
+  miTitulo: "Mejorar las letras de las imágenes",
+  miAyuda: "Para PDF con el texto pegado como imagen que se ve a escalones o borroso al acercarlo. Rehace esas imágenes con más resolución y los bordes limpios, sin cambiar ninguna letra. Las fotos y lo que ya se ve bien se quedan igual. Funciona sin internet.",
+  miBoton: "Mejorar las letras",
+  miNada: "No hay imágenes con letras que mejorar: o ya se ven bien o son fotos.",
+  miHecho: "{0} imágenes mejoradas. El PDF ha pasado de {1} a {2}. Guárdalo para conservar el cambio.",
+  miHecho1: "1 imagen mejorada. El PDF ha pasado de {1} a {2}. Guárdalo para conservar el cambio."
+});
+Object.assign(TEXTOS.en, {
+  miTitulo: "Sharpen text in images",
+  miAyuda: "For PDFs whose text is pasted in as a picture and looks jagged or blurry when you zoom in. It rebuilds those pictures at a higher resolution with clean edges, without changing a single letter. Photos and anything already sharp stay as they are. Works offline.",
+  miBoton: "Sharpen text",
+  miNada: "There are no images with text to sharpen: they already look good or they are photos.",
+  miHecho: "{0} images sharpened. The PDF went from {1} to {2}. Save it to keep the change.",
+  miHecho1: "1 image sharpened. The PDF went from {1} to {2}. Save it to keep the change."
+});
+Object.assign(TEXTOS.fr, {
+  miTitulo: "Améliorer le texte des images",
+  miAyuda: "Pour les PDF dont le texte est collé en image et paraît crénelé ou flou quand on zoome. Ces images sont refaites en meilleure résolution, avec des contours nets, sans changer une seule lettre. Les photos et ce qui est déjà net ne changent pas. Fonctionne sans internet.",
+  miBoton: "Améliorer le texte",
+  miNada: "Aucune image avec du texte à améliorer : elles sont déjà nettes ou ce sont des photos.",
+  miHecho: "{0} images améliorées. Le PDF est passé de {1} à {2}. Enregistre-le pour garder le changement.",
+  miHecho1: "1 image améliorée. Le PDF est passé de {1} à {2}. Enregistre-le pour garder le changement."
+});
+Object.assign(TEXTOS.ca, {
+  miTitulo: "Millora les lletres de les imatges",
+  miAyuda: "Per a PDF amb el text enganxat com a imatge que es veu esglaonat o borrós quan l’amplies. Refà aquestes imatges amb més resolució i les vores netes, sense canviar cap lletra. Les fotos i el que ja es veu bé es queden igual. Funciona sense internet.",
+  miBoton: "Millora les lletres",
+  miNada: "No hi ha imatges amb lletres per millorar: o ja es veuen bé o són fotos.",
+  miHecho: "{0} imatges millorades. El PDF ha passat de {1} a {2}. Desa’l per conservar el canvi.",
+  miHecho1: "1 imatge millorada. El PDF ha passat de {1} a {2}. Desa’l per conservar el canvi."
+});
+Object.assign(TEXTOS.de, {
+  miTitulo: "Schrift in Bildern verbessern",
+  miAyuda: "Für PDFs, deren Text als Bild eingefügt ist und beim Vergrößern stufig oder unscharf aussieht. Diese Bilder werden mit höherer Auflösung und sauberen Kanten neu erstellt, ohne einen einzigen Buchstaben zu ändern. Fotos und alles, was schon scharf ist, bleiben unverändert. Funktioniert ohne Internet.",
+  miBoton: "Schrift verbessern",
+  miNada: "Keine Bilder mit Schrift zum Verbessern: Sie sind schon scharf oder es sind Fotos.",
+  miHecho: "{0} Bilder verbessert. Die PDF-Größe hat sich von {1} auf {2} geändert. Speichere sie, um die Änderung zu behalten.",
+  miHecho1: "1 Bild verbessert. Die PDF-Größe hat sich von {1} auf {2} geändert. Speichere sie, um die Änderung zu behalten."
+});
+Object.assign(TEXTOS.it, {
+  miTitulo: "Migliora le lettere nelle immagini",
+  miAyuda: "Per i PDF con il testo incollato come immagine che ingrandendo appare seghettato o sfocato. Rifà quelle immagini con più risoluzione e bordi puliti, senza cambiare nemmeno una lettera. Le foto e ciò che si vede già bene restano uguali. Funziona senza internet.",
+  miBoton: "Migliora le lettere",
+  miNada: "Non ci sono immagini con lettere da migliorare: si vedono già bene o sono foto.",
+  miHecho: "{0} immagini migliorate. Il PDF è passato da {1} a {2}. Salvalo per conservare la modifica.",
+  miHecho1: "1 immagine migliorata. Il PDF è passato da {1} a {2}. Salvalo per conservare la modifica."
+});
+Object.assign(TEXTOS.pt, {
+  miTitulo: "Melhorar as letras das imagens",
+  miAyuda: "Para PDF com o texto colado como imagem que aparece aos degraus ou desfocado ao ampliar. Refaz essas imagens com mais resolução e contornos limpos, sem mudar nenhuma letra. As fotos e o que já se vê bem ficam iguais. Funciona sem internet.",
+  miBoton: "Melhorar as letras",
+  miNada: "Não há imagens com letras para melhorar: ou já se veem bem ou são fotos.",
+  miHecho: "{0} imagens melhoradas. O PDF passou de {1} para {2}. Guarda-o para manter a alteração.",
+  miHecho1: "1 imagem melhorada. O PDF passou de {1} para {2}. Guarda-o para manter a alteração."
+});

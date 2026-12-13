@@ -113,6 +113,8 @@ const ICO = (() => {
       `<rect x="18" y="30" width="12" height="12" rx="3" fill="${AC}" stroke="${G}" stroke-width="3"/><path d="M19,12 H28 M25,9 L28,12 L25,15 M37,20 L28,30 M28,25 V30 H33" fill="none" stroke="${G}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`),
     // quitar marcas: la hoja con la marca de agua, tachada
     quitarmarca: svg48(`<rect x="7" y="5" width="28" height="38" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><path d="M12,34 L30,14" stroke="${C}" stroke-width="7" stroke-linecap="round"/><circle cx="34" cy="34" r="10" fill="${AC}"/><path d="M30,30 L38,38 M38,30 L30,38" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round"/>`),
+    // mejorar las letras de las imágenes: una «A» dentro de una foto, con un destello
+    mejorarimg: svg48(`<rect x="5" y="9" width="32" height="32" rx="4" fill="#FFFFFF" stroke="${G}" stroke-width="3.4"/><path d="M13,34 L21,16 L29,34 M16,28 H26" fill="none" stroke="${AC}" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M38,2 L40.4,8.6 L47,11 L40.4,13.4 L38,20 L35.6,13.4 L29,11 L35.6,8.6 Z" fill="${C}" stroke="${G}" stroke-width="1.6" stroke-linejoin="round"/>`),
     quitaranot: svg48(`<g transform="rotate(-45 24 24)"><rect x="9" y="15" width="30" height="18" rx="4" fill="${C}" stroke="${G}" stroke-width="3.2"/><path d="M22,15 V33" stroke="${G}" stroke-width="3"/></g>` + l(8, 42, 40, AC, 3.4))
   };
 })();
@@ -1111,6 +1113,7 @@ const HERRAMIENTAS = {
   tablas: { grupo: "convertir", ic: "tabla", nom: "tbTitulo", vista: "tablas" },
   pdfa: { grupo: "convertir", ic: "pdfa", nom: "paTitulo", vista: "pdfa" },
   ocr: { grupo: "convertir", ic: "ocr", nom: "ocTitulo", vista: "ocr" },
+  mejorarimg: { grupo: "convertir", ic: "mejorarimg", nom: "miTitulo", vista: "mejorarimg" },
   gris: { grupo: "convertir", ic: "ver", nom: "cvGris", el: "cv-gris" },
   colorletra: { grupo: "convertir", ic: "colorletra", nom: "clTitulo", vista: "colorletra" },
   comprimir: { grupo: "convertir", ic: "convertir", nom: "cvComprimir", vista: "comprimir" },

@@ -174,7 +174,7 @@ function pedirDestino(prev, sugerido) {
     else if (/^(https?:\/\/|www\.)\S+$/i.test(s)) valores.web = s;
   }
   return new Promise(res => {
-    const caja = $("caja-dialogo");
+    const caja = $("caja-dialogo"); caja.className = "caja";
     caja.innerHTML = `<h2>${eh(t(prev ? "enlEditar" : "enlNuevo"))}</h2>` +
       `<div class="cen-est enl-tipos" role="group">` + ["web", "correo", "pagina"].map(k => `<button type="button" data-tipo="${k}">${eh(t("enlT_" + k))}</button>`).join("") + `</div>` +
       `<input class="texto" id="enl-valor"><p class="nota error" id="enl-error" hidden></p>` +
@@ -388,7 +388,7 @@ async function buscarDirecciones() {
   finally { ocupadoEn = false; ocupado(false); }
   if (!hayTexto) { aviso(t("enlSinTexto")); return; }
   if (!nuevos.length) { aviso(t("enlNingunaDir")); return; }
-  const r = await dialogo({ titulo: t("enlBuscar"), texto: t("enlEncontradas", nuevos.length) + "\n\n" + nuevos.slice(0, 6).map(n => "• " + n.url.replace(/^mailto:/i, "")).join("\n") + (nuevos.length > 6 ? "\n…" : ""),
+  const r = await dialogo({ lista: true, titulo: t("enlBuscar"), texto: t("enlEncontradas", nuevos.length) + "\n\n" + nuevos.slice(0, 6).map(n => "• " + n.url.replace(/^mailto:/i, "")).join("\n") + (nuevos.length > 6 ? "\n…" : ""),
     botones: [{ texto: t("cancelar"), valor: null }, { texto: t("enlCrear"), valor: "ok", clase: "primario" }] });
   if (r.boton !== "ok") return;
   if (await cambiar((d, L) => nuevos.forEach(n => escribirEnlace(d, L, n.pag, [[n.c.x, n.c.y, n.c.w, n.c.h]], { tipo: /^mailto:/i.test(n.url) ? "correo" : "web", url: n.url }, true)))) aviso(t("enlCreados", nuevos.length));

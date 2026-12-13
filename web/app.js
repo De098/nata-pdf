@@ -181,8 +181,8 @@ let cierraDialogo = null;
 function dialogo(o) {
   return new Promise(res => {
     const caja = $("caja-dialogo");
-    caja.classList.toggle("conf-borrar", !!o.borrar);   // ventana de «¿Seguro que quieres borrarlo?» (confirmarBorrar)
-    caja.classList.toggle("centrado", !!o.centrado);   // título y texto en medio (avisarTarda)
+    // «mensaje»: la forma común de todas las preguntas y avisos (estilo.css). conf-borrar: con papelera y Borrar en rojo. lista: el texto a la izquierda
+    caja.className = "caja mensaje" + (o.borrar ? " conf-borrar" : "") + (o.lista ? " con-lista" : "");
     caja.innerHTML = (o.borrar ? ic("borrar", "cb-ico") : "") + `<h2>${eh(o.titulo)}</h2>` +
       (o.imagen ? `<span class="cb-mini"><img alt="" src="${eh(o.imagen)}"></span>` : "") +
       (o.fuerte ? `<p class="cb-que">${eh(o.fuerte)}</p>` : "") + (o.texto ? `<p class="nota">${eh(o.texto)}</p>` : "") +

@@ -359,7 +359,7 @@ function pedirEscala() {
   mirarDoc();
   const e = aj.escala;
   let elegido = e.tipo;
-  const caja = $("caja-dialogo");
+  const caja = $("caja-dialogo"); caja.className = "caja";
   const opc = (k, tit, ayuda) => `<button type="button" class="med-esc" data-e="${k}"><b>${eh(tit)}</b><br><span class="suave">${eh(ayuda)}</span></button>`;
   caja.innerHTML = `<h2>${eh(t("meEscala"))}</h2>` +
     (hayEscalaPdf() ? `<div class="campo"><label class="calarma"><span>${eh(t("meUsarPdf"))}</span><input type="checkbox" role="switch" id="med-usarpdf"${usarPdf ? " checked" : ""}></label></div>` +
@@ -404,7 +404,7 @@ function pedirEscala() {
 function pedirCalibrar(pag, pts) {
   const largo = geom(pag, pts).largo;
   if (!(largo > 0)) return;
-  const caja = $("caja-dialogo");
+  const caja = $("caja-dialogo"); caja.className = "caja mensaje";
   caja.innerHTML = `<h2>${eh(t("meCalTitulo"))}</h2><p class="nota">${eh(t("meCalTexto"))}</p>` +
     `<div class="med-cal-fila"><input class="texto" id="med-cal" type="number" min="0" step="any" inputmode="decimal">` +
     `<select id="med-cal-u" aria-label="${eh(t("meUnidad"))}">${Object.keys(UNIDADES).map(u => `<option value="${u}"${u === aj.unidad ? " selected" : ""}>${u}</option>`).join("")}</select></div>` +

@@ -478,7 +478,7 @@ async function buscarEnBlanco() {
 // ---------------------------------------------------------------- caja de diálogo con contenido propio (móvil y botones de Organizar)
 /** Abre la caja de abajo con un título y un contenido que rellena «rellenar(contenedor, cerrar)». Devuelve la función que la cierra. */
 function abrirCaja(titulo, rellenar) {
-  const caja = $("caja-dialogo");
+  const caja = $("caja-dialogo"); caja.className = "caja";
   caja.innerHTML = `<h2>${eh(titulo)}</h2><div id="caja-cont" class="caja-cont"></div><div class="botones"><button id="caja-cerrar">${eh(t("cerrar"))}</button></div>`;
   const cerrar = () => { $("dialogo").hidden = true; cierraDialogo = null; };
   $("caja-cerrar").onclick = cerrar;

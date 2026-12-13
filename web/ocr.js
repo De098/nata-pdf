@@ -49,6 +49,8 @@ const Ocr = (() => {
     for (const ch of s) if (set.has(ch.codePointAt(0)) && ch.codePointAt(0) >= 32) r += ch;
     return r.trim();
   }
+  /** El número romano II leído con eles («Il Plan», «ll Plan»): en español e inglés no hay ninguna palabra suelta así. */
+  const romanos = s => String(s).replace(/(?<![\p{L}\p{N}'’])(?:Il|lI|ll)(?![\p{L}\p{N}'’])/gu, "II");
   /** Altura del texto de una línea (en píxeles) y su línea base en el punto x (en píxeles). */
   function medidasLinea(ln) {
     const bb = ln.bbox, rh = ln.rowAttributes && ln.rowAttributes.rowHeight;
@@ -100,7 +102,7 @@ const Ocr = (() => {
       // de los espacios sueltos y solo mira el hueco, se deja siempre un hueco mínimo: la palabra acaba un pelín antes si hace falta
       const hueco = HUECO_MIN * tam * ex1;   // píxeles
       const van = (ln.words || []).filter(w => w.confidence >= CONF_MIN && w.bbox.x1 > w.bbox.x0)
-        .map(w => ({ txt: textoEscribible(set, w.text), x0: w.bbox.x0, x1: w.bbox.x1 })).filter(w => w.txt);
+        .map(w => ({ txt: textoEscribible(set, romanos(w.text)), x0: w.bbox.x0, x1: w.bbox.x1 })).filter(w => w.txt);
       van.forEach((w, k) => {
         const sig = van[k + 1];
         // a veces Tesseract da un recuadro que abarca también las palabras siguientes: nunca más allá de donde empieza la próxima
@@ -112,6 +114,114 @@ const Ocr = (() => {
     ops.push(L.endText(), L.popGraphicsState());
     if (n) pagina.pushOperators(...ops);
     return n;
+  }
+
+  // ---------------------------------------------------------------- limpiar la imagen que ve el OCR (puro)
+  /**
+   * Tesseract lee las barras de las gráficas como letras («MINI INS IS…») y se salta muchas celdas oscuras con letra clara. Aquí las
+   * zonas macizas oscuras se pasan a negativo: las barras quedan en blanco y la letra clara, en negro. Solo es para reconocer: la
+   * página no se toca. g: grises (an × al) a ≈300 ppp. Devuelve otra matriz, o null si no hay nada que cambiar.
+   */
+  function limpiar(g, an, al) {
+    const N = an * al, R = 4, LADO = 2 * R + 1, OSC = 140, LARGO = 130, ALTO_HUECO = 120, F = R + 2, BARRA = 34, BLANCO = 256;
+    const W1 = an + 1, I = new Uint32Array(W1 * (al + 1));
+    for (let y = 0; y < al; y++) for (let x = 0, f = 0; x < an; x++) { if (g[y * an + x] < OSC) f++; I[(y + 1) * W1 + x + 1] = I[y * W1 + x + 1] + f; }
+    // 1) corazón de las zonas macizas: puntos con todo el cuadro de alrededor oscuro (un trazo de letra normal no llega)
+    const est = new Uint8Array(N); let hay = false;
+    for (let y = R; y < al - R; y++) for (let x = R; x < an - R; x++) {
+      const a = (y - R) * W1 + x - R, b = (y + R + 1) * W1 + x - R;
+      if (I[b + LADO] - I[b] - I[a + LADO] + I[a] === LADO * LADO) { est[y * an + x] = 1; hay = true; }
+    }
+    if (!hay) return null;
+    const pila = new Int32Array(N), base = new Int16Array(N).fill(-1);
+    /** Recorre la mancha de puntos con est === de que sale de s (los deja en «a»). Quedan en pila[0..n). */
+    const mancha = (s, de, a) => {
+      let n = 1, x0 = an, x1 = 0, y0 = al, y1 = 0; pila[0] = s; est[s] = a;
+      for (let k = 0; k < n; k++) {
+        const p = pila[k], x = p % an, y = (p - x) / an;
+        if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+        if (x > 0 && est[p - 1] === de) { est[p - 1] = a; pila[n++] = p - 1; }
+        if (x < an - 1 && est[p + 1] === de) { est[p + 1] = a; pila[n++] = p + 1; }
+        if (y > 0 && est[p - an] === de) { est[p - an] = a; pila[n++] = p - an; }
+        if (y < al - 1 && est[p + an] === de) { est[p + an] = a; pila[n++] = p + an; }
+      }
+      return { n, x0, x1, y0, y1 };
+    };
+    let alguna = false;
+    for (let s = 0; s < N; s++) if (est[s] === 1) {
+      const m = mancha(s, 1, 2);
+      const ancho = m.x1 - m.x0 + LADO, alto = m.y1 - m.y0 + LADO;
+      if (Math.max(ancho, alto) < LARGO && !(ancho >= 50 && ancho > alto * 2)) continue;   // trazo de un título grande (las barras cortas de gráfica sí)
+      let suma = 0; for (let k = 0; k < m.n; k++) suma += g[pila[k]];
+      const b = alto < BARRA ? BLANCO : Math.round(suma / m.n);   // en una barra tan baja no cabe letra: se borra entera
+      for (let k = 0; k < m.n; k++) base[pila[k]] = b;
+      alguna = true;
+    }
+    if (!alguna) return null;
+    // 2) se ensancha hasta el borde real de la zona (en cada dirección, a los dos lados)
+    const ensanchar = (ini, paso, n) => {
+      for (let k = 0, b = -1, d = 0, p = ini; k < n; k++, p += paso) { if (base[p] >= 0) { b = base[p]; d = F; est[p] = 2; } else if (d > 0) { d--; pila[k] = b; est[p] = 3; } else est[p] = 0; }
+      for (let k = n - 1, b = -1, d = 0, p = ini + paso * (n - 1); k >= 0; k--, p -= paso) { if (est[p] === 2) { b = base[p]; d = F; } else if (d > 0) { d--; base[p] = b; } else if (est[p] === 3) base[p] = pila[k]; }
+    };
+    for (let y = 0; y < al; y++) ensanchar(y * an, 1, an);
+    for (let x = 0; x < an; x++) ensanchar(x, an, al);
+    // 3) huecos encerrados en la zona (las letras claras y lo que las rodea); uno muy alto es el interior de un marco: no se toca
+    for (let p = 0; p < N; p++) est[p] = base[p] >= 0 ? 9 : 0;
+    for (let s = 0; s < N; s++) if (est[s] === 0) {
+      const m = mancha(s, 0, 1);
+      if (m.y1 - m.y0 >= ALTO_HUECO || !m.x0 || !m.y0 || m.x1 === an - 1 || m.y1 === al - 1) continue;
+      const b = base[s - 1]; for (let k = 0; k < m.n; k++) base[pila[k]] = b;
+    }
+    // 4) el borde que da a lo de fuera ya es papel: en negativo quedaría una raya alrededor, que el OCR lee como letras
+    const orilla = (ini, paso, n, de, a) => {
+      for (const s of [1, -1]) for (let k = 0, d = 0, p = s > 0 ? ini : ini + paso * (n - 1); k < n; k++, p += paso * s) {
+        if (est[p] === de || (de === 5 && est[p] === 6)) d = F - R + 2; else if (d > 0) { d--; if (est[p] === 7) est[p] = a; }
+      }
+    };
+    for (let p = 0; p < N; p++) est[p] = base[p] >= 0 ? 7 : 5;
+    for (let y = 0; y < al; y++) orilla(y * an, 1, an, 5, 6);
+    for (let x = 0; x < an; x++) orilla(x, an, al, 5, 8);
+    const r = new Uint8Array(g);
+    for (let p = 0; p < N; p++) if (base[p] === BLANCO || est[p] === 6 || est[p] === 8) r[p] = 255;
+    else if (base[p] >= 0) r[p] = 255 - Math.min(255, Math.max(0, Math.round((g[p] - base[p]) * 255 / (255 - base[p]))));
+    return r;
+  }
+  /**
+   * Blanquea los fondos grises claros y lisos (filas de tabla, recuadros): con parte de la página en gris, Tesseract a veces toma el
+   * recuadro entero por una mancha y se salta su letra. Solo cuenta como fondo lo que llena un cuadro de 9 × 9: la letra gris clara
+   * sobre blanco no se toca. Cambia r y devuelve si ha cambiado algo.
+   */
+  function blanquearFondos(r, an, al) {
+    const N = an * al, LADO = 9, ANCHO = 16, MIN = 190, MAX = 251;
+    const f = new Uint8Array(N), col = new Uint16Array(an); let hay = false;
+    for (let y = 0; y < al; y++) for (let x = 0, fila = 0; x < an; x++) {
+      const p = y * an + x, v = r[p];
+      col[x] = v >= MIN && v <= MAX ? col[x] + 1 : 0;
+      fila = col[x] >= LADO ? fila + 1 : 0;
+      if (fila >= LADO) { f[p - 4 * an - 4] = r[p - 4 * an - 4]; hay = true; }
+    }
+    if (!hay) return false;
+    // el tono del fondo se lleva a los puntos de al lado (entre letra y letra), en horizontal y en vertical
+    const llevar = (ini, paso, n) => {
+      for (const s of [1, -1]) for (let k = 0, b = 0, d = 0, p = s > 0 ? ini : ini + paso * (n - 1); k < n; k++, p += paso * s) {
+        if (f[p] && f[p] !== b) { b = f[p]; d = ANCHO; } else if (f[p]) d = Math.max(d - 1, f[p] === r[p] ? ANCHO : 0); else if (d > 0) { d--; f[p] = b; }
+      }
+    };
+    for (let y = 0; y < al; y++) llevar(y * an, 1, an);
+    for (let x = 0; x < an; x++) llevar(x, an, al);
+    for (let p = 0; p < N; p++) if (f[p]) r[p] = Math.min(255, Math.round(r[p] * 255 / f[p]));
+    return true;
+  }
+  /** Pasa limpiar() y blanquearFondos() al lienzo ya pintado. Si falta memoria o algo falla, se reconoce la página tal cual. */
+  function limpiarLienzo(cx, an, al) {
+    try {
+      const im = cx.getImageData(0, 0, an, al), d = im.data, g = new Uint8Array(an * al);
+      for (let p = 0, q = 0; p < g.length; p++, q += 4) g[p] = (d[q] * 77 + d[q + 1] * 150 + d[q + 2] * 29) >> 8;
+      const neg = limpiar(g, an, al), r = neg || g;
+      if (!blanquearFondos(r, an, al) && !neg) return;
+      for (let p = 0, q = 0; p < r.length; p++, q += 4) d[q] = d[q + 1] = d[q + 2] = r[p];
+      cx.putImageData(im, 0, 0);
+    } catch (e) { /* se queda como estaba */ }
   }
 
   // ---------------------------------------------------------------- Tesseract.js (carga local, sin red)
@@ -170,6 +280,7 @@ const Ocr = (() => {
     try {
       const cx = cv.getContext("2d", { alpha: false });
       await p.render({ canvasContext: cx, viewport: v, background: "#fff", annotationMode: 0 }).promise;
+      limpiarLienzo(cx, cv.width, cv.height);
       const blob = await aBlob(cv, "image/png");
       return { blob, px: cv.width, py: cv.height };
     } finally { cv.width = cv.height = 0; }
@@ -237,7 +348,7 @@ const Ocr = (() => {
           const r = await hilo.recognize(im.blob, {}, { text: true, blocks: true });
           const g = geometria(p.view, p.rotate);
           const n = capaDeTexto(L, pdfPaginas[i], fuente, set, g, im.px, im.py, r.data.blocks);
-          if (n) { hechas.push(i); palabras += n; textos.push(t("cvPagTxt", i + 1) + "\n\n" + (r.data.text || "").trim()); }
+          if (n) { hechas.push(i); palabras += n; textos.push(t("cvPagTxt", i + 1) + "\n\n" + romanos(r.data.text || "").trim()); }
         } finally { p.cleanup(); }
       }
       if (!hechas.length) { ocupado(false); aviso(saltadas ? t("ocTodasConTexto") : t("ocNadaReconocido")); return; }
@@ -268,6 +379,6 @@ const Ocr = (() => {
     }
     if (abrir) await abrirDocumento(abrir.ref, abrir.nombre);   // ya sin nada en marcha: si no, no dejaría cambiar de pestaña
   }
-  return { geometria, aPdf, capaDeTexto, textoEscribible, medidasLinea, formulario, ejecutar, IDIOMAS };
+  return { geometria, aPdf, capaDeTexto, textoEscribible, medidasLinea, limpiar, blanquearFondos, romanos, formulario, ejecutar, IDIOMAS };
 })();
 if (typeof module !== "undefined") module.exports = Ocr;

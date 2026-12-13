@@ -262,7 +262,8 @@ const Ocr = (() => {
     // quedaba en «Página 1 de 1» sin decir nada
     const fallo = new Promise((_, mal) => { o.errorHandler = e => mal(new Error("tesseract: " + e)); });
     const h = await Promise.race([Tesseract.createWorker(idiomas.split("+"), 1, o), fallo]);
-    await h.setParameters({ user_defined_dpi: String(PPP) });
+    // PSM 3 (automático): con el de por defecto de tesseract.js (un solo bloque) las tablas y las diapositivas con varias zonas salían casi vacías
+    await h.setParameters({ user_defined_dpi: String(PPP), tessedit_pageseg_mode: "3" });
     return h;
   }
 
@@ -379,6 +380,6 @@ const Ocr = (() => {
     }
     if (abrir) await abrirDocumento(abrir.ref, abrir.nombre);   // ya sin nada en marcha: si no, no dejaría cambiar de pestaña
   }
-  return { geometria, aPdf, capaDeTexto, textoEscribible, medidasLinea, limpiar, blanquearFondos, romanos, formulario, ejecutar, IDIOMAS };
+  return { geometria, aPdf, capaDeTexto, textoEscribible, medidasLinea, limpiar, blanquearFondos, romanos, formulario, ejecutar, IDIOMAS, crearHilo, pintar, limpiarLienzo };
 })();
 if (typeof module !== "undefined") module.exports = Ocr;

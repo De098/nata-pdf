@@ -189,9 +189,9 @@ const nombreBase = () => ((doc && doc.nombre) || "documento").replace(/\.(pdf|jp
 const marcadas = () => Array.from(selOrg).sort((a, b) => a - b);
 // «Trabajando…» oscurece toda la pantalla: si el cambio acaba enseguida, ese destello era un parpadeo más. Solo sale si tarda
 // más de medio segundo (mientras, ocupadoOrg ya impide hacer otra cosa a la vez).
-let relojOcupado = 0;
+let relojOcupado = 0, esperaComun = false;   // esperaComun: hay una espera en marcha, aunque el recuadro aún no haya salido
 function ocupado(si) {
-  ocupadoOrg = si;
+  ocupadoOrg = si; esperaComun = !!si;
   clearTimeout(relojOcupado);
   const sp = $("cargando").firstElementChild;
   if (!si) { $("cargando").hidden = true; if (sp) sp.textContent = t("cargando"); return; }

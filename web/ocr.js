@@ -194,7 +194,7 @@ const Ocr = (() => {
 
   /** Reconoce el documento abierto y guarda «nombre_ocr.pdf». o: {idioma, saltar, paginas:[índices desde 0]}.
    *  Mientras tanto sale el recuadro de espera común de la app («Página X de Y», el mismo de «Mejorar las letras de las imágenes»):
-   *  no tiene botón ni se cierra al pulsar fuera, Escape o atrás; si no gusta el resultado, se usa Deshacer. */
+   *  no tiene botón ni se cierra al pulsar fuera, Escape o atrás; el resultado se guarda en un archivo aparte y el original no se toca. */
   async function ejecutar(o) {
     if (!Visor.abierto() || !esPdf || ocupadoCv || ocupadoOrg) return;
     ocupadoCv = true; ocupado(true);

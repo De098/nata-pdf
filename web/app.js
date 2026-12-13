@@ -387,6 +387,7 @@ function irAInicioPestana() {
 let atrasSalir = 0;   // Android: hora del primer «atrás» en el inicio (hace falta otro seguido para salir)
 window.atras = function () {
   if (!$("cargando").hidden) return true;   // abriendo un documento: atrás no hace nada hasta que termine (si no, se mezclaría con la apertura)
+  if (esperaComun && !cierraDialogo) return true;   // organizar.js: medio segundo en que la espera ya ha empezado y el recuadro aún no se ve
   if (Presentacion.abierta()) { Presentacion.cerrar(); return true; }
   if (Lectura.abierta()) { Lectura.cerrar(); return true; }
   if (cierraMenu) { cerrarMenu(); return true; }

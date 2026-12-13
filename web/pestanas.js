@@ -321,7 +321,7 @@ function pintarPestanas() {
   nav.innerHTML = `<button class="pt pt-ini${pestActiva === null ? " este" : ""}" data-inicio="1">${ic("inicio")}<span class="pt-n">${eh(t("o_inicio"))}</span></button>` +
     `<div class="pt-lista">${pests.map(hoja).join("")}</div>` +
     `<button class="pt-mas" data-abrir="1" title="${eh(t("abrirArchivo"))}">＋ ${eh(t("pestAbrir"))}</button>` +
-    (Plataforma.hayVentanas() ? `<button class="pt-mas" data-ventana="1" title="Ctrl+N">${eh(t("ventanaOtra"))}</button>` : "") + `<span class="pt-sp"></span>` +
+    `<span class="pt-sp"></span>` +
     `<button class="pt-buscar" data-paleta="1">${eh(t("pestBuscar"))}<kbd>${/Mac/.test(navigator.platform) ? "⌘K" : "Ctrl+K"}</kbd></button>`;
   const l2 = nav.querySelector(".pt-lista");
   l2.scrollLeft = scroll;
@@ -388,7 +388,6 @@ function enlazarPestanas() {
     const x = e.target.closest("[data-cerrar]");
     if (x) { cerrarPestana(x.dataset.cerrar); return; }
     if (e.target.closest("[data-abrir]")) { elegirYAbrir(); return; }
-    if (e.target.closest("[data-ventana]")) { otraVentana(); return; }
     if (e.target.closest("[data-paleta]")) { abrirPaleta(); return; }
     if (e.target.closest("[data-inicio]")) { if (pestActiva !== null && pantallaActiva() === "visor") irAInicioPestana(); else activarPestana(null); return; }   // como la flecha de atrás: «adelante» vuelve al PDF
     const pt = e.target.closest(".pt[data-id]");

@@ -785,6 +785,7 @@ del.cmp-menos { background: rgba(192,28,40,.2); text-decoration: line-through; b
 .enl-tipos button { flex: 1; }
 #enl-valor { width: 100%; box-sizing: border-box; margin-bottom: 10px; }
 #caja-dialogo p.nota { white-space: pre-line; }
+#caja-dialogo.centrado :is(h2, p.nota) { text-align: center; text-wrap: balance; }
 
 /* Medir: medidas a la vista sobre la página, opciones y ventanas de escala (medir.js) */
 .med-capa { position: absolute; z-index: 5; pointer-events: none; }

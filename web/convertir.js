@@ -46,9 +46,9 @@ function textoTarda(seg) {
 async function avisarTarda(tipo, n, titulo, clave, cuantos) {
   const seg = calcularTarda(tipo, n);
   if (seg <= AVISO_TARDA) return true;
-  const texto = t(clave, cuantos) + " " + t("tdCalculo", textoTarda(seg)) + " " + t(Plataforma.nombre === "android" ? "tdMovil" : "tdPc");
+  const texto = t(clave, cuantos) + " " + t("tdCalculo", textoTarda(seg)) + "\n" + t(Plataforma.nombre === "android" ? "tdMovil" : "tdPc");
   ocupado(false);
-  const r = await dialogo({ titulo, texto, botones: [{ texto: t("cancelar"), valor: null }, { texto: t("tdEmpezar"), valor: "ok", clase: "primario" }] });
+  const r = await dialogo({ titulo, texto, centrado: true, botones: [{ texto: t("cancelar"), valor: null }, { texto: t("tdEmpezar"), valor: "ok", clase: "primario" }] });
   if (r.boton !== "ok") return false;
   ocupado(true);
   return true;

@@ -16,7 +16,7 @@ Las herramientas (organizar, anotar, firmar y rellenar, convertir) llegarán en 
   - `web/vendor/utif/`: [UTIF.js](https://github.com/photopea/UTIF.js) (lectura de TIFF), MIT, con su `LICENSE.txt`.
   - `web/vendor/forge/`: [node-forge](https://github.com/digitalbazaar/forge) 1.4.4 (certificados .p12 y firma digital), BSD-3-Clause, con su `LICENSE`.
   - `web/vendor/pako/`: [pako](https://github.com/nodeca/pako) 2.1.0, solo `pako_inflate` (TIFF con Deflate), MIT y Zlib, con su `LICENSE.txt`.
-  - `web/vendor/tesseract/`: [Tesseract.js](https://github.com/naptha/tesseract.js) 7.0.0 con [tesseract.js-core](https://github.com/naptha/tesseract.js-core) (núcleo wasm normal y SIMD) y los modelos de español ([tessdata_best](https://github.com/tesseract-ocr/tessdata_best), en enteros) e inglés ([tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast)) (reconocer texto sin internet), Apache-2.0, con sus `LICENSE`.
+  - `web/vendor/tesseract/`: [Tesseract.js](https://github.com/naptha/tesseract.js) 7.0.0 con [tesseract.js-core](https://github.com/naptha/tesseract.js-core) (núcleo wasm normal y SIMD) y los modelos de español ([tessdata_best](https://github.com/tesseract-ocr/tessdata_best), en enteros, y tessdata_fast) e inglés ([tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast)) (reconocer texto sin internet), Apache-2.0, con sus `LICENSE`.
   - Fuente Nunito (SIL OFL 1.1): `web/nunito-LICENCIA.txt`.
 - `android/`: proyecto Gradle (Kotlin, WebView, sin AndroidX ni permiso de internet). Los assets salen de `../web`.
 - `pc/`: Tauri 2 (`pc/src-tauri`), con `frontendDist = ../../web`.

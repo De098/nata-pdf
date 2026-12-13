@@ -1,7 +1,7 @@
 // Nata PDF: «Reconocer texto (OCR)». Convierte un PDF escaneado (o con páginas que son imágenes) en un PDF con texto que se puede
 // buscar, seleccionar y copiar: el mismo documento, con las mismas imágenes, más una capa de texto invisible (modo de dibujo 3)
 // colocada encima de cada palabra, como hacen ocrmypdf o Stirling PDF. Todo sin internet: el reconocimiento lo hace Tesseract.js
-// (vendor/tesseract/, Apache-2.0) con los modelos de español (tessdata_best en enteros) e inglés (tessdata_fast) copiados en local.
+// (vendor/tesseract/, Apache-2.0) con los modelos de español (spa: tessdata_best en enteros; spr: tessdata_fast) e inglés (tessdata_fast) copiados en local.
 // Va en la bandeja «Convertir» (vista «ocr»). Se guarda como un PDF nuevo («_ocr.pdf»), igual que «Pasar a PDF/A».
 // Cómo funciona: cada página se pinta con pdf.js (≈300 ppp, con tope para no agotar la memoria del móvil), Tesseract devuelve las
 // palabras con su recuadro en píxeles, y aquí se pasan a puntos del PDF (con el giro de la página y su CropBox, que pdf.js da en
@@ -320,7 +320,9 @@ const Ocr = (() => {
     // si no puede cargar el modelo, Tesseract solo lo cuenta por errorHandler y createWorker no termina nunca: el recuadro se
     // quedaba en «Página 1 de 1» sin decir nada
     const fallo = new Promise((_, mal) => { o.errorHandler = e => mal(new Error("tesseract: " + e)); });
-    const h = await Promise.race([Tesseract.createWorker(idiomas.split("+"), 1, o), fallo]);
+    // el español va con dos modelos: cada uno duda justo donde el otro acierta (el preciso lee «REIG» por «RFIG»; el rápido, «123» por
+    // «T23»), y Tesseract se queda en cada palabra con la lectura más segura
+    const h = await Promise.race([Tesseract.createWorker(idiomas.replace("spa", "spa+spr").split("+"), 1, o), fallo]);
     // PSM 3 (automático): con el de por defecto de tesseract.js (un solo bloque) las tablas y las diapositivas con varias zonas salían casi vacías
     await h.setParameters({ user_defined_dpi: String(PPP), tessedit_pageseg_mode: "3" });
     return h;

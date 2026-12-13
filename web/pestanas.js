@@ -142,8 +142,8 @@ async function aVentanaNueva(id) {
 async function sacarPestana(id, hacer) {
   const p = pestanaPorId(id); if (!p || ocupadoPest || !Plataforma.hayVentanas()) return false;
   if (p.ref == null || p.nuevo || (id === pestActiva && doc && doc.nuevo)) { aviso(t("ventanaSinArchivo")); return false; }
-  const ref = p.ref, nombre = p.nombre;
   await cerrarPestana(id);
+  const ref = p.ref, nombre = p.nombre;   // después de cerrarla: si se han guardado los cambios, ahora es la copia
   if (pestanaPorId(id)) return false;   // ha cancelado (cambios sin guardar)
   try { await hacer(ref); }
   catch (e) { aviso(t("ventanaError")); abrirEnPestana(ref, nombre); return false; }
@@ -357,7 +357,18 @@ async function confirmarCerrarVentana() {
     const esActiva = !x.p || x.p.id === pestActiva;
     if (esActiva) { if (!(await guardarCambios())) return false; }
     else {   // pestaña de fondo: se guardan sus bytes sin activarla
-      try { await Plataforma.guardarArchivo(x.p.ref == null ? { nombre: x.p.nombre } : x.p.ref, await bytesCompactos(x.p.bytes)); x.p.sucio = false; if (x.p.hist) x.p.hist.guardado = x.p.bytes; }
+      try {
+        let b = x.p.esPdf ? await bytesCompactos(x.p.bytes) : x.p.bytes;
+        if (x.p.esPdf && x.p.proteccion) b = await Plataforma.cifrarPdf(b, opcionesCifrado(x.p.proteccion));   // si no, perdía la contraseña
+        const r = await guardarSinPisar(x.p.ref, x.p.nombre, b, x.p.esPdf ? "pdf" : partirNombre(x.p.nombre)[1].slice(1).toLowerCase().replace("jpeg", "jpg"));
+        if (!r) return false;
+        if (r.aparte) {
+          const rec = (await Plataforma.recientes()).find(y => y.ref === x.p.ref);
+          x.p.ref = r.ref; x.p.nombre = r.nombre; x.p.nuevo = false;
+          await Plataforma.anotarReciente(r.ref, { nombre: r.nombre, paginas: x.p.visor && x.p.visor.numPages || (rec ? rec.paginas : 1), tipo: x.p.tipo });
+        }
+        x.p.sucio = false; if (x.p.hist) x.p.hist.guardado = x.p.bytes;
+      }
       catch (e) { aviso(t("errGuardar")); return false; }
     }
   }

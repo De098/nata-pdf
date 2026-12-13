@@ -174,6 +174,22 @@ const Plataforma = (() => {
       descargarNavegador(nombreDeRuta(ref && ref.nombre ? ref.nombre : "documento.pdf"), bytes);
     },
 
+    /** PC: guarda un archivo nuevo en la carpeta de «ref», con el primer nombre libre de nombreN(1), nombreN(2)… Nunca escribe
+     *  encima de otro. Devuelve su ref, o null si ahí no se puede (móvil, navegador, carpeta de solo lectura…). */
+    async guardarAlLado(ref, nombreN, bytes) {
+      if (!tauri || typeof ref !== "string" || !/[\\/]/.test(ref)) return null;
+      const carpeta = ref.slice(0, ref.length - nombreDeRuta(ref).length);
+      try {
+        for (let n = 1; n < 1000; n++) {
+          const r = carpeta + nombreN(n);
+          if (await window.__TAURI__.fs.exists(r)) continue;
+          await window.__TAURI__.fs.writeFile(r, bytes, { createNew: true });
+          return r;
+        }
+      } catch (e) { /* no se puede escribir ahí: quien llama pregunta dónde */ }
+      return null;
+    },
+
     /** «Guardar como»: pide dónde y guarda (tipo: pdf, png, jpg, zip o txt; por defecto pdf). Devuelve la nueva ref (o null si se cancela). */
     async guardarComo(nombreSugerido, bytes, tipo = "pdf") {
       let [mime, ext, nombreFiltro] = TIPOS_SALIDA[tipo] || TIPOS_SALIDA.pdf;

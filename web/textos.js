@@ -3230,3 +3230,19 @@ Object.assign(TEXTOS.pt, {
   miHecho: "{0} imagens melhoradas. O PDF passou de {1} para {2}. Guarda-o para manter a alteração.",
   miHecho1: "1 imagem melhorada. O PDF passou de {1} para {2}. Guarda-o para manter a alteração."
 });
+
+// Guardar sin pisar el original: copia «nombre_editado.pdf» (organizar.js) y dónde queda el PDF del OCR
+Object.assign(TEXTOS.es, { sufEditado: "editado", guardadoAparte: "Guardado aparte como «{0}». El original no se ha tocado.",
+  ocDonde: "Está en «{0}»; el documento que tenías abierto no ha cambiado." });
+Object.assign(TEXTOS.en, { sufEditado: "edited", guardadoAparte: "Saved separately as “{0}”. The original hasn't been touched.",
+  ocDonde: "It's in “{0}”; the document you had open hasn't changed." });
+Object.assign(TEXTOS.fr, { sufEditado: "modifié", guardadoAparte: "Enregistré à part sous « {0} ». L’original n’a pas été touché.",
+  ocDonde: "Il se trouve dans « {0} » ; le document ouvert n’a pas changé." });
+Object.assign(TEXTOS.ca, { sufEditado: "editat", guardadoAparte: "Desat a part com a «{0}». L’original no s’ha tocat.",
+  ocDonde: "És a «{0}»; el document que tenies obert no ha canviat." });
+Object.assign(TEXTOS.de, { sufEditado: "bearbeitet", guardadoAparte: "Separat als „{0}“ gespeichert. Das Original bleibt unverändert.",
+  ocDonde: "Es liegt in „{0}“; das geöffnete Dokument ist unverändert." });
+Object.assign(TEXTOS.it, { sufEditado: "modificato", guardadoAparte: "Salvato a parte come «{0}». L’originale non è stato toccato.",
+  ocDonde: "Si trova in «{0}»; il documento che avevi aperto non è cambiato." });
+Object.assign(TEXTOS.pt, { sufEditado: "editado", guardadoAparte: "Guardado à parte como «{0}». O original não foi alterado.",
+  ocDonde: "Está em «{0}»; o documento que tinhas aberto não mudou." });

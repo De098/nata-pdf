@@ -17,6 +17,7 @@ const Ocr = (() => {
   const CONF_MIN = 25;         // palabras con menos confianza (%) se descartan: casi siempre son manchas
   const MIN_LETRAS_CON_TEXTO = 10;   // una página con tantas letras o más ya «tiene texto»
   const ASC_DESC = 0.925;      // en Helvetica, ascendente (0,718) + descendente (0,207): altura de una línea con altas y bajas
+  const HUECO_MIN = 0.2;       // hueco mínimo entre palabras (veces el tamaño de letra): pdf.js y poppler separan a partir de 0,1
   const IDIOMAS = ["spa", "eng", "spa+eng"];
   const CLAVE = "nata.ocr";
   // ejes de la página sin girar, en el sentido en que se ve la página: «ex» hacia la derecha de la pantalla, «up» hacia arriba
@@ -76,25 +77,37 @@ const Ocr = (() => {
     for (const bl of bloques || []) for (const pa of bl.paragraphs || []) for (const ln of pa.lines || []) {
       const { alto, base } = medidasLinea(ln);
       const tam = Math.max(1, alto / ey1 / ASC_DESC);   // tamaño de letra en puntos
-      for (const w of ln.words || []) {
-        if (!(w.confidence >= CONF_MIN)) continue;
-        const txt = textoEscribible(set, w.text);
-        if (!txt) continue;
+      /** Escribe txt ocupando de x0 a x1 (píxeles) sobre la línea base. Devuelve si lo ha escrito. */
+      const poner = (txt, x0, x1, tzMin) => {
         const natural = fuente.widthOfTextAtSize(txt, tam);
-        const ancho = (w.bbox.x1 - w.bbox.x0) / ex1;
-        if (!(natural > 0) || !(ancho > 0)) continue;
-        const tz = Math.min(500, Math.max(8, 100 * ancho / natural));
+        const ancho = (x1 - x0) / ex1;
+        if (!(natural > 0) || !(ancho > 0)) return false;
+        const tz = Math.min(500, Math.max(tzMin, 100 * ancho / natural));
         // dirección del texto según la inclinación de la línea base (en píxeles y hacia abajo → en la pantalla y hacia arriba)
-        const yb0 = base(w.bbox.x0), yb1 = base(w.bbox.x1);
-        const fi = Math.atan2(-(yb1 - yb0) / ey1, (w.bbox.x1 - w.bbox.x0) / ex1);
+        const yb0 = base(x0), yb1 = base(x1);
+        let fi = Math.atan2(-(yb1 - yb0) / ey1, (x1 - x0) / ex1);
+        if (Math.abs(fi) < 0.01) fi = 0;   // medio grado no se nota, y pdf.js parte en trozos y pega renglones si el texto no va recto
         const co = Math.cos(fi), si = Math.sin(fi);
         const a = co * ex[0] + si * up[0], b = co * ex[1] + si * up[1];
         const c = -si * ex[0] + co * up[0], d = -si * ex[1] + co * up[1];
-        const [X, Y] = aPdf(g, w.bbox.x0 / ex1, yb0 / ey1);
+        const [X, Y] = aPdf(g, x0 / ex1, yb0 / ey1);
         ops.push(L.setFontAndSize(clave, tam), L.PDFOperator.of("Tz", [L.PDFNumber.of(+tz.toFixed(2))]),
           L.setTextMatrix(+a.toFixed(5), +b.toFixed(5), +c.toFixed(5), +d.toFixed(5), +X.toFixed(2), +Y.toFixed(2)), L.showText(fuente.encodeText(txt)));
-        n++;
-      }
+        return true;
+      };
+      // Entre palabra y palabra va un espacio de verdad: sin él cada programa adivina por la distancia si son dos, y las que
+      // Tesseract da muy juntas salían pegadas («factoresque») al copiar o buscar. Y como pdf.js (el visor de la app) no hace caso
+      // de los espacios sueltos y solo mira el hueco, se deja siempre un hueco mínimo: la palabra acaba un pelín antes si hace falta
+      const hueco = HUECO_MIN * tam * ex1;   // píxeles
+      const van = (ln.words || []).filter(w => w.confidence >= CONF_MIN && w.bbox.x1 > w.bbox.x0)
+        .map(w => ({ txt: textoEscribible(set, w.text), x0: w.bbox.x0, x1: w.bbox.x1 })).filter(w => w.txt);
+      van.forEach((w, k) => {
+        const sig = van[k + 1];
+        // a veces Tesseract da un recuadro que abarca también las palabras siguientes: nunca más allá de donde empieza la próxima
+        const fin = sig && sig.x0 > w.x0 ? Math.min(w.x1, Math.max(sig.x0 - hueco, (w.x0 + sig.x0) / 2)) : w.x1;
+        if (poner(w.txt, w.x0, fin, 8)) n++;
+        if (sig) poner(" ", fin, Math.max(sig.x0, fin + 1), 1);
+      });
     }
     ops.push(L.endText(), L.popGraphicsState());
     if (n) pagina.pushOperators(...ops);
@@ -198,7 +211,7 @@ const Ocr = (() => {
   async function ejecutar(o) {
     if (!Visor.abierto() || !esPdf || ocupadoCv || ocupadoOrg) return;
     ocupadoCv = true; ocupado(true);
-    let hilo = null, pdfjsDoc = null;
+    let hilo = null, pdfjsDoc = null, abrir = null;
     const cerrarHilo = h => { try { Promise.resolve(h.terminate()).catch(() => { /* ya cerrado */ }); } catch (e) { /* ya cerrado */ } };
     try {
       progreso(t("cvPagX", 1, o.paginas.length));
@@ -233,10 +246,14 @@ const Ocr = (() => {
       ocupado(false);
       const ref = await Plataforma.guardarComo(nombreBase() + "_ocr.pdf", salida, "pdf");
       if (!ref && Plataforma.nombre !== "web") return;
+      const nombre = ref ? Plataforma.nombreGuardado(ref) : null;
+      if (ref) await Plataforma.anotarReciente(ref, { nombre, paginas: dest.getPageCount(), tipo: "pdf" });   // en pantalla sigue el de antes: que el nuevo se encuentre
       const txt = textos.join("\n\n") + "\n";
-      const r = await dialogo({ titulo: t("ocHechoTitulo"), texto: t("ocHecho", hechas.length, palabras) + (saltadas ? " " + t("ocSaltadas", saltadas) : ""),
-        botones: [{ texto: t("ocCopiar"), valor: "copiar" }, { texto: t("ocGuardarTxt"), valor: "txt" }, { texto: t("aceptar"), valor: "ok", clase: "primario" }] });
-      if (r.boton === "copiar") { copiarTexto(txt); aviso(t("ocCopiado")); }
+      const r = await dialogo({ titulo: t("ocHechoTitulo"), texto: t("ocHecho", hechas.length, palabras) + (saltadas ? " " + t("ocSaltadas", saltadas) : "") + (ref ? " " + t("ocDonde", nombre) : ""),
+        botones: [{ texto: t("ocCopiar"), valor: "copiar" }, { texto: t("ocGuardarTxt"), valor: "txt" }, { texto: t("aceptar"), valor: "ok", clase: ref ? "" : "primario" },
+          ...(ref ? [{ texto: t("pestAbrir"), valor: "abrir", clase: "primario" }] : [])] });
+      if (r.boton === "abrir") abrir = { ref, nombre };
+      else if (r.boton === "copiar") { copiarTexto(txt); aviso(t("ocCopiado")); }
       else if (r.boton === "txt") {
         const ref2 = await Plataforma.guardarComo(nombreBase() + "_ocr.txt", new TextEncoder().encode(txt), "txt");
         if (ref2 || Plataforma.nombre === "web") aviso(t("cvGuardado"));
@@ -249,6 +266,7 @@ const Ocr = (() => {
       if (pdfjsDoc) { try { pdfjsDoc.destroy(); } catch (e) { /* ya cerrado */ } }
       ocupadoCv = false; ocupado(false);
     }
+    if (abrir) await abrirDocumento(abrir.ref, abrir.nombre);   // ya sin nada en marcha: si no, no dejaría cambiar de pestaña
   }
   return { geometria, aPdf, capaDeTexto, textoEscribible, medidasLinea, formulario, ejecutar, IDIOMAS };
 })();

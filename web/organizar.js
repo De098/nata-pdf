@@ -980,6 +980,24 @@ async function revisarCensura() {
   return r.boton === "sin";
 }
 
+// 13-dic (D): el original no se pierde nunca. «Guardar» no escribe encima del archivo que se abrió: guarda una copia
+// «nombre_editado.pdf» a su lado (en el móvil, donde se elija) y se sigue trabajando en ella; desde ahí ya se guarda en la copia.
+const copiasPropias = new Set();   // refs guardadas por la app en esta sesión: en ellas sí se puede escribir encima
+const SUF_EDITADO = new RegExp("_(?:" + Object.values(TEXTOS).map(x => x.sufEditado).filter(Boolean).join("|") + ")(?: \\d+)?$", "i");
+const partirNombre = nombre => { const m = /^(.*?)(\.[A-Za-z0-9]{1,5})?$/s.exec(nombre || "documento.pdf"); return [m[1], m[2] || ""]; };
+const esCopiaEditada = (ref, nombre) => (ref != null && copiasPropias.has(ref)) || SUF_EDITADO.test(partirNombre(nombre)[0]);
+/** Guarda los cambios de un documento sin tocar su original. Devuelve {ref, nombre, aparte} (aparte: se ha creado un archivo
+ *  nuevo) o null si se cancela. */
+async function guardarSinPisar(ref, nombre, bytes, tipo) {
+  if (ref != null && esCopiaEditada(ref, nombre)) { await Plataforma.guardarArchivo(ref, bytes); return { ref, nombre, aparte: false }; }
+  const [base, ext] = partirNombre(nombre);
+  const limpio = base.replace(SUF_EDITADO, ""), nombreN = n => limpio + "_" + t("sufEditado") + (n > 1 ? " " + n : "") + ext;
+  const nueva = (await Plataforma.guardarAlLado(ref, nombreN, bytes)) || (await Plataforma.guardarComo(nombreN(1), bytes, tipo));
+  if (!nueva) return Plataforma.nombre === "web" ? { ref, nombre, aparte: false } : null;   // navegador: se ha descargado aparte
+  copiasPropias.add(nueva);
+  return { ref: nueva, nombre: Plataforma.nombreGuardado(nueva), aparte: true };
+}
+
 /** yaRevisado: confirmarSalir ya ha preguntado por la censura sin aplicar. */
 async function guardarCambios(yaRevisado) {
   if (bloqueaSoloLectura()) return false;
@@ -988,8 +1006,9 @@ async function guardarCambios(yaRevisado) {
   if (!doc || !bytesDoc) return false;
   // la versión que se escribe: si mientras se guarda se sigue anotando (los trazos no bloquean), lo nuevo queda «sin guardar»
   const guardando = bytesDoc, d0 = doc;
+  let aparte = null;   // nombre de la copia, si se acaba de crear
   // (si entretanto se ha cambiado de pestaña, el historial de ahora es de otro documento: ese no se toca)
-  const yaGuardado = () => { if (doc === d0) { hist.guardado = guardando; sucio = bytesDoc !== guardando; refrescarSucio(); } aviso(t("guardado")); };
+  const yaGuardado = () => { if (doc === d0) { hist.guardado = guardando; sucio = bytesDoc !== guardando; refrescarSucio(); } aviso(aparte ? t("guardadoAparte", aparte) : t("guardado")); };
   // PDF que llegó de otra app (Brave…) y vive en una copia propia: se pregunta dónde guardarlo de verdad
   // (también un TIFF/HEIC convertido, doc.nuevo: el original no se toca)
   if (Plataforma.esCopia(doc.ref) || doc.nuevo) {
@@ -1002,7 +1021,9 @@ async function guardarCambios(yaRevisado) {
     } catch (e) { aviso(t("errGuardar")); return false; }
   }
   try {
-    await Plataforma.guardarArchivo(doc.ref == null ? { nombre: doc.nombre } : doc.ref, await bytesParaGuardar(guardando));
+    const r = await guardarSinPisar(d0.ref, d0.nombre, await bytesParaGuardar(guardando), Imagenes.tipoGuardado());
+    if (!r) return false;
+    if (r.aparte) { aparte = r.nombre; await pasarDocA(r.ref, d0, true); }
     yaGuardado(); return true;
   } catch (e) { aviso(t("errGuardar")); return false; }
 }
@@ -1024,13 +1045,17 @@ async function guardarCopiaCambios() {
 }
 
 /** El documento abierto (una copia propia de un archivo de otra app) pasa a ser el archivo recién guardado:
- *  Recientes apunta a él y la copia se borra. */
-async function pasarDocA(ref) {
-  const vieja = doc.ref, nombre = Plataforma.nombreGuardado(ref);
+ *  Recientes apunta a él y la copia se borra. conservar: el de antes es el original de la persona y sigue en Recientes. */
+async function pasarDocA(ref, d = doc, conservar = false) {
+  const vieja = d.ref, nombre = Plataforma.nombreGuardado(ref), idViejo = posId(d);
+  copiasPropias.add(ref);
+  const p = pests.find(x => posId(x) === idViejo);   // su pestaña también (si no, al volver a ella se leería el de antes)
+  if (p) { p.ref = ref; p.nombre = nombre; p.nuevo = false; }
   const r = (await Plataforma.recientes()).find(x => x.ref === vieja);
-  doc.ref = ref; doc.nombre = nombre; doc.nuevo = false;
+  d.ref = ref; d.nombre = nombre; d.nuevo = false;
   await Plataforma.anotarReciente(ref, { nombre, paginas: r ? r.paginas : Visor.total(), tipo: r ? r.tipo : (esPdf ? "pdf" : "imagen") });
-  if (vieja !== ref) await Plataforma.quitarReciente(vieja, nombre);
+  if (vieja !== ref && !conservar) await Plataforma.quitarReciente(vieja, nombre);
+  if (hayPestanas()) { pintarPestanas(); guardarPestanasDisco(); }
   textoCabecera();
 }
 

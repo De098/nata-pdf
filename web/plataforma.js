@@ -286,15 +286,19 @@ const Plataforma = (() => {
       if (tauri && window.__TAURI__.event) window.__TAURI__.event.listen("abrir-archivo", e => {
         const d = e && e.payload; if (!d || !d.ruta || d.ventana !== etiquetaVentana()) return;
         f({ ref: d.ruta, nombre: nombreDeRuta(d.ruta) });
-      });
+      }).then(async () => {
+        // los que llegaron mientras la app arrancaba (al abrir varios a la vez desde el explorador)
+        if (etiquetaVentana() !== "main") return;
+        for (const r of await window.__TAURI__.core.invoke("archivos_pendientes")) f({ ref: r, nombre: nombreDeRuta(r) });
+      }).catch(() => { /* sin avisos: se abre con «Abrir» */ });
     },
 
     /** PC: se pueden abrir más ventanas (sacar una pestaña a otra ventana, p. ej. para otro monitor). */
     hayVentanas: () => tauri,
     /** PC: esta es una ventana extra (no la principal): no guarda ni restaura las pestañas de la vez anterior. */
     ventanaExtra: () => tauri && etiquetaVentana() !== "main",
-    /** PC: abre el archivo «ruta» en una ventana nueva. */
-    async ventanaNueva(ruta, lugar) { await window.__TAURI__.core.invoke("ventana_nueva", { ruta, lugar: lugar || null }); },
+    /** PC: abre el archivo «ruta» en una ventana nueva; sin ruta, una ventana vacía. */
+    async ventanaNueva(ruta, lugar) { await window.__TAURI__.core.invoke("ventana_nueva", { ruta: ruta || null, lugar: lugar || null }); },
     /** PC: una pestaña se ha soltado fuera de la ventana (fx, fy = punto en fracción del ancho y alto de la ventana).
      *  barra: alto de la barra de pestañas (px). Devuelve {destino: otra ventana de la app en cuya barra de pestañas
      *  se soltó, o null; junto y lado: ventana en cuyo documento se soltó y de qué lado ponerse; y dónde abrir una nueva}. */

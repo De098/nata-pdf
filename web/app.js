@@ -565,8 +565,28 @@ async function abrirReciente(r) {
 
 async function elegirYAbrir() {
   let l;
-  try { l = await Plataforma.elegirArchivos({ multiple: false }); } catch (e) { aviso(t("errAbrir")); return; }
-  if (l && l.length) await abrirDocumento(l[0].ref, l[0].nombre);
+  try { l = await Plataforma.elegirArchivos({ multiple: hayPestanas() }); } catch (e) { aviso(t("errAbrir")); return; }   // PC: varios, cada uno en su pestaña
+  for (const a of (l || []).slice(0, hayPestanas() ? undefined : 1)) await abrirDocumento(a.ref, a.nombre);
+}
+
+/** Un archivo que llega de fuera con la app ya abierta. En el PC, si esta ventana está trabajando (OCR, mejorar letras…) o tiene
+ *  una pregunta en pantalla, se abre en otra ventana: aquí cambiaría el documento a medio trabajo. Van de uno en uno. */
+let colaFuera = Promise.resolve();
+function recibirDeFuera(f) {
+  if (!f) return;
+  colaFuera = colaFuera.then(async () => {
+    if (doc && doc.ref === f.ref) return;
+    if (Plataforma.hayVentanas()) {
+      const trabajando = () => ocupadoOrg || ocupadoCv || ocupadoHist || !!cierraDialogo;
+      // abriendo otro documento: se espera. Trabajando: un momento, por si es un cambio de nada
+      for (let k = 0; (ocupadoPest && !cierraDialogo) || (trabajando() && k < 7); k++) await new Promise(r => setTimeout(r, 100));
+      if (trabajando()) {
+        try { await Plataforma.ventanaNueva(f.ref); } catch (e) { aviso(t("ventanaError")); }
+        return;
+      }
+    }
+    await abrirDocumento(f.ref, f.nombre);
+  }).catch(() => { /* ya se ha avisado */ });
 }
 
 /** Enseña los bytes en el visor y pone el estado del documento. est (opcional): estado guardado de una pestaña {sucio, esPdf, selOrg, hist}. */
@@ -1281,13 +1301,17 @@ async function iniciar() {
   // Android: si no se pudo copiar un archivo de otra app, el documento vuelve a su ref original
   window.addEventListener("nata-ref", e => { if (doc && doc.ref === e.detail.vieja) doc.ref = e.detail.nueva; });
   // archivo que llega con la app ya abierta (Android: «Abrir con»/compartir)
-  Plataforma.alRecibirExterno(f => { if (f && !(doc && doc.ref === f.ref)) abrirDocumento(f.ref, f.nombre); });
+  let arrancada; colaFuera = new Promise(r => { arrancada = r; });   // lo que llegue de fuera espera a que termine el arranque
+  Plataforma.alRecibirExterno(recibirDeFuera);
+  try { await abrirAlArrancar(); } finally { arrancada(); }
+}
+async function abrirAlArrancar() {
   // 1.º el archivo que nos mandaron de fuera; 2.º «último documento» si así se ha elegido
   let fuera = null;
   try { fuera = await Plataforma.archivoInicial(); } catch (e) { fuera = null; }
   const restauradas = await restaurarPestanas();   // PC con «Volver a abrir las pestañas»: las de la vez anterior
   if (fuera) { await abrirDocumento(fuera.ref, fuera.nombre); return; }
-  if (restauradas) return;
+  if (restauradas || (Plataforma.ventanaExtra && Plataforma.ventanaExtra())) return;   // «Nueva ventana»: vacía
   if (AJ.alAbrir === "ultimo") {
     await revisarRecientes();   // si el último ya no existe, no se intenta abrir
     const rec = await Plataforma.recientes();

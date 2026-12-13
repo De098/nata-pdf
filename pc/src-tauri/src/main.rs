@@ -1,7 +1,8 @@
 // Nata PDF para PC (Tauri 2). Muestra la web compartida (../../web) y le pasa el archivo que llegó desde fuera:
 // - Linux y Windows: por argumentos (doble clic o «Abrir con»).
 // - Mac: por el evento «Opened» (el Finder no pasa argumentos).
-// - Con la app ya abierta, otro doble clic no abre una segunda ventana: el archivo va a la que ya está (single-instance).
+// - Con la app ya abierta, otro doble clic manda el archivo a la ventana que ya está (single-instance); si esa está trabajando
+//   (OCR, mejorar letras…), la web lo abre en otra ventana. Abrir la app otra vez desde el menú saca una ventana nueva vacía.
 // - Desde una pestaña se puede sacar el documento a una ventana nueva (ventana_nueva), p. ej. para tenerlo en otro monitor,
 //   también arrastrándola: soltada sobre el documento, la ventana nueva se pone al lado; en la barra de pestañas
 //   de otra ventana de la app, pasa a esa (donde_suelta, pasar_a_ventana).
@@ -18,6 +19,20 @@ static CONT_VENTANAS: AtomicUsize = AtomicUsize::new(0);
 
 /// Archivo recibido por el evento «Opened» del Mac antes de que la web lo pida.
 static ABIERTO_MAC: Mutex<Option<String>> = Mutex::new(None);
+
+/// Archivos que llegan de fuera antes de que la web de la ventana principal esté lista para recibirlos (al abrir varios a la
+/// vez desde el explorador, cada uno arranca la app por su cuenta). .0 = la web ya escucha; .1 = los que llegaron antes.
+static PENDIENTES: Mutex<(bool, Vec<String>)> = Mutex::new((false, Vec::new()));
+
+/// La web ya escucha «abrir-archivo»: devuelve los archivos que llegaron antes. No se vacía la lista: si la página se recarga
+/// al arrancar (desplazamiento_en_la_pagina) los vuelve a pedir, y abrir uno ya abierto solo activa su pestaña.
+#[tauri::command]
+fn archivos_pendientes() -> Vec<String> {
+    PENDIENTES.lock().map(|mut g| {
+        g.0 = true;
+        g.1.clone()
+    }).unwrap_or_default()
+}
 
 /// Ruta absoluta (para que «Recientes» pueda volver a abrirlo), sin el prefijo \\?\ de Windows.
 fn ruta_absoluta(p: &Path) -> String {
@@ -303,7 +318,7 @@ fn repartir(w: &tauri::WebviewWindow, lado: &str) -> Option<(tauri::PhysicalPosi
     Some((tauri::PhysicalPosition::new(nueva.0, nueva.1), interior(nueva)))
 }
 
-/// Abre una ventana nueva de la app con el archivo «ruta» (la web lo saca de su pestaña).
+/// Abre una ventana nueva de la app con el archivo «ruta» (la web lo saca de su pestaña), o vacía si no hay ruta.
 /// El archivo va en un guion que se ejecuta antes que la web (window.__NATA_ARCHIVO), así sobrevive a la recarga
 /// de desplazamiento_en_la_pagina y la ventana nueva no vuelve a abrir el archivo de los argumentos del arranque.
 /// «lugar» (si la pestaña se arrastró): con junto + lado, al lado de esa ventana (Sway e i3 la parten en dos);
@@ -311,8 +326,8 @@ fn repartir(w: &tauri::WebviewWindow, lado: &str) -> Option<(tauri::PhysicalPosi
 /// donde la ponga el escritorio.
 /// Va «async» a propósito: crear una ventana desde una orden síncrona se queda colgado en Windows.
 #[tauri::command]
-async fn ventana_nueva(app: tauri::AppHandle, ruta: String, lugar: Option<Lugar>) -> Result<(), String> {
-    if !Path::new(&ruta).is_file() {
+async fn ventana_nueva(app: tauri::AppHandle, ruta: Option<String>, lugar: Option<Lugar>) -> Result<(), String> {
+    if ruta.as_deref().is_some_and(|r| !Path::new(r).is_file()) {
         return Err("no existe".into());
     }
     let lugar = lugar.unwrap_or_default();
@@ -647,6 +662,22 @@ fn main() {
     let app = tauri::Builder::default()
         // tiene que ir el primero: si ya hay una ventana abierta, le pasa el archivo y se cierra esta
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            let archivo = archivo_de_args(args, Path::new(&cwd));
+            // la web aún está arrancando: el archivo se guarda para cuando lo pida (y otro clic en el icono no abre otra ventana)
+            if let Ok(mut g) = PENDIENTES.lock() {
+                if !g.0 {
+                    g.1.extend(archivo);
+                    return;
+                }
+            }
+            let Some(archivo) = archivo else {
+                // abierta otra vez desde el menú, sin archivo: ventana nueva (para trabajar con varios documentos a la vez)
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = ventana_nueva(app, None, None).await;
+                });
+                return;
+            };
             // con varias ventanas, el archivo va a UNA: la que tiene el foco, si no la principal, si no cualquiera
             // (el aviso llega a todas; cada web mira si «ventana» es la suya)
             let ventanas = app.webview_windows();
@@ -656,9 +687,7 @@ fn main() {
                 .or_else(|| ventanas.get("main"))
                 .or_else(|| ventanas.values().next());
             let Some(w) = w else { return };
-            if let Some(f) = archivo_de_args(args, Path::new(&cwd)) {
-                let _ = app.emit("abrir-archivo", serde_json::json!({ "ventana": w.label(), "ruta": f }));
-            }
+            let _ = app.emit("abrir-archivo", serde_json::json!({ "ventana": w.label(), "ruta": archivo }));
             let _ = w.unminimize();
             let _ = w.set_focus();
         }))
@@ -671,7 +700,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![archivo_inicial, ventana_nueva, donde_suelta, pasar_a_ventana, abrir_enlace, pdf_permisos, pdf_descifrar, pdf_cifrar, pdf_reparar])
+        .invoke_handler(tauri::generate_handler![archivo_inicial, archivos_pendientes, ventana_nueva, donde_suelta, pasar_a_ventana, abrir_enlace, pdf_permisos, pdf_descifrar, pdf_cifrar, pdf_reparar])
         .build(tauri::generate_context!())
         .expect("error al arrancar Nata PDF");
 

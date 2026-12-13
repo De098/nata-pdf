@@ -189,6 +189,33 @@ const nombreBase = () => ((doc && doc.nombre) || "documento").replace(/\.(pdf|jp
 const marcadas = () => Array.from(selOrg).sort((a, b) => a - b);
 // «Trabajando…» oscurece toda la pantalla: si el cambio acaba enseguida, ese destello era un parpadeo más. Solo sale si tarda
 // más de medio segundo (mientras, ocupadoOrg ya impide hacer otra cosa a la vez).
+// Una ventana que no está a la vista (otro escritorio, detrás de otra en pestañas, minimizada) no recibe fotogramas, y pdf.js pinta
+// las páginas a golpe de requestAnimationFrame: el OCR y compañía se quedaban parados hasta volver a ella (medido en WebKitGTK:
+// 0 por segundo). Durante la espera común, si los fotogramas no llegan, se sigue sin ellos; así trabajan varias ventanas a la vez.
+(() => {
+  const pedir = window.requestAnimationFrame.bind(window), anular = window.cancelAnimationFrame.bind(window);
+  const turnos = new Map();   // id propio (negativo) → {r: fotograma, t: reloj}
+  let cont = 0, parada = false, sonda = false;
+  const yaMismo = f => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); f(); }; c.port2.postMessage(0); };
+  window.requestAnimationFrame = f => {
+    if (!esperaComun) return pedir(f);
+    const id = --cont, turno = { r: 0, t: 0 };
+    const hacer = () => { if (!turnos.delete(id)) return; clearTimeout(turno.t); if (turno.r) anular(turno.r); f(performance.now()); };
+    turnos.set(id, turno);
+    if (!parada) {
+      turno.r = pedir(hacer);
+      turno.t = setTimeout(() => { parada = true; hacer(); }, 250);
+    } else {
+      if (!sonda) { sonda = true; pedir(() => { sonda = false; parada = false; }); }   // vuelve a estar a la vista
+      if (document.hidden) yaMismo(hacer); else turno.t = setTimeout(hacer, 0);   // escondida, el navegador retrasa los relojes
+    }
+    return id;
+  };
+  window.cancelAnimationFrame = id => {
+    const turno = turnos.get(id); if (!turno) { anular(id); return; }
+    turnos.delete(id); clearTimeout(turno.t); if (turno.r) anular(turno.r);
+  };
+})();
 let relojOcupado = 0, esperaComun = false;   // esperaComun: hay una espera en marcha, aunque el recuadro aún no haya salido
 function ocupado(si) {
   ocupadoOrg = si; esperaComun = !!si;

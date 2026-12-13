@@ -132,6 +132,11 @@ async function cerrarPestana(id) {
     }
   } finally { ocupadoPest = false; $("cargando").hidden = true; pintarPestanas(); guardarPestanasDisco(); avisarTecladoPestana(); }
 }
+/** Otra ventana vacía de la app (PC), para trabajar con varios documentos a la vez: cada una va por su cuenta. */
+async function otraVentana() {
+  if (!Plataforma.hayVentanas()) return;
+  try { await Plataforma.ventanaNueva(null); } catch (e) { aviso(t("ventanaError")); }
+}
 /** Saca el documento de una pestaña a una ventana nueva (PC), p. ej. para tenerlo en otro monitor.
  *  Con cambios sin guardar primero se pregunta, igual que al cerrar la pestaña (guardar o descartar). */
 async function aVentanaNueva(id) {
@@ -315,7 +320,8 @@ function pintarPestanas() {
   };
   nav.innerHTML = `<button class="pt pt-ini${pestActiva === null ? " este" : ""}" data-inicio="1">${ic("inicio")}<span class="pt-n">${eh(t("o_inicio"))}</span></button>` +
     `<div class="pt-lista">${pests.map(hoja).join("")}</div>` +
-    `<button class="pt-mas" data-abrir="1" title="${eh(t("abrirArchivo"))}">＋ ${eh(t("pestAbrir"))}</button><span class="pt-sp"></span>` +
+    `<button class="pt-mas" data-abrir="1" title="${eh(t("abrirArchivo"))}">＋ ${eh(t("pestAbrir"))}</button>` +
+    (Plataforma.hayVentanas() ? `<button class="pt-mas" data-ventana="1" title="Ctrl+N">${eh(t("ventanaOtra"))}</button>` : "") + `<span class="pt-sp"></span>` +
     `<button class="pt-buscar" data-paleta="1">${eh(t("pestBuscar"))}<kbd>${/Mac/.test(navigator.platform) ? "⌘K" : "Ctrl+K"}</kbd></button>`;
   const l2 = nav.querySelector(".pt-lista");
   l2.scrollLeft = scroll;
@@ -382,6 +388,7 @@ function enlazarPestanas() {
     const x = e.target.closest("[data-cerrar]");
     if (x) { cerrarPestana(x.dataset.cerrar); return; }
     if (e.target.closest("[data-abrir]")) { elegirYAbrir(); return; }
+    if (e.target.closest("[data-ventana]")) { otraVentana(); return; }
     if (e.target.closest("[data-paleta]")) { abrirPaleta(); return; }
     if (e.target.closest("[data-inicio]")) { if (pestActiva !== null && pantallaActiva() === "visor") irAInicioPestana(); else activarPestana(null); return; }   // como la flecha de atrás: «adelante» vuelve al PDF
     const pt = e.target.closest(".pt[data-id]");
@@ -403,9 +410,10 @@ function enlazarPestanas() {
     if (pt) { e.preventDefault(); cerrarPestana(pt.dataset.id); }
   });
   // atajos (Cmd en Mac igual que Ctrl): Ctrl+K paleta · Ctrl+Tab / Ctrl+Mayús+Tab pestañas · Ctrl+W cerrar · Ctrl+O abrir
-  // · Ctrl+Mayús+N la pestaña a la vista a una ventana nueva
+  // · Ctrl+N otra ventana (también mientras esta trabaja) · Ctrl+Mayús+N la pestaña a la vista a una ventana nueva
   document.addEventListener("keydown", e => {
     if (!hayPestanas() || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+    if (e.key.toLowerCase() === "n" && !e.shiftKey && Plataforma.hayVentanas()) { e.preventDefault(); if (!e.repeat) otraVentana(); return; }
     const pa = pantallaActiva(); if (pa !== "inicio" && pa !== "visor") return;
     const k = e.key.toLowerCase();
     if (k === "k" && !e.shiftKey) { e.preventDefault(); if (cierraPaleta) cierraPaleta(); else if (!cierraMenu && !cierraDialogo) abrirPaleta(); return; }

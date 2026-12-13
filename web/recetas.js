@@ -51,10 +51,10 @@ const Recetas = (() => {
   }
   const HACER = {
     girar: (b, p) => conDoc(b, (d, L) => { d.getPages().forEach(pg => pg.setRotation(L.degrees(angPag(pg) + (+p.grados || 90)))); }),
-    gris: b => conDoc(b, async (d, L) => { await recomprimirImagenes(L, d, { gris: true, lado: 4000, q: 0.85 }, t("cvGris")); await coloresAGris(L, d, t("cvGris")); }, { useObjectStreams: true }),
+    gris: b => conDoc(b, async (d, L) => { await recomprimirImagenes(L, d, { gris: true, lado: 4000, q: 0.85 }); await coloresAGris(L, d); }, { useObjectStreams: true }),
     comprimir: async (b, p) => {
       const nv = NIVELES[p.nivel] || NIVELES.medio;
-      const s = await conDoc(b, async (d, L) => { await recomprimirImagenes(L, d, { gris: false, lado: nv.lado, q: nv.q }, t("cvComprimir")); }, { useObjectStreams: true });
+      const s = await conDoc(b, async (d, L) => { await recomprimirImagenes(L, d, { gris: false, lado: nv.lado, q: nv.q }); }, { useObjectStreams: true });
       return s.length < b.length ? s : b;   // si no gana nada, se queda como estaba
     },
     numeros: (b, p) => conDoc(b, async (d, L) => {

@@ -315,7 +315,7 @@ async function elegirFotosEsc() {
   escOcupado = true; ocupado(true);
   try {
     for (let k = 0; k < l.length; k++) {
-      progreso(t("escProcesandoFoto", k + 1, l.length));
+      progreso(t("cvImgX", k + 1, l.length));
       try {
         const partes = await Imagenes.paraPdf(await leerRef(l[k]));   // imagenes.js: TIFF por páginas y HEIC a JPEG
         for (const bytes of partes) await escanearAnadirFoto(bytes);
@@ -574,7 +574,7 @@ async function crearPdfEscaneo() {
   try {
     const imgs = [];
     for (let k = 0; k < esc.hojas.length; k++) {
-      progreso(t("escHojaX", k + 1, esc.hojas.length));
+      progreso(t("cvPagX", k + 1, esc.hojas.length));
       const hoja = esc.hojas[k], cv = await enderezar(hoja, LADO_SALIDA_ESC);
       let blob = await aBlob(cv, "image/jpeg", 0.85);
       if (hoja.filtro === "bn") { const png = await aBlob(cv, "image/png"); if (png && blob && png.size < blob.size) blob = png; }   // el blanco y negro suele pesar menos en PNG
@@ -582,7 +582,7 @@ async function crearPdfEscaneo() {
       if (!blob) throw new Error("img");
       imgs.push(await aBytesBlob(blob));
     }
-    const bytes = await imagenesAPdf(imgs, { tam: esc.tam, margen: 0 }, (k, n) => progreso(t("cvPagX", k, n)));
+    const bytes = await imagenesAPdf(imgs, { tam: esc.tam, margen: 0 }, (k, n) => progreso(t("cvImgX", k, n)));
     await guardarYAbrirCreado(t("escNombre") + ".pdf", bytes);
     if (esc && $("escanear").hidden) { esc.hojas.forEach(liberarHojaEsc); esc = null; }   // se abrió el PDF: se sueltan las fotos
   } catch (e) { aviso(t("cvError")); }

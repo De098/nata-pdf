@@ -119,13 +119,13 @@ const Ocr = (() => {
     } catch (e) { return false; }
   }
   /** Crea el hilo de Tesseract con todo leído de rutas locales (script, núcleo wasm y modelos); sin caché de IndexedDB. */
-  async function crearHilo(idiomas, alLog) {
+  async function crearHilo(idiomas) {
     await cargarScript();
     const base = new URL(RUTA, document.baseURI).href;
     const o = {
       workerPath: base + "worker.min.js",
       corePath: base + (haySimd() ? "tesseract-core-simd-lstm.wasm.js" : "tesseract-core-lstm.wasm.js"),   // un archivo concreto: así no busca variantes que no se incluyen
-      langPath: base + "lang", gzip: Plataforma.nombre !== "android", cacheMethod: "none", logger: alLog
+      langPath: base + "lang", gzip: Plataforma.nombre !== "android", cacheMethod: "none"
     };
     // Android: al hacer el APK, Gradle descomprime los .gz de los assets y les quita la extensión (quedan spa.traineddata y
     // eng.traineddata): allí se piden sin .gz, que si no no se encuentran y el OCR falla siempre
@@ -135,7 +135,7 @@ const Ocr = (() => {
         if (r.ok) { o.workerPath = URL.createObjectURL(new Blob([await r.text()], { type: "text/javascript" })); o.workerBlobURL = false; }
       } catch (e) { /* se usa la dirección normal */ }
     }
-    // si no puede cargar el modelo, Tesseract solo lo cuenta por errorHandler y createWorker no termina nunca: la ventana se
+    // si no puede cargar el modelo, Tesseract solo lo cuenta por errorHandler y createWorker no termina nunca: el recuadro se
     // quedaba en «Página 1 de 1» sin decir nada
     const fallo = new Promise((_, mal) => { o.errorHandler = e => mal(new Error("tesseract: " + e)); });
     const h = await Promise.race([Tesseract.createWorker(idiomas.split("+"), 1, o), fallo]);
@@ -192,62 +192,45 @@ const Ocr = (() => {
     };
   }
 
-  /** Reconoce el documento abierto y guarda «nombre_ocr.pdf». o: {idioma, saltar, paginas:[índices desde 0]}. */
+  /** Reconoce el documento abierto y guarda «nombre_ocr.pdf». o: {idioma, saltar, paginas:[índices desde 0]}.
+   *  Mientras tanto sale el recuadro de espera común de la app («Página X de Y», el mismo de «Mejorar las letras de las imágenes»):
+   *  no tiene botón ni se cierra al pulsar fuera, Escape o atrás; si no gusta el resultado, se usa Deshacer. */
   async function ejecutar(o) {
     if (!Visor.abierto() || !esPdf || ocupadoCv || ocupadoOrg) return;
-    ocupadoCv = true;
-    let terminado = false, cancelado = false, hilo = null, pdfjsDoc = null;
+    ocupadoCv = true; ocupado(true);
+    let hilo = null, pdfjsDoc = null;
     const cerrarHilo = h => { try { Promise.resolve(h.terminate()).catch(() => { /* ya cerrado */ }); } catch (e) { /* ya cerrado */ } };
-    let avisarCancelar; const parada = new Promise(r => { avisarCancelar = r; });
-    const texto = s => { const p = $("caja-dialogo").querySelector("p.nota"); if (p) p.textContent = s; };
-    // la ventana de progreso lleva el botón Cancelar; cerrarla de cualquier modo (Escape, fuera) también cancela
-    const ventana = dialogo({ titulo: t("ocTitulo"), texto: t("ocPreparando"), botones: [{ texto: t("cancelar"), valor: "cancelar", clase: "peligro" }] })
-      .then(() => { if (!terminado) { cancelado = true; avisarCancelar(); if (hilo) cerrarHilo(hilo); } });
-    const espera = p => Promise.race([p, parada.then(() => { throw new Error("cancelado"); })]);
-    const est = { pct: 0, pag: "" };
-    const mostrar = () => texto(est.pag + (est.pct ? " · " + est.pct + " %" : ""));
     try {
+      progreso(t("cvPagX", 1, o.paginas.length));
       const base = sucio ? await bytesCompactos(bytesDoc) : bytesDoc;
       const L = await cargarPdfLib();
       const dest = await L.PDFDocument.load(base.slice(), { updateMetadata: false });
-      pdfjsDoc = await espera(abrirBytesPdfjs(base.slice()));
+      pdfjsDoc = await abrirBytesPdfjs(base.slice());
       const fuente = await dest.embedFont(L.StandardFonts.Helvetica);
       const set = new Set(fuente.getCharacterSet());
       // Tesseract (y sus modelos, varios MB) solo se carga cuando hay una página que reconocer de verdad
-      const asegurarHilo = async () => {
-        if (hilo) return;
-        const nuevo = crearHilo(o.idioma, m => {
-          if (m && m.status === "recognizing text") { est.pct = Math.round(m.progress * 100); if (!cancelado) mostrar(); }
-        });
-        nuevo.then(h => { if (cancelado) cerrarHilo(h); }, () => { /* el error sale en el await de abajo */ });   // cancelado mientras se creaba: no se queda abierto
-        hilo = await espera(nuevo);
-        if (cancelado) throw new Error("cancelado");
-      };
+      const asegurarHilo = async () => { if (!hilo) hilo = await crearHilo(o.idioma); };
       const hechas = [], textos = [];
       let saltadas = 0, palabras = 0;
       const pdfPaginas = dest.getPages();
       for (let k = 0; k < o.paginas.length; k++) {
         const i = o.paginas[k];
-        est.pag = t("cvPagX", k + 1, o.paginas.length); est.pct = 0; mostrar();
-        const p = await espera(pdfjsDoc.getPage(i + 1));
+        progreso(t("cvPagX", k + 1, o.paginas.length));
+        const p = await pdfjsDoc.getPage(i + 1);
         try {
-          if (o.saltar && await espera(tieneTexto(p))) { saltadas++; continue; }
+          if (o.saltar && await tieneTexto(p)) { saltadas++; continue; }
           await asegurarHilo();
-          const im = await espera(pintar(p));
-          const r = await espera(hilo.recognize(im.blob, {}, { text: true, blocks: true }));
+          const im = await pintar(p);
+          const r = await hilo.recognize(im.blob, {}, { text: true, blocks: true });
           const g = geometria(p.view, p.rotate);
           const n = capaDeTexto(L, pdfPaginas[i], fuente, set, g, im.px, im.py, r.data.blocks);
           if (n) { hechas.push(i); palabras += n; textos.push(t("cvPagTxt", i + 1) + "\n\n" + (r.data.text || "").trim()); }
         } finally { p.cleanup(); }
       }
-      if (!hechas.length) {
-        terminado = true; if (cierraDialogo) cierraDialogo(); await ventana;
-        aviso(saltadas ? t("ocTodasConTexto") : t("ocNadaReconocido"));
-        return;
-      }
-      est.pag = t("ocGuardando"); est.pct = 0; mostrar();
-      const salida = await espera(dest.save({ useObjectStreams: false, updateFieldAppearances: false }));
-      terminado = true; if (cierraDialogo) cierraDialogo(); await ventana;
+      if (!hechas.length) { ocupado(false); aviso(saltadas ? t("ocTodasConTexto") : t("ocNadaReconocido")); return; }
+      progreso(t("ocGuardando"));
+      const salida = await dest.save({ useObjectStreams: false, updateFieldAppearances: false });
+      ocupado(false);
       const ref = await Plataforma.guardarComo(nombreBase() + "_ocr.pdf", salida, "pdf");
       if (!ref && Plataforma.nombre !== "web") return;
       const txt = textos.join("\n\n") + "\n";
@@ -259,15 +242,12 @@ const Ocr = (() => {
         if (ref2 || Plataforma.nombre === "web") aviso(t("cvGuardado"));
       }
     } catch (e) {
-      if (!cancelado) {
-        terminado = true; if (cierraDialogo) cierraDialogo(); await ventana;
-        aviso(t("ocError"));
-      } else aviso(t("ocCancelado"));
+      ocupado(false);
+      aviso(t("ocError"));
     } finally {
-      terminado = true;
       if (hilo) cerrarHilo(hilo);
       if (pdfjsDoc) { try { pdfjsDoc.destroy(); } catch (e) { /* ya cerrado */ } }
-      ocupadoCv = false;
+      ocupadoCv = false; ocupado(false);
     }
   }
   return { geometria, aPdf, capaDeTexto, textoEscribible, medidasLinea, formulario, ejecutar, IDIOMAS };

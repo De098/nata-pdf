@@ -566,7 +566,7 @@ async function epPrepararImagenes(d, res, conPortada) {
   const fuera = new Set();
   let hechas = 0;
   for (const [pag, lista] of [...porPag.entries()].sort((a, b) => a[0] - b[0])) {
-    progreso(t("epImgX", ++hechas, porPag.size));
+    progreso(t("cvPagX", ++hechas, porPag.size));
     if (hechas % 3 === 0) await epTick();
     for (const x of lista) {
       const b = x.b;

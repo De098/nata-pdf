@@ -7,7 +7,17 @@
 // ---------------------------------------------------------------- utilidades comunes
 const MAX_LADO_PX = 8000;   // tope del lado mayor de un lienzo: más reventaría la memoria del móvil
 let ocupadoCv = false;
+// Recuadro de espera común de toda la app (#cargando): ocupado(true) lo saca (si tarda más de medio segundo), progreso(txt) cambia
+// su texto y ocupado(false) lo quita. Sin botón y sin cerrarse al pulsar fuera, Escape o atrás. Si recorre páginas o imágenes, el
+// texto es «Página X de Y» (cvPagX) o «Imagen X de Y» (cvImgX).
 const progreso = txt => { const sp = $("cargando").firstElementChild; if (sp) sp.textContent = txt; };
+let ultimoRespiro = 0;
+/** Como progreso(t(clave, k, n)) para bucles que no esperan nada de verdad: además cede el hilo (como mucho cada 50 ms) para que
+ *  el número llegue a pintarse sin ralentizar el bucle. */
+async function progresoCede(clave, k, n) {
+  progreso(t(clave, k, n));
+  if (performance.now() - ultimoRespiro > 50) { await new Promise(r => setTimeout(r, 0)); ultimoRespiro = performance.now(); }
+}
 const soltar = cv => { cv.width = 0; cv.height = 0; };
 const aBlob = (cv, mime, q) => new Promise(ok => cv.toBlob(ok, mime, q));
 const aBytesBlob = async b => new Uint8Array(await b.arrayBuffer());
@@ -533,14 +543,14 @@ async function recomprimirImagen(L, U, ref, st, o, comoMascara) {
 }
 
 /** Recorre todas las imágenes del documento. Devuelve {cambiadas, sinTratar}. */
-async function recomprimirImagenes(L, pdf, o, texto) {
+async function recomprimirImagenes(L, pdf, o) {
   const U = utilesLib(L), ctx = pdf.context, N = U.N;
   const todas = ctx.enumerateIndirectObjects().filter(([, ob]) => ob instanceof L.PDFRawStream && U.nombre(ob.dict, "Subtype") === "Image");
   const comoMascara = new Set();
   for (const [, ob] of todas) for (const k of ["SMask", "Mask"]) { const r = ob.dict.get(N(k)); if (r instanceof L.PDFRef) comoMascara.add(r); }
   let cambiadas = 0, sinTratar = 0;
   for (let i = 0; i < todas.length; i++) {
-    progreso(texto + " " + (i + 1) + "/" + todas.length);
+    await progresoCede("cvImgX", i + 1, todas.length);
     try {
       const r = await recomprimirImagen(L, U, todas[i][0], todas[i][1], o, comoMascara);
       if (r === "ok") cambiadas++; else if (r === "no") sinTratar++;
@@ -652,7 +662,7 @@ async function reemplazarFlujo(L, ref, stViejo, bytes) {
 }
 
 /** Colores de las páginas, sus formularios y las anotaciones. Devuelve true si algo se quedó en color. */
-async function coloresAGris(L, pdf, texto) {
+async function coloresAGris(L, pdf) {
   const U = utilesLib(L), ctx = pdf.context, N = U.N, hechos = new Set();
   let pend = false;
   const formulario = async (ref, padre) => {   // un Form XObject (recursivo, sin repetir)
@@ -677,7 +687,7 @@ async function coloresAGris(L, pdf, texto) {
   };
   const paginas = pdf.getPages();
   for (let i = 0; i < paginas.length; i++) {
-    progreso(texto + " " + (i + 1) + "/" + paginas.length);
+    await progresoCede("cvPagX", i + 1, paginas.length);
     const nodo = paginas[i].node;
     try {
       const res = nodo.Resources();
@@ -742,7 +752,7 @@ async function comprimirPdf(nivel) {
   try {
     const L = await cargarPdfLib(), nv = NIVELES[nivel] || NIVELES.medio;
     const pdf = await L.PDFDocument.load(bytesDoc.slice(), { updateMetadata: false });
-    await recomprimirImagenes(L, pdf, { gris: false, lado: nv.lado, q: nv.q }, t("cvComprimir"));
+    await recomprimirImagenes(L, pdf, { gris: false, lado: nv.lado, q: nv.q });
     const salida = await pdf.save({ useObjectStreams: true });
     if (salida.length >= bytesDoc.length) { aviso(t("cvNoMenor", formatoTam(bytesDoc.length), formatoTam(salida.length))); return; }
     const antes = bytesDoc.length;
@@ -757,8 +767,8 @@ async function pasarAGris() {
   try {
     const L = await cargarPdfLib();
     const pdf = await L.PDFDocument.load(bytesDoc.slice(), { updateMetadata: false });
-    const im = await recomprimirImagenes(L, pdf, { gris: true, lado: 4000, q: 0.85 }, t("cvGris"));
-    const pend = await coloresAGris(L, pdf, t("cvGris"));
+    const im = await recomprimirImagenes(L, pdf, { gris: true, lado: 4000, q: 0.85 });
+    const pend = await coloresAGris(L, pdf);
     const salida = await pdf.save({ useObjectStreams: true });
     await aplicarSalida(salida, t("cvGrisHecho") + (pend || im.sinTratar ? " " + t("cvGrisParcial") : ""));
   } catch (e) { aviso(t("cvError")); }
@@ -868,7 +878,7 @@ async function anadirACrear() {
     ocupadoCv = true; ocupado(true);
     try {
       for (let k = 0; k < l.length; k++) {
-        progreso(t("cvPagX", k + 1, l.length));
+        progreso(t("cvImgX", k + 1, l.length));
         try {
           const partes = await Imagenes.paraPdf(await leerRef(l[k]));   // imagenes.js
           partes.forEach((bytes, j) => nuevos.push({ ref: l[k].ref, nombre: j ? `${l[k].nombre} (${j + 1})` : l[k].nombre, bytes, url: URL.createObjectURL(new Blob([bytes])) }));
@@ -937,7 +947,6 @@ async function unirPdfs() {
     const L = await cargarPdfLib(), salida = await L.PDFDocument.create(), fallos = [];
     for (let k = 0; k < cr.items.length; k++) {
       const it = cr.items[k];
-      progreso(t("cvPagX", k + 1, cr.items.length));
       try {
         const o = await L.PDFDocument.load(await bytesSinClave(await leerRef(it), it.nombre));   // proteger.js pide la contraseña en el PC; en el móvil los cifrados lanzan error aquí
         (await salida.copyPages(o, o.getPageIndices())).forEach(p => salida.addPage(p));
@@ -961,7 +970,7 @@ async function pdfDesdeImagenes() {
   if (!cr.items.length) { aviso(t("crMinImg")); return; }
   ocupadoCv = true; ocupado(true);
   try {
-    const bytes = await imagenesAPdf(cr.items.map(i => i.bytes), { tam: cr.tam, margen: cr.margen }, (k, n) => progreso(t("cvPagX", k, n)));
+    const bytes = await imagenesAPdf(cr.items.map(i => i.bytes), { tam: cr.tam, margen: cr.margen }, (k, n) => progreso(t("cvImgX", k, n)));
     await guardarYAbrirCreado(t("crImagenesNombre") + ".pdf", bytes);
   } catch (e) { aviso(t("cvError")); }
   finally { ocupadoCv = false; ocupado(false); }

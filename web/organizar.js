@@ -195,7 +195,7 @@ function ocupado(si) {
   clearTimeout(relojOcupado);
   const sp = $("cargando").firstElementChild;
   if (!si) { $("cargando").hidden = true; if (sp) sp.textContent = t("cargando"); return; }
-  relojOcupado = setTimeout(() => { if (!ocupadoOrg) return; if (sp) sp.textContent = t("orgTrabajando"); $("cargando").hidden = false; }, 500);
+  relojOcupado = setTimeout(() => { if (!ocupadoOrg) return; if (sp && sp.textContent === t("cargando")) sp.textContent = t("orgTrabajando"); $("cargando").hidden = false; }, 500);   // si ya hay «Página X de Y», no se pisa
 }
 
 // ---------------------------------------------------------------- pantalla del grupo
@@ -863,7 +863,6 @@ function dividirCadaN() {
 async function partirPorTamano(mb) {
   if (ocupadoOrg || !Visor.abierto() || !esPdf || !bytesDoc) return;
   const lim = Math.floor(mb * 1e6), n = Visor.total();
-  const progreso = txt => { const sp = $("cargando").firstElementChild; if (sp) sp.textContent = txt; };
   let trozos = [];
   ocupado(true);
   try {
@@ -879,7 +878,7 @@ async function partirPorTamano(mb) {
     if (todo.length <= lim) { ocupado(false); aviso(t("tmCabe", formatoTam(todo.length), mb)); return; }
     let media = todo.length / n;
     for (let s = 0; s < n;) {
-      progreso(t("tmCalculando", trozos.length + 1, s + 1, n));
+      progreso(t("cvPagX", s + 1, n));
       const cache = new Map();
       const cabe = async k => {   // ¿caben k páginas desde s?
         if (!cache.has(k)) cache.set(k, await medir(s, s + k - 1));

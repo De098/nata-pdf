@@ -612,7 +612,7 @@ const ColorLetra = (() => {
       const L = await cargarPdfLib();
       const pdf = await L.PDFDocument.load(bytesDoc.slice(), { updateMetadata: false });
       const nuevo = [0, 2, 4].map(k => parseInt(nuevoHex.slice(k, k + 2), 16) / 255);
-      const r = await cambiar(L, pdf, paginasDonde(), viejos, nuevo, (k, n) => progreso(t("clTitulo") + " " + k + "/" + n), selDonde());
+      const r = await cambiar(L, pdf, paginasDonde(), viejos, nuevo, (k, n) => progreso(t("cvPagX", k, n)), selDonde());
       if (!r.cambiadas) { aviso(t(r.dudosas ? "clNoSe" : "clNada")); return; }
       const salida = await pdf.save({ useObjectStreams: true });
       if (selDonde()) hechoPorMi.add(salida);

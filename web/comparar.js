@@ -81,8 +81,9 @@ async function compararConOtro() {
   cmp = { A, B, nombreA: (typeof doc !== "undefined" && doc && doc.nombre) || "A", nombreB: elegido.nombre || "B", modo: "texto", ladoListo: false };
   $("cmp-volver").onclick = cerrarComparar;
   ov.querySelectorAll(".cmp-modo button").forEach(bt => { bt.onclick = () => ponerModoCmp(bt.dataset.m); });
-  $("cmp-info").textContent = t("cmpComparando");
+  ocupado(true);   // recuadro de espera común («Página X de Y»)
   try { await analizarComparacion(); } catch (e) { cerrarComparar(); aviso(t("cmpError")); return; }
+  finally { ocupado(false); }
   if (!cmp) return;
   pintarResumenCmp(); pintarTextoCmp(); pintarListaCmp();
 }
@@ -99,6 +100,7 @@ async function analizarComparacion() {
   const nA = cmp.A.numPages, nB = cmp.B.numPages, n = Math.max(nA, nB);
   cmp.pags = []; cmp.hayTexto = false;
   for (let i = 0; i < n; i++) {
+    progreso(t("cvPagX", i + 1, n));
     const pa = i < nA ? await cmp.A.getPage(i + 1) : null, pb = i < nB ? await cmp.B.getPage(i + 1) : null;
     const wa = pa ? await palabrasPagina(pa) : [], wb = pb ? await palabrasPagina(pb) : [];
     if (wa.length || wb.length) cmp.hayTexto = true;

@@ -18,7 +18,7 @@ const Ocr = (() => {
   const MIN_LETRAS_CON_TEXTO = 10;   // una página con tantas letras o más ya «tiene texto»
   const ASC_DESC = 0.925;      // en Helvetica, ascendente (0,718) + descendente (0,207): altura de una línea con altas y bajas
   const HUECO_MIN = 0.2;       // hueco mínimo entre palabras (veces el tamaño de letra): pdf.js y poppler separan a partir de 0,1
-  const CONF_HUECO = 60;       // en la segunda lectura (zonas con tinta que la primera no leyó) solo valen las palabras con esta confianza o más
+  const CONF_HUECO = 80;       // en la segunda lectura (zonas con tinta que la primera no leyó) solo valen las palabras con esta confianza o más
   const CELDA = 48, TINTA_CELDA = 12, GRIS_TINTA = 150, HUECOS_MAX = 30;   // cuadrícula de búsqueda de tinta sin leer: lado, puntos de tinta que hacen falta, gris que cuenta como tinta, tope de zonas
   const IDIOMAS = ["spa", "eng", "spa+eng"];
   const CLAVE = "nata.ocr";

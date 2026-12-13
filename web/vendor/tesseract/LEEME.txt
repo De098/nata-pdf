@@ -1,3 +1,4 @@
 Tesseract.js 7.0.0 (Apache-2.0) con tesseract.js-core (Apache-2.0).
-Modelos de idioma: tessdata_fast de tesseract-ocr (Apache-2.0), español (spa) e inglés (eng), comprimidos con gzip.
+Modelos de idioma de tesseract-ocr (Apache-2.0), comprimidos con gzip: español (spa) de tessdata_best pasado a enteros (el de
+tessdata_fast confundía letras y cifras: «T23» salía «123») e inglés (eng) de tessdata_fast.
 Solo se usan las variantes LSTM del núcleo: normal y SIMD (la web elige según el dispositivo).

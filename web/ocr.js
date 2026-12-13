@@ -1,7 +1,7 @@
 // Nata PDF: «Reconocer texto (OCR)». Convierte un PDF escaneado (o con páginas que son imágenes) en un PDF con texto que se puede
 // buscar, seleccionar y copiar: el mismo documento, con las mismas imágenes, más una capa de texto invisible (modo de dibujo 3)
 // colocada encima de cada palabra, como hacen ocrmypdf o Stirling PDF. Todo sin internet: el reconocimiento lo hace Tesseract.js
-// (vendor/tesseract/, Apache-2.0) con los modelos tessdata_fast de español e inglés copiados en local.
+// (vendor/tesseract/, Apache-2.0) con los modelos de español (tessdata_best en enteros) e inglés (tessdata_fast) copiados en local.
 // Va en la bandeja «Convertir» (vista «ocr»). Se guarda como un PDF nuevo («_ocr.pdf»), igual que «Pasar a PDF/A».
 // Cómo funciona: cada página se pinta con pdf.js (≈300 ppp, con tope para no agotar la memoria del móvil), Tesseract devuelve las
 // palabras con su recuadro en píxeles, y aquí se pasan a puntos del PDF (con el giro de la página y su CropBox, que pdf.js da en
@@ -20,6 +20,7 @@ const Ocr = (() => {
   const HUECO_MIN = 0.2;       // hueco mínimo entre palabras (veces el tamaño de letra): pdf.js y poppler separan a partir de 0,1
   const CONF_HUECO = 80;       // en la segunda lectura (zonas con tinta que la primera no leyó) solo valen las palabras con esta confianza o más
   const CELDA = 48, TINTA_CELDA = 12, GRIS_TINTA = 150, HUECOS_MAX = 30;   // cuadrícula de búsqueda de tinta sin leer: lado, puntos de tinta que hacen falta, gris que cuenta como tinta, tope de zonas
+  const ESCALAS = [1.25, 1.5, 1.75], ACUERDO = 3, CIFRAS_MAX = 400;   // repaso de las cifras: tamaños a los que se relee cada una, cuántas tienen que coincidir y tope por página
   const IDIOMAS = ["spa", "eng", "spa+eng"];
   const CLAVE = "nata.ocr";
   // ejes de la página sin girar, en el sentido en que se ve la página: «ex» hacia la derecha de la pantalla, «up» hacia arriba
@@ -381,6 +382,49 @@ const Ocr = (() => {
     try { await hilo.setParameters({ tessedit_pageseg_mode: "3" }); } catch (e) { /* hilo ya cerrado */ }
     return extra;
   }
+  /** Lo que más se repite en las relecturas de una cifra, si de verdad convence: n relecturas iguales entre sí, distintas de la primera
+   *  lectura y todavía con alguna cifra. Si no, null: ante la duda se queda lo que se leyó primero. */
+  function acuerdo(leido, otras, n) {
+    const votos = new Map();
+    const signo = /[%€$]/.exec(leido);   // el símbolo no puede perderse, ni quedar en medio de un número
+    for (const o of otras) if (o) votos.set(o, (votos.get(o) || 0) + 1);
+    if (votos.has(leido)) return null;
+    for (const [txt, v] of votos) if (v >= n && /\p{N}/u.test(txt) && !/\s|[%€$]\p{N}/u.test(txt) && (!signo || txt.includes(signo[0]))) return txt;
+    return null;
+  }
+  /** Un trozo de la imagen ampliado, con margen blanco alrededor, como PNG. */
+  async function recorteAmpliado(gris, an, h, esc) {
+    const w = h.x1 - h.x0, al = h.y1 - h.y0, M = 20, cv = document.createElement("canvas"), c2 = document.createElement("canvas");
+    cv.width = w; cv.height = al; c2.width = Math.round(w * esc) + 2 * M; c2.height = Math.round(al * esc) + 2 * M;
+    try {
+      const im = new ImageData(w, al), d = im.data;
+      for (let y = 0; y < al; y++) for (let x = 0, p = (h.y0 + y) * an + h.x0, q = y * w * 4; x < w; x++, p++, q += 4) { d[q] = d[q + 1] = d[q + 2] = gris[p]; d[q + 3] = 255; }
+      cv.getContext("2d").putImageData(im, 0, 0);
+      const cx = c2.getContext("2d", { alpha: false });
+      cx.fillStyle = "#fff"; cx.fillRect(0, 0, c2.width, c2.height); cx.imageSmoothingQuality = "high";
+      cx.drawImage(cv, M, M, w * esc, al * esc);
+      return await aBlob(c2, "image/png");
+    } finally { cv.width = cv.height = c2.width = c2.height = 0; }
+  }
+  /** Relee suelta, a varios tamaños, cada palabra con cifras: una cifra equivocada no se nota al leer, así que se comprueban todas.
+   *  Cambia w.text en los bloques y devuelve cuántas ha cambiado. */
+  async function repasarCifras(hilo, im, bloques) {
+    let n = 0;
+    try {
+      const ws = palabrasDe(bloques).filter(w => w.confidence >= CONF_MIN && /\p{N}/u.test(w.text) && w.bbox.y1 - w.bbox.y0 >= 8 && w.bbox.y1 - w.bbox.y0 <= 120 && w.bbox.x1 - w.bbox.x0 <= 900).slice(0, CIFRAS_MAX);
+      if (!ws.length) return 0;
+      await hilo.setParameters({ tessedit_pageseg_mode: "7" });
+      for (const w of ws) {
+        const b = w.bbox, h = { x0: Math.max(0, Math.floor(b.x0) - 4), y0: Math.max(0, Math.floor(b.y0) - 4), x1: Math.min(im.px, Math.ceil(b.x1) + 4), y1: Math.min(im.py, Math.ceil(b.y1) + 4) };
+        const otras = [];
+        for (const esc of ESCALAS) otras.push(((await hilo.recognize(await recorteAmpliado(im.gris, im.px, h, esc), {}, { text: true })).data.text || "").trim());
+        const mejor = acuerdo(w.text, otras, ACUERDO);
+        if (mejor) { w.text = mejor; n++; }
+      }
+    } catch (e) { /* se queda con lo leído */ }
+    try { await hilo.setParameters({ tessedit_pageseg_mode: "3" }); } catch (e) { /* hilo ya cerrado */ }
+    return n;
+  }
   /** ¿La página ya tiene texto de verdad? */
   async function tieneTexto(p) {
     const tc = await p.getTextContent();
@@ -443,9 +487,11 @@ const Ocr = (() => {
           const im = await pintar(p);
           const r = await hilo.recognize(im.blob, {}, { text: true, blocks: true });
           const extra = await segundaLectura(hilo, im, r.data.blocks);
+          const todos = extra.length ? r.data.blocks.concat(extra) : r.data.blocks;
+          await repasarCifras(hilo, im, todos);
           im.gris = null;
           const g = geometria(p.view, p.rotate);
-          const n = capaDeTexto(L, pdfPaginas[i], fuente, set, g, im.px, im.py, extra.length ? r.data.blocks.concat(extra) : r.data.blocks);
+          const n = capaDeTexto(L, pdfPaginas[i], fuente, set, g, im.px, im.py, todos);
           const masTexto = extra.map(b => palabrasDe([b]).map(w => w.text).join(" ")).join("\n");
           if (n) { hechas.push(i); palabras += n; textos.push(t("cvPagTxt", i + 1) + "\n\n" + romanos((r.data.text || "").trim() + (masTexto ? "\n" + masTexto : ""))); }
         } finally { p.cleanup(); }

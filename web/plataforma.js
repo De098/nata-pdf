@@ -114,6 +114,14 @@ const Plataforma = (() => {
   }
 
   const nombreDeRuta = r => String(r).split(/[\\/]/).pop();
+  /** PC: carpeta del documento abierto, con su barra final, para que «Guardar como» empiece en ella (13-dic, D: salía la carpeta
+   *  personal). Vacía si no hay documento o su carpeta ya no está: entonces elige el sistema. */
+  async function carpetaDelAbierto() {
+    const ref = typeof doc !== "undefined" && doc ? doc.ref : null;   // doc: el de app.js
+    if (typeof ref !== "string" || !/[\\/]/.test(ref)) return "";
+    const carpeta = ref.slice(0, ref.length - nombreDeRuta(ref).length);
+    try { return (await window.__TAURI__.fs.exists(carpeta)) ? carpeta : ""; } catch (e) { return ""; }
+  }
   const TIPOS_DEF = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/tiff", "image/heic", "image/heif"];
   // guardarComo: tipo → [mime, extensión, nombre del filtro]
   const TIPOS_SALIDA = { pdf: ["application/pdf", "pdf", "PDF"], png: ["image/png", "png", "PNG"], jpg: ["image/jpeg", "jpg", "JPG"], zip: ["application/zip", "zip", "ZIP"], txt: ["text/plain", "txt", "TXT"], csv: ["text/csv", "csv", "CSV"], epub: ["application/epub+zip", "epub", "EPUB"],
@@ -207,7 +215,7 @@ const Plataforma = (() => {
         return m.ref;
       }
       if (tauri) {
-        const r = await window.__TAURI__.dialog.save({ defaultPath: nombreSugerido, filters: ext ? [{ name: nombreFiltro, extensions: [ext] }] : [] });
+        const r = await window.__TAURI__.dialog.save({ defaultPath: (await carpetaDelAbierto()) + nombreSugerido, filters: ext ? [{ name: nombreFiltro, extensions: [ext] }] : [] });
         if (!r) return null;
         await window.__TAURI__.fs.writeFile(r, bytes);
         return r;

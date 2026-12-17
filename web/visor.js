@@ -119,7 +119,8 @@ const Visor = (() => {
     //   mal en las siguientes (logos y marca de agua repetidos y fuera de sitio, títulos mordidos o aplastados). Ese camino
     //   es lento: cada página escaneada para la ventana el doble (17-dic, medido: 85 → 166 ms) y el desplazamiento da tirones.
     // El lienzo de la página sigue pintando con la gráfica (quitársela entera iba lento).
-    ...(location.protocol === "tauri:" ? { CanvasFactory: FabricaLienzos, ...(sinBitmap ? { isOffscreenCanvasSupported: false } : {}) } : {}),
+    // - y con el resto de gráficas, los JPEG los descomprime WebKit (JPEG_NATIVO): mucho más rápido que pdf.js.
+    ...(location.protocol === "tauri:" ? { CanvasFactory: FabricaLienzos, ...(sinBitmap ? { isOffscreenCanvasSupported: false, isImageDecoderSupported: false } : { isImageDecoderSupported: true }) } : {}),
     cMapUrl: new URL("vendor/pdfjs/cmaps/", document.baseURI).href, cMapPacked: true,
     standardFontDataUrl: new URL("vendor/pdfjs/standard_fonts/", document.baseURI).href
   });
@@ -128,6 +129,48 @@ const Visor = (() => {
   function precalentar() {
     const ya = () => cargarPdfjs().then(() => hiloPdfjs()).catch(() => { /* se reintenta al abrir */ });
     if (window.requestIdleCallback) requestIdleCallback(ya, { timeout: 3000 }); else setTimeout(ya, 800);
+  }
+  /** JPEG descomprimidos por WebKit (17-dic). pdf.js descomprime los JPEG con su propio código en JavaScript: una página escaneada
+   *  a 600 ppp (4961×7016) le cuesta segundos en un portátil (en el i5, igual que el i7: ~56 s para pintar 47 páginas del Libro
+   *  Blanco; al bajar deprisa las páginas tardaban 2-6 s en salir). pdf.js ya sabe usar un descompresor nativo si existe
+   *  ImageDecoder (WebCodecs), que WebKit no tiene: aquí se le da uno hecho con createImageBitmap, que es lo único que pdf.js le
+   *  pide (isTypeSupported, decode().image y close). Además sale YA REDUCIDO a JPEG_MAX_PX como mucho: si no, pdf.js lo reduce a
+   *  mitades en el hilo de la ventana (35 → 9 → 2 Mpx) y cada página escaneada la paraba ~0,7 s en el i5. 12 Mpx son ~350 ppp en
+   *  un A4: de sobra para leer, acercar y el OCR (que pinta a 300). Para eso pdf.js tiene que tomar el tamaño de la imagen nueva
+   *  y no el del PDF (cambio de una línea al cargar su programa, en urlWorkerPdfjs; si en otra versión de pdf.js no estuviera, no
+   *  se reduce). Solo JPEG; los que llevan EXIF se dejan a pdf.js (WebKit los giraría según su orientación, y en un PDF no
+   *  cuenta), igual que si algo falla. Se enciende por documento con isImageDecoderSupported (opcionesPdfjs): no con gráficas
+   *  antiguas, porque devuelve ImageBitmap. */
+  const JPEG_MAX_PX = 12e6;
+  const JPEG_NATIVO = `if (typeof ImageDecoder === "undefined" && typeof createImageBitmap === "function") {
+  const MAX = self.NATA_JPEG_REDUCIR ? (self.NATA_JPEG_MAX || ${JPEG_MAX_PX}) : Infinity;
+  // ancho y alto del JPEG (null si lleva EXIF o no se entiende: entonces lo hace pdf.js)
+  const medir = d => { for (let i = 2; i + 9 < d.length && d[i] === 255;) { const m = d[i + 1];
+    if (m === 0xE1 && d[i + 4] === 0x45 && d[i + 5] === 0x78 && d[i + 6] === 0x69 && d[i + 7] === 0x66) return null;
+    if (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) return { h: (d[i + 5] << 8) | d[i + 6], w: (d[i + 7] << 8) | d[i + 8] };
+    if (m === 0xDA || m === 0xD9) return null; i += 2 + ((d[i + 2] << 8) | d[i + 3]); } return null; };
+  globalThis.ImageDecoder = class {
+    static isTypeSupported(t) { return Promise.resolve(t === "image/jpeg"); }
+    constructor({ data, type }) {
+      const t = type === "image/jpeg" ? medir(data) : null;
+      if (!t || !(t.w > 0) || !(t.h > 0)) this.p = Promise.reject(new Error("no"));
+      else {
+        const k = Math.min(1, Math.sqrt(MAX / (t.w * t.h))), b = new Blob([data], { type });
+        this.p = k < 1 ? createImageBitmap(b, { resizeWidth: Math.max(1, Math.round(t.w * k)), resizeHeight: Math.max(1, Math.round(t.h * k)), resizeQuality: "high" }) : createImageBitmap(b);
+      }
+      this.p.catch(() => {});
+    }
+    async decode() { return { image: await this.p }; }
+    close() {}
+  };
+}
+`;
+  /** El programa del hilo de pdf.js con JPEG_NATIVO delante y su imagen tomada con el tamaño que de verdad tiene (ver JPEG_NATIVO). */
+  function hiloConJpegNativo(programa) {
+    const de = "return i?{data:null,width:e,height:t,bitmap:i,interpolate:this.interpolate}:null";
+    const ok = programa.includes(de);
+    if (ok) programa = programa.replace(de, "return i?{data:null,width:i.width||e,height:i.height||t,bitmap:i,interpolate:this.interpolate}:null");
+    return `self.NATA_JPEG_REDUCIR = ${ok};\n` + JPEG_NATIVO + programa;
   }
   /** Dirección del worker de pdf.js. En el PC de Linux/Mac (Tauri sirve la web con su propio protocolo «tauri://») WebKit no siempre
    *  deja crear un worker desde ahí; pdf.js entonces se queda SIN worker y hace todo en el hilo de la ventana (imágenes lentísimas,
@@ -139,7 +182,7 @@ const Visor = (() => {
     try {
       const r = await fetch(directa);
       if (!r.ok) return directa;
-      return URL.createObjectURL(new Blob([await r.text()], { type: "text/javascript" }));
+      return URL.createObjectURL(new Blob([hiloConJpegNativo(await r.text())], { type: "text/javascript" }));
     } catch (e) { return directa; }
   }
   window.urlWorkerPdfjs = urlWorkerPdfjs;   // convertir.js abre pdf.js aparte con el mismo worker

@@ -452,6 +452,39 @@ fn error_qpdf(e: qpdf::QPdfError) -> String {
     }
 }
 
+/// ¿Hay que pintar las imágenes de los PDF por el camino lento (sin ImageBitmap)? Solo con gráficas Intel antiguas (hasta
+/// Haswell / Bay Trail, las del controlador «crocus» de Mesa): con la Intel HD 4000 del i3 y WebKitGTK 2.52 las imágenes
+/// ya pintadas salían mal en las páginas siguientes (10-dic). En el resto el camino lento solo frena: cada página escaneada
+/// paraba la ventana el doble de tiempo (17-dic). Si no se puede saber qué gráfica hay, por si acaso, sí. La web lo mira
+/// en visor.js (opcionesPdfjs).
+#[tauri::command]
+fn grafica_antigua() -> bool {
+    // Mac (WebKit): como hasta ahora. Windows (WebView2) ni lo mira: allí la web no va por «tauri:»
+    if !cfg!(target_os = "linux") {
+        return cfg!(target_os = "macos");
+    }
+    let leer = |p: std::path::PathBuf| {
+        std::fs::read_to_string(p).ok().and_then(|s| u32::from_str_radix(s.trim().trim_start_matches("0x"), 16).ok())
+    };
+    let Ok(dir) = std::fs::read_dir("/sys/class/drm") else { return true };
+    let mut alguna = false;
+    for e in dir.flatten() {
+        let n = e.file_name().to_string_lossy().to_string();
+        if !n.starts_with("card") || n.contains('-') {
+            continue; // card1-HDMI-A-1… son salidas, no gráficas
+        }
+        let (Some(fab), Some(id)) = (leer(e.path().join("device/vendor")), leer(e.path().join("device/device"))) else {
+            continue;
+        };
+        alguna = true;
+        // Intel: hasta Haswell los números van por debajo de 0x1600 (Broadwell); 0x2xxx y 0xA0xx son aún más viejas
+        if fab == 0x8086 && (id < 0x1600 || (0x2000..0x3000).contains(&id) || (0xA000..0xA100).contains(&id)) {
+            return true;
+        }
+    }
+    !alguna
+}
+
 /// Permisos de un PDF cifrado (los bits de /P del diccionario /Encrypt).
 #[derive(serde::Serialize)]
 struct Permisos {
@@ -700,7 +733,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![archivo_inicial, archivos_pendientes, ventana_nueva, donde_suelta, pasar_a_ventana, abrir_enlace, pdf_permisos, pdf_descifrar, pdf_cifrar, pdf_reparar])
+        .invoke_handler(tauri::generate_handler![archivo_inicial, archivos_pendientes, grafica_antigua, ventana_nueva, donde_suelta, pasar_a_ventana, abrir_enlace, pdf_permisos, pdf_descifrar, pdf_cifrar, pdf_reparar])
         .build(tauri::generate_context!())
         .expect("error al arrancar Nata PDF");
 

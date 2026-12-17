@@ -95,17 +95,31 @@ const Visor = (() => {
       cc.canvas = null; cc.context = null;
     }
   }
+  /** PC de Linux/Mac: ¿las imágenes sin ImageBitmap (camino lento)? Solo hace falta con gráficas Intel antiguas como la del i3
+   *  (ver opcionesPdfjs); lo dice la parte nativa (grafica_antigua en main.rs). Mientras no contesta, lo de la vez anterior y, la
+   *  primera vez, por si acaso, sí. Una versión vieja de la parte nativa sin esa orden: también sí, como antes. */
+  let sinBitmap = location.protocol === "tauri:";
+  if (sinBitmap) {
+    try { if (localStorage.getItem("nata.graficaAntigua") === "0") sinBitmap = false; } catch (e) { /* sin almacén: sí */ }
+    try {
+      window.__TAURI__.core.invoke("grafica_antigua").then(v => {
+        sinBitmap = v !== false;
+        try { localStorage.setItem("nata.graficaAntigua", sinBitmap ? "1" : "0"); } catch (e) { /* no pasa nada */ }
+      }, () => { sinBitmap = true; });
+    } catch (e) { /* sin Tauri: se queda */ }
+  }
   /** Opciones de getDocument de toda la app (con el hilo compartido). Llamar después de cargarPdfjs(). */
   const opcionesPdfjs = (bytes, clave) => ({
     data: bytes, isEvalSupported: false, password: clave || undefined, worker: hiloPdfjs(),
     // PC de Linux/Mac (WebKit), dos cosas para que las imágenes salgan bien con la gráfica de por medio (10-dic, el i3: Intel
     // HD 4000, WebKitGTK 2.52; probado allí con las 83 págs. del Libro Blanco contra el mismo PDF pintado sin gráfica):
-    // - las imágenes NO van como ImageBitmap: uno ya pintado en una página salía mal en las siguientes (logos y marca de agua
-    //   repetidos y fuera de sitio, títulos, que son imágenes, mordidos o aplastados; solo la 1.ª página pintada salía bien);
     // - un lienzo auxiliar NUEVO para cada imagen (FabricaLienzos): pdf.js reutiliza el mismo para las del mismo tamaño y
-    //   WebKit pintaba la anterior («AE8» en los 8 rótulos AE1…AE8, «F2 F2 F4 F4…», párrafos que faltaban).
+    //   WebKit pintaba la anterior («AE8» en los 8 rótulos AE1…AE8, «F2 F2 F4 F4…», párrafos que faltaban). Siempre: no cuesta;
+    // - SOLO con gráficas Intel antiguas (sinBitmap), las imágenes NO van como ImageBitmap: uno ya pintado en una página salía
+    //   mal en las siguientes (logos y marca de agua repetidos y fuera de sitio, títulos mordidos o aplastados). Ese camino
+    //   es lento: cada página escaneada para la ventana el doble (17-dic, medido: 85 → 166 ms) y el desplazamiento da tirones.
     // El lienzo de la página sigue pintando con la gráfica (quitársela entera iba lento).
-    ...(location.protocol === "tauri:" ? { isOffscreenCanvasSupported: false, CanvasFactory: FabricaLienzos } : {}),
+    ...(location.protocol === "tauri:" ? { CanvasFactory: FabricaLienzos, ...(sinBitmap ? { isOffscreenCanvasSupported: false } : {}) } : {}),
     cMapUrl: new URL("vendor/pdfjs/cmaps/", document.baseURI).href, cMapPacked: true,
     standardFontDataUrl: new URL("vendor/pdfjs/standard_fonts/", document.baseURI).href
   });

@@ -406,11 +406,16 @@ const Teclado = (() => {
   /* Tecla mantenida (Av Pág, flechas…) en equipos lentos como el i3: el teclado repite unas 40 veces por segundo y, si el
    * equipo está pintando páginas, esas repeticiones se quedan en cola y se siguen cumpliendo después de soltar la tecla
    * («se queda pillado»). Una repetición que llega tarde o antes de que se haya pintado el salto anterior se descarta. */
-  let teclaEnCurso = null, pintadoTrasMover = true;
+  /* Ojo: GTK en Wayland (la torre) pone a todas las repeticiones la hora de la PRIMERA pulsación, así que a los 100 ms
+   * todas parecían «atrasadas» y Av Pág mantenido solo bajaba una vez. Si la hora no avanza entre pulsación y repetición,
+   * no se mira el retraso y basta con esperar a que se pinte el salto anterior. */
+  let teclaEnCurso = null, pintadoTrasMover = true, horaFiable = true;
   function repeticionAtrasada() {
     const e = teclaEnCurso; if (!e || !e.repeat) return false;
+    if (!pintadoTrasMover) return true;
+    if (!horaFiable) return false;
     const retraso = performance.now() - e.timeStamp;   // si el sistema no da la hora bien, sale negativo y no cuenta
-    return !pintadoTrasMover || (retraso > 100 && retraso < 60000);
+    return retraso > 100 && retraso < 60000;
   }
   function desplazar(dy, dx = 0) {
     if (repeticionAtrasada()) return;
@@ -889,6 +894,7 @@ const Teclado = (() => {
 
   document.addEventListener("keydown", e => {
     if (e.isComposing || ocupado()) return;
+    if (e.repeat && teclaEnCurso && e.key === teclaEnCurso.key) horaFiable = e.timeStamp !== teclaEnCurso.timeStamp;
     teclaEnCurso = e;
     if (pasarPagina(e)) { usado(e); return; }
     if (e.key === "Escape") trasEscape();

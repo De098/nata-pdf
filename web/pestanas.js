@@ -257,6 +257,9 @@ function enlazarArrastrePestanas(nav) {
     if (!cancelado) pests.sort((x, y) => orden.indexOf(x.id) - orden.indexOf(y.id));
     pintarPestanas(); guardarPestanasDisco();
     if (!s) return;
+    // 17-dic (i7): soltada en la barra = también se abre, como en los navegadores. Con el touchpad el clic suele moverse
+    // unos píxeles, contaba como arrastre y la pestaña no se abría (desde Inicio parecía que no se podía volver al PDF).
+    if (s.tipo === "barra" || s.tipo === "nada") { if (a.id !== pestActiva) activarPestana(a.id); return; }
     if (s.tipo === "partir") soltarAlLado(a.id, s.lado);
     else if (s.tipo === "fuera" && Plataforma.hayVentanas()) soltarFuera(a.id, e.clientX / innerWidth, e.clientY / innerHeight, barra);
   };

@@ -47,17 +47,17 @@ async function abreEntero(bytes) {
   finally { if (d) d.destroy(); }
 }
 
-/** pdf-lib: lee los objetos uno a uno (no se fía del índice) y lo escribe de nuevo. {bytes, arbol: se rehizo el árbol de páginas}. */
+/** pdf-lib: lee los objetos uno a uno (no se fía del índice) y lo escribe de nuevo, con TODO lo que haya (conservar). {bytes, arbol: se rehizo el árbol de páginas}. */
 async function repararConPdfLib(bytes) {
   const L = await cargarPdfLib();
   const opc = { ignoreEncryption: true, updateMetadata: false, throwOnInvalidObject: false };
   const d = await L.PDFDocument.load(bytes, opc);
   let n = 0;
   try { n = d.getPageCount(); } catch (e) { n = 0; }
-  if (n) return { bytes: await d.save({ useObjectStreams: false }), arbol: false };
+  if (n) return { bytes: await d.save({ useObjectStreams: false, conservar: true }), arbol: false };
   if (!rehacerArbol(L, d)) throw new Error("sinPaginas");
   // el /Pages nuevo es un diccionario suelto para pdf-lib hasta volver a leerlo: se guarda sin que mire las páginas
-  const salida = await d.save({ useObjectStreams: false, addDefaultPage: false, updateFieldAppearances: false });
+  const salida = await d.save({ useObjectStreams: false, conservar: true, addDefaultPage: false, updateFieldAppearances: false });
   const otra = await L.PDFDocument.load(salida, opc);   // se comprueba que el árbol nuevo se lee
   if (!otra.getPageCount()) throw new Error("sinPaginas");
   return { bytes: salida, arbol: true };

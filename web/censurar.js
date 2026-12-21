@@ -355,34 +355,6 @@ async function prepararPagina(d, pag, cajasVistas) {
   return { jpg, view, items, cajas, vp };
 }
 
-/** Borra de /AcroForm los campos cuyo widget se ha quitado de las páginas (si no, su valor seguiría guardado). */
-function podarCampos(d, L, quitadas) {
-  const N = n => L.PDFName.of(n);
-  const af = d.catalog.lookupMaybe(N("AcroForm"), L.PDFDict); if (!af) return;
-  const poda = arr => {
-    for (let k = arr.size() - 1; k >= 0; k--) {
-      const ref = arr.get(k), o = arr.lookupMaybe(k, L.PDFDict);
-      if (ref instanceof L.PDFRef && quitadas.has(ref.tag)) { arr.remove(k); continue; }
-      const hijos = o && o.lookupMaybe(N("Kids"), L.PDFArray);
-      if (hijos) { poda(hijos); if (!hijos.size()) arr.remove(k); }
-    }
-  };
-  const campos = af.lookupMaybe(N("Fields"), L.PDFArray); if (campos) poda(campos);
-}
-/** Quita del archivo todo objeto al que ya no llega nada desde el catálogo: contenidos, imágenes y apariencias viejos NO se guardan. */
-function barrer(d, L) {
-  const ctx = d.context, vistos = new Set(), pila = [];
-  const meter = o => { if (!o) return; if (o instanceof L.PDFRef) { if (!vistos.has(o.tag)) { vistos.add(o.tag); pila.push(ctx.lookup(o)); } } else pila.push(o); };
-  const t0 = ctx.trailerInfo; [t0.Root, t0.Info, t0.Encrypt, t0.ID].forEach(meter);
-  while (pila.length) {
-    const o = pila.pop();
-    if (o instanceof L.PDFDict) o.values().forEach(meter);
-    else if (o instanceof L.PDFArray) o.asArray().forEach(meter);
-    else if (o instanceof L.PDFStream) o.dict.values().forEach(meter);
-  }
-  ctx.enumerateIndirectObjects().forEach(([ref]) => { if (!vistos.has(ref.tag)) ctx.delete(ref); });
-}
-
 /** Devuelve true si se ha aplicado. sinPreguntar: ya se ha preguntado antes (al guardar o salir, organizar.js). */
 async function aplicarCensura(sinPreguntar) {
   if (ocupadoCen || ocupadoOrg || !Visor.abierto() || !esPdf) return false;
@@ -449,7 +421,9 @@ async function aplicarCensura(sinPreguntar) {
           cambio = false;
           for (let k = 0; k < arr.size(); k++) {
             const ref = arr.get(k), dic = arr.lookupMaybe(k, L.PDFDict);
-            if (!dic || !(ref instanceof L.PDFRef) || quitarRefs.has(ref.tag)) continue;
+            if (!dic) continue;
+            if (!(ref instanceof L.PDFRef)) { if (cruza(dic)) { arr.remove(k--); cambio = true; } continue; }   // escrita dentro de la propia lista
+            if (quitarRefs.has(ref.tag)) continue;
             const rel = [dic.get(N("Parent")), dic.get(N("IRT"))].some(x => x instanceof L.PDFRef && quitarRefs.has(x.tag));
             if (rel || cruza(dic)) { quitarRefs.add(ref.tag); cambio = true; const pop = dic.get(N("Popup")); if (pop instanceof L.PDFRef) quitarRefs.add(pop.tag); }
           }
@@ -469,8 +443,8 @@ async function aplicarCensura(sinPreguntar) {
     // las etiquetas de accesibilidad pueden guardar el texto tapado (/ActualText, /Alt): fuera las de todo el documento
     dd.catalog.delete(N("StructTreeRoot")); dd.catalog.delete(N("MarkInfo"));
     dd.getPages().forEach(pp => pp.node.delete(N("StructParents")));
-    podarCampos(dd, L, quitadas);
-    barrer(dd, L);
+    podarCampos(dd, L, quitadas);   // organizar.js
+    // contenidos, imágenes y apariencias viejos no se escriben: al guardar entero se deja fuera lo que ya no usa nadie (apartarSobras)
   }, { suave: true, entero: true, paginas: [...prep.keys()] });   // solo cambia el contenido de esas páginas: sin reabrir ni parpadeo
   if (ok) { refrescar(); aviso(t("cenHecho", prep.size)); }
   else { lista().push(...guardados); refrescar(); }

@@ -16,9 +16,83 @@ function pdfLibRapido(L) {
   L.__rapido = true;
   const cargar = L.PDFDocument.load.bind(L.PDFDocument), guardar = L.PDFDocument.prototype.save;
   L.PDFDocument.load = (b, o) => cargar(b, { parseSpeed: Infinity, ...(o || {}) });
-  L.PDFDocument.prototype.save = function (o) { return guardar.call(this, { objectsPerTick: Infinity, ...(o || {}) }); };
+  // y al guardar no se escribe lo que ya no pertenece al documento (apartarSobras). o.conservar: escribirlo todo (Reparar)
+  L.PDFDocument.prototype.save = async function (o) {
+    const con = { objectsPerTick: Infinity, ...(o || {}) };
+    if (con.conservar) return guardar.call(this, con);
+    // lo que save() haría por su cuenta antes de escribir, hecho ya: así se ve qué usa cada cosa
+    if (con.updateFieldAppearances !== false) { const f = this.formCache && this.formCache.getValue(); if (f) f.updateFieldAppearances(); }
+    con.updateFieldAppearances = false;
+    await this.flush();
+    const devolver = apartarSobras(this, L);
+    try { return await guardar.call(this, con); }
+    finally { if (devolver) devolver(); }
+  };
+  // pdf-lib no olvida su lista de páginas al quitar una: si ya se había usado (girar, anotar…), lo siguiente que se hacía en el mismo
+  // documento caía en la página de al lado, o en la borrada
+  const quitar = L.PDFDocument.prototype.removePage;
+  L.PDFDocument.prototype.removePage = function (i) { const r = quitar.call(this, i); this.pageCache.invalidate(); return r; };
   vigilarCambiosPdfLib(L);
   return L;
+}
+
+/**
+ * pdf-lib escribe TODOS los objetos que tiene, también los que ya no usa nadie: tras borrar una página o quitar un adjunto, su contenido
+ * seguía dentro del archivo (no se veía, pero se podía recuperar, y el PDF no bajaba de peso). Aparta lo que no se alcanza desde el
+ * catálogo. Una página que ya no está en el documento no cuenta como alcanzada aunque la señale un enlace o un marcador (se quedan sin
+ * destino, que es lo que son), y sus casillas de formulario se quitan de la lista de campos, que guarda lo escrito en ellas.
+ * Devuelve la función que lo pone otra vez en su sitio («d» se sigue usando después de guardar), o null si no sobraba nada.
+ */
+const conSobras = new WeakSet();   // PDFDocument con objetos que no están en los bytes que se guardaron de él
+function apartarSobras(d, L) {
+  try {
+    const ctx = d.context, N = n => L.PDFName.of(n), ti = ctx.trailerInfo, hojas = d.getPages();
+    if (!hojas.length || !(ctx.lookup(ti.Root) instanceof L.PDFDict)) return null;
+    const vivas = new Set(hojas.map(p => p.ref.tag)), objs = ctx.enumerateIndirectObjects();
+    const fuera = new Set();   // páginas que ya no están en el documento
+    for (const [ref, o] of objs) if (o instanceof L.PDFDict && o.get(N("Type")) === N("Page") && !vivas.has(ref.tag)) fuera.add(ref.tag);
+    if (fuera.size) {
+      const casillas = dic => { const a = dic.lookup(N("Annots")); return a instanceof L.PDFArray ? a.asArray().filter(x => x instanceof L.PDFRef).map(x => x.tag) : []; };
+      const quedan = new Set(hojas.flatMap(p => casillas(p.node))), quitadas = new Set();
+      for (const [ref, o] of objs) if (fuera.has(ref.tag)) casillas(o).forEach(x => { if (!quedan.has(x)) quitadas.add(x); });
+      if (quitadas.size) podarCampos(d, L, quitadas);
+    }
+    const vistos = new Set(), pila = [];
+    const meter = o => {
+      if (!(o instanceof L.PDFRef)) { if (o) pila.push(o); return; }
+      if (vistos.has(o.tag) || fuera.has(o.tag)) return;
+      vistos.add(o.tag); pila.push(ctx.lookup(o));
+    };
+    [ti.Root, ti.Info, ti.Encrypt, ti.ID].forEach(meter);
+    while (pila.length) {
+      const o = pila.pop();
+      if (o instanceof L.PDFDict) o.values().forEach(meter);
+      else if (o instanceof L.PDFArray) o.asArray().forEach(meter);
+      else if (o instanceof L.PDFStream) o.dict.values().forEach(meter);
+    }
+    const sobran = objs.filter(([ref]) => !vistos.has(ref.tag));
+    if (!sobran.length) return null;
+    conSobras.add(d);
+    sobran.forEach(([ref]) => ctx.indirectObjects.delete(ref));
+    return () => sobran.forEach(([ref, o]) => { if (!ctx.indirectObjects.has(ref)) ctx.indirectObjects.set(ref, o); });
+  } catch (e) { return null; }   // PDF con la estructura rota: se escribe todo, como antes
+}
+/** Borra de /AcroForm los campos cuyo widget se ha quitado de las páginas (si no, su valor seguiría guardado). quitadas: Set de tags. */
+function podarCampos(d, L, quitadas) {
+  const N = n => L.PDFName.of(n);
+  const af = d.catalog.lookup(N("AcroForm")); if (!(af instanceof L.PDFDict)) return;
+  const poda = (arr, vistos) => {
+    if (vistos.has(arr)) return;
+    vistos.add(arr);
+    for (let k = arr.size() - 1; k >= 0; k--) {
+      const ref = arr.get(k), o = arr.lookup(k);
+      if (ref instanceof L.PDFRef && quitadas.has(ref.tag)) { arr.remove(k); continue; }
+      const hijos = o instanceof L.PDFDict ? o.lookup(N("Kids")) : null;
+      if (hijos instanceof L.PDFArray && hijos.size()) { poda(hijos, vistos); if (!hijos.size()) { quitadas.add(ref.tag); arr.remove(k); } }
+    }
+  };
+  for (const k of ["Fields", "CO"]) { const l = af.lookup(N(k)); if (l instanceof L.PDFArray) poda(l, new Set()); }   // CO: orden de cálculo, también los señala
+  if (af.has(N("XFA"))) af.delete(N("XFA"));   // la copia XFA del formulario repite todo lo escrito
 }
 
 // ---------------------------------------------------------------- guardado incremental
@@ -578,7 +652,8 @@ async function editarDoc(fn, opc) {
     if (suave && !opc.entero) { try { salida = await guardarIncremental(d, L, bytesDoc); } catch (e) { salida = null; } }
     const incremental = !!salida;
     if (!salida) salida = await d.save();
-    docListo = { bytes: salida, d }; guardado = true;
+    // si se ha dejado algo fuera del archivo, d ya no es igual a sus bytes (un cambio siguiente podría usar una fuente que no está): se relee
+    docListo = conSobras.has(d) && !incremental ? null : { bytes: salida, d }; guardado = true;
     const cuadricula = $("org-grid"), scroll = cuadricula ? cuadricula.scrollTop : 0;
     apuntarCambio(suave ? { paginas: opc.paginas } : null);
     if (incremental && salida.buffer !== bytesDoc.buffer) rebasarHistorial(bytesDoc, salida);   // en el mismo búfer ya lo comparten

@@ -427,6 +427,105 @@ const Ocr = (() => {
     try { await hilo.setParameters({ tessedit_pageseg_mode: "3" }); } catch (e) { /* hilo ya cerrado */ }
     return n;
   }
+  // ---------------------------------------------------------------- «1ª» leído «12» y «0 €» leído «DE» (puro)
+  /** Un recorte de la página en blanco y negro: {w, al, tinta, dentro (papel encerrado, como el hueco de una «o»), letras: manchas de
+   *  izquierda a derecha [{x0, x1, y0, y1, n}]}. Fuera las rayas de tabla y los restos de otros renglones. null si no se ve nada. */
+  function formas(gris, an, h) {
+    const w = h.x1 - h.x0, al = h.y1 - h.y0, N = w * al; if (w < 6 || al < 10) return null;
+    let lo = 255, hi = 0;
+    const g = new Uint8Array(N);
+    for (let y = 0, q = 0; y < al; y++) for (let x = 0, p = (h.y0 + y) * an + h.x0; x < w; x++, p++, q++) { const v = g[q] = gris[p]; if (v < lo) lo = v; if (v > hi) hi = v; }
+    if (hi - lo < 60) return null;
+    const corte = (lo + hi) / 2, tinta = new Uint8Array(N), visto = new Uint8Array(N), pila = [];
+    for (let q = 0; q < N; q++) tinta[q] = g[q] < corte ? 1 : 0;
+    const llenar = (s, de, diagonal) => {
+      const r = { x0: w, x1: 0, y0: al, y1: 0, n: 0, ps: [] }; pila.push(s); visto[s] = 1;
+      while (pila.length) {
+        const p = pila.pop(), x = p % w, y = (p - x) / w; r.n++; r.ps.push(p);
+        if (x < r.x0) r.x0 = x; if (x >= r.x1) r.x1 = x + 1; if (y < r.y0) r.y0 = y; if (y >= r.y1) r.y1 = y + 1;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          if ((!dx && !dy) || (dx && dy && !diagonal)) continue;
+          const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= w || ny >= al) continue;
+          const q = ny * w + nx; if (tinta[q] === de && !visto[q]) { visto[q] = 1; pila.push(q); }
+        }
+      }
+      return r;
+    };
+    const todas = [], dentro = new Uint8Array(N);
+    for (let p = 0; p < N; p++) if (!visto[p]) {
+      const de = tinta[p], r = llenar(p, de, !!de);
+      if (de) todas.push(r); else if (r.x0 > 0 && r.y0 > 0 && r.x1 < w && r.y1 < al) r.ps.forEach(q => { dentro[q] = 1; });
+    }
+    // ni las rayas de la tabla (de lado a lado del recorte, o de arriba abajo por un borde)
+    const raya = r => (r.x1 - r.x0 >= w * 0.9 && r.y1 - r.y0 <= al * 0.2) || (r.y1 - r.y0 === al && r.x1 - r.x0 <= w * 0.2 && (r.x0 <= 2 || r.x1 >= w - 2));
+    const mayor = Math.max(0, ...todas.filter(r => !raya(r)).map(r => r.y1 - r.y0)), letras = [];
+    for (const r of todas) {
+      const resto = r.y1 - r.y0 < mayor * 0.35 && (r.y0 === 0 || r.y1 === al);
+      if (raya(r) || resto || r.n < 3) r.ps.forEach(q => { tinta[q] = 0; }); else letras.push(r);
+    }
+    return letras.length ? { w, al, tinta, dentro, letras: letras.sort((a, b) => a.x0 - b.x0) } : null;
+  }
+  /**
+   * Tesseract lee casi siempre como cifras la «ª» y la «º» de los ordinales («1ª» → «12», «2ª» → «22» o «24»). Se mira el dibujo, no la lectura ni diccionarios: si lo último de la palabra va levantado del renglón, arriba del
+   * todo, y tiene un hueco cerrado dentro, es una «ª» o una «º» (el hueco de la «ª» cae abajo; el de la «º», en el centro). Se mira columna a columna, porque
+   * muchas veces toca a la cifra de al lado.
+   * f: formas(). Devuelve el texto bueno o null si está bien como está.
+   */
+  function ordinal(txt, f) {
+    const m = /^(\d{1,2})[\p{N}%?*]$/u.exec(txt);
+    if (!m || !f) return null;
+    const { w, al, tinta, dentro } = f;
+    const arr = new Int16Array(w).fill(al), aba = new Int16Array(w).fill(-1);   // primera y última fila con tinta de cada columna
+    for (let y = 0; y < al; y++) for (let x = 0; x < w; x++) if (tinta[y * w + x]) { if (y < arr[x]) arr[x] = y; aba[x] = y; }
+    const suelo = Math.max(...aba), techo = Math.min(...arr), alto = suelo - techo + 1;
+    if (alto < 10) return null;
+    let x1 = w; while (x1 > 0 && aba[x1 - 1] < 0) x1--;
+    let x0 = x1; while (x0 > 0 && aba[x0 - 1] <= suelo - alto * 0.15) x0--;   // lo levantado, desde el final hacia atrás (los huecos, también)
+    for (let x = x1 - 1; x > x0; x--) if (aba[x] < 0) { x0 = x + 1; break; }   // si hay un hueco en blanco, solo lo de detrás (el final de un 3 también queda en alto)
+    if (x1 - x0 < alto * 0.25 || x0 < alto * 0.12) return null;   // muy estrecho (el brazo de un 4) o no hay cifra delante
+    // la letra en sí, sin la raya de debajo que llevan algunas
+    const fila = y => { for (let x = x0; x < x1; x++) if (tinta[y * w + x]) return true; return false; };
+    let y0 = techo; while (y0 < suelo && !fila(y0)) y0++;
+    let y1 = y0; while (y1 <= suelo && fila(y1)) y1++;
+    if (y0 - techo > alto * 0.25 || y1 - y0 < alto * 0.25) return null;
+    let hueco = 0, centro = 0;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (dentro[y * w + x]) { hueco++; centro += y + 0.5; }
+    if (hueco < 2) return null;   // un 2 pequeño (potencia, llamada de nota) o un 7: no se toca
+    return m[1] + ((centro / hueco - y0) / (y1 - y0) < 0.58 ? "º" : "ª");
+  }
+  const CERO_EURO = /^(?:00|00€|0E|DE|De|D€|O€)$/;
+  /** Lo mismo con el «0 €» de las tablas de precios, que sale «DE», «De», «D€», «00» o «00€»: son dos letras igual de altas, la primera un
+   *  redondel cerrado sin el palo recto de la «D» y la segunda abierta. Solo se llama si en el renglón hay más precios en euros. */
+  function esCeroEuro(txt, f) {
+    if (!CERO_EURO.test(txt) || !f || f.letras.length !== 2) return false;
+    const { w, dentro, tinta, letras: [a, b] } = f, alto = a.y1 - a.y0, ancho = a.x1 - a.x0;
+    if (alto < 10 || ancho < 5 || b.y1 - b.y0 < alto * 0.85 || b.y1 - b.y0 > alto * 1.2) return false;
+    const cuenta = (de, x0, x1, y0, y1) => { let n = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) n += de[y * w + x]; return n; };
+    const hueco = r => cuenta(dentro, r.x0, r.x1, r.y0, r.y1), ha = hueco(a);
+    if (ha < alto * ancho * 0.08 || hueco(b) > ha * 0.15) return false;
+    // las dos esquinas de la izquierda: con tinta en una «D», vacías en un «0»
+    const ex = Math.max(1, Math.round(ancho * 0.16)), ey = Math.max(1, Math.round(alto * 0.1));
+    return cuenta(tinta, a.x0, a.x0 + ex, a.y0, a.y0 + ey) + cuenta(tinta, a.x0, a.x0 + ex, a.y1 - ey, a.y1) <= ex * ey * 0.3;
+  }
+  /** Pasa ordinal() y esCeroEuro() por las palabras de los bloques (cambia w.text). Devuelve cuántas ha cambiado. */
+  function repasarSignos(im, bloques) {
+    let n = 0;
+    const forma = w => { const b = w.bbox; return formas(im.gris, im.px, { x0: Math.max(0, Math.floor(b.x0) - 2), y0: Math.max(0, Math.floor(b.y0) - 2), x1: Math.min(im.px, Math.ceil(b.x1) + 2), y1: Math.min(im.py, Math.ceil(b.y1) + 2) }); };
+    for (const bl of bloques || []) for (const pa of bl.paragraphs || []) for (const ln of pa.lines || []) {
+      const ws = ln.words || [], precios = ws.some(w => /\d ?€$/.test(w.text) || w.text === "€");
+      for (const w of ws) {
+        let r = null;
+        if (/^\d{1,2}[\p{N}%?*]$/u.test(w.text) && w.confidence >= CONF_MIN) r = ordinal(w.text, forma(w));
+        if (!r && precios && CERO_EURO.test(w.text) && esCeroEuro(w.text, forma(w))) r = "0€";
+        if (r) { w.text = r; n++; }
+      }
+    }
+    return n;
+  }
+  /** El texto de la página tal como queda después de los repasos (data.text de Tesseract es de antes: al copiarlo o guardarlo en .txt
+   *  salían las cifras sin corregir). Un renglón por línea y una línea en blanco entre párrafos. */
+  const textoDeBloques = bloques => (bloques || []).map(bl => (bl.paragraphs || []).map(pa => (pa.lines || [])
+    .map(ln => (ln.words || []).map(w => w.text).join(" ")).join("\n")).join("\n\n")).join("\n\n");
   /** ¿La página ya tiene texto de verdad? */
   async function tieneTexto(p) {
     const tc = await p.getTextContent();
@@ -501,11 +600,12 @@ const Ocr = (() => {
           const extra = await segundaLectura(hilo, im, r.data.blocks);
           const todos = extra.length ? r.data.blocks.concat(extra) : r.data.blocks;
           await repasarCifras(hilo, im, todos);
+          repasarSignos(im, todos);
           im.gris = null;
           const g = geometria(p.view, p.rotate);
           const n = capaDeTexto(L, pdfPaginas[i], fuente, set, g, im.px, im.py, todos);
           const masTexto = extra.map(b => palabrasDe([b]).map(w => w.text).join(" ")).join("\n");
-          if (n) { hechas.push(i); palabras += n; textos.push(t("cvPagTxt", i + 1) + "\n\n" + romanos((r.data.text || "").trim() + (masTexto ? "\n" + masTexto : ""))); }
+          if (n) { hechas.push(i); palabras += n; textos.push(t("cvPagTxt", i + 1) + "\n\n" + romanos(textoDeBloques(r.data.blocks).trim() + (masTexto ? "\n" + masTexto : ""))); }
         } finally { p.cleanup(); }
       }
       if (van.length >= 3) anotarTarda("ocr", van.length, (performance.now() - t0) / 1000);   // con una o dos páginas no dice mucho
@@ -538,6 +638,6 @@ const Ocr = (() => {
     }
     if (abrir) await abrirDocumento(abrir.ref, abrir.nombre);   // ya sin nada en marcha: si no, no dejaría cambiar de pestaña
   }
-  return { geometria, aPdf, capaDeTexto, textoEscribible, medidasLinea, limpiar, blanquearFondos, romanos, formulario, ejecutar, IDIOMAS, crearHilo, pintar, limpiarLienzo, huecos, bloquesDeHueco, segundaLectura };
+  return { geometria, aPdf, capaDeTexto, textoEscribible, medidasLinea, limpiar, blanquearFondos, romanos, formulario, ejecutar, IDIOMAS, crearHilo, pintar, limpiarLienzo, huecos, bloquesDeHueco, segundaLectura, formas, ordinal, esCeroEuro, textoDeBloques };
 })();
 if (typeof module !== "undefined") module.exports = Ocr;

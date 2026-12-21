@@ -86,7 +86,10 @@ async function leerFormulario() {
       const nom = eh(f.getName()), dn = `data-n="${nom}"`;
       if (f instanceof L.PDFTextField) {
         const v = f.getText() || "";
-        h += `<label class="campo"><span>${nom}</span><input class="valor" type="text" data-k="txt" ${dn} value="${eh(v)}"${f.isReadOnly() ? " disabled" : ""}></label>`;
+        // varias líneas: en un cuadro de una sola se perdían los saltos (el salto tras <textarea> es del HTML: no cuenta como texto)
+        h += f.isMultiline()
+          ? `<label class="cv-campo"><span>${nom}</span><textarea class="texto" rows="3" data-k="txt" ${dn}${f.isReadOnly() ? " disabled" : ""}>\n${eh(v)}</textarea></label>`
+          : `<label class="campo"><span>${nom}</span><input class="valor" type="text" data-k="txt" ${dn} value="${eh(v)}"${f.isReadOnly() ? " disabled" : ""}></label>`;
       } else if (f instanceof L.PDFCheckBox) {
         h += `<label class="campo calarma"><span>${nom}</span><input type="checkbox" role="switch" data-k="chk" ${dn}${f.isChecked() ? " checked" : ""}${f.isReadOnly() ? " disabled" : ""}></label>`;
       } else {   // botones de opción, desplegables y listas: se elige una opción
@@ -99,13 +102,16 @@ async function leerFormulario() {
     h += `</div><label class="calarma"><input type="checkbox" role="switch" id="fir-aplanar"><span>${eh(t("firAplanar"))}</span></label>` +
       `<div class="org-fila"><button id="fir-aplicar" class="primario">${eh(t("firAplicar"))}</button></div>`;
     cont.innerHTML = h;
+    cont.querySelectorAll("[data-k]").forEach(e => { e.antes = valorCampo(e); });   // para escribir luego solo lo que se cambie
     $("fir-aplicar").onclick = () => { contarUso("formulario"); aplicarFormulario(); };
   } catch (e) { if (mi === tokenForm && cont.isConnected) cont.innerHTML = `<p class="nota">${eh(t("firSinCampos"))}</p>`; }
 }
 
+const valorCampo = e => (e.dataset.k === "chk" ? e.checked : e.value);
 async function aplicarFormulario() {
-  const valores = Array.from(document.querySelectorAll("#fir-form [data-k]")).filter(e => !e.disabled)
-    .map(e => ({ k: e.dataset.k, n: e.dataset.n, v: e.dataset.k === "chk" ? e.checked : e.value }));
+  // solo lo cambiado: reescribirlo todo estropeaba campos sin tocar (una lista con varias opciones marcadas se quedaba con la primera)
+  const valores = Array.from(document.querySelectorAll("#fir-form [data-k]")).filter(e => !e.disabled && valorCampo(e) !== e.antes)
+    .map(e => ({ k: e.dataset.k, n: e.dataset.n, v: valorCampo(e) }));
   const aplanar = $("fir-aplanar").checked;
   let fallos = 0;
   const hecho = await editarDoc((d, L) => {
@@ -116,6 +122,7 @@ async function aplicarFormulario() {
         if (x.k === "txt") f.setText(x.v);
         else if (x.k === "chk") { if (x.v) f.check(); else f.uncheck(); }
         else if (x.v) f.select(x.v);
+        else f.clear();   // «Sin elegir»
       } catch (e) { fallos++; }
     });
     if (aplanar) form.flatten();

@@ -45,6 +45,42 @@ function dibujarEnCelda(L, hoja, emb, vw, vh, giro, cel) {
   hoja.drawPage(emb, { x: o[0], y: o[1], xScale: s, yScale: s, rotate: L.degrees(-giro) });
 }
 
+/** Deja una página (de una copia del documento) lista para incrustarla en una hoja: pdf-lib solo incrusta el contenido, así que lo
+ *  anotado encima (textos, subrayados, trazos, casillas rellenas) desaparecía, y una página en blanco sin contenido daba error. */
+function prepararParaIncrustar(L, d, p) {
+  const N = n => L.PDFName.of(n), ctx = d.context;
+  const nums = a => (a instanceof L.PDFArray ? a.asArray().map((_, k) => { const x = a.lookup(k); return x instanceof L.PDFNumber ? x.asNumber() : NaN; }) : []);
+  const lista = p.node.lookup(N("Annots"));
+  let cont = "";
+  if (lista instanceof L.PDFArray) for (let k = 0; k < lista.size(); k++) {
+    try {
+      const a = lista.lookup(k); if (!(a instanceof L.PDFDict)) continue;
+      const F = a.lookup(N("F")), marcas = F instanceof L.PDFNumber ? F.asNumber() : 0;
+      if (marcas & 34 || a.lookup(N("Subtype")) === N("Popup")) continue;   // oculta o que no se ve en pantalla
+      const ap = a.lookup(N("AP")); if (!(ap instanceof L.PDFDict)) continue;
+      let ref = ap.get(N("N")), st = ap.lookup(N("N"));
+      if (st instanceof L.PDFDict) { const e = a.lookup(N("AS")); if (!(e instanceof L.PDFName)) continue; ref = st.get(e); st = st.lookup(e); }   // casillas: una apariencia por estado
+      if (!(st instanceof L.PDFStream) || !(ref instanceof L.PDFRef)) continue;
+      // la apariencia (BBox, ya con su Matrix) se encaja en el Rect de la anotación, como manda la norma
+      const r = nums(a.lookup(N("Rect"))), b = nums(st.dict.lookup(N("BBox"))), m0 = nums(st.dict.lookup(N("Matrix"))), m = m0.length === 6 ? m0 : [1, 0, 0, 1, 0, 0];
+      if (r.length !== 4 || b.length !== 4) continue;
+      const xs = [], ys = [];
+      for (const [x, y] of [[b[0], b[1]], [b[2], b[1]], [b[0], b[3]], [b[2], b[3]]]) { xs.push(m[0] * x + m[2] * y + m[4]); ys.push(m[1] * x + m[3] * y + m[5]); }
+      const x0 = Math.min(...xs), y0 = Math.min(...ys), an = Math.max(...xs) - x0, al = Math.max(...ys) - y0;
+      if (!(an > 0 && al > 0)) continue;
+      const sx = Math.abs(r[2] - r[0]) / an, sy = Math.abs(r[3] - r[1]) / al;
+      const cm = [sx, 0, 0, sy, Math.min(r[0], r[2]) - x0 * sx, Math.min(r[1], r[3]) - y0 * sy];
+      if (!cm.every(isFinite)) continue;
+      if (!st.dict.has(N("Subtype"))) st.dict.set(N("Subtype"), N("Form"));
+      cont += `q ${cm.map(x => +x.toFixed(5)).join(" ")} cm ${p.node.newXObject("NataAn", ref)} Do Q\n`;
+    } catch (e) { /* anotación rara: se queda sin pintar, como antes */ }
+  }
+  const crudo = p.node.get(N("Contents")), hay = p.node.lookup(N("Contents"));
+  const viejos = hay instanceof L.PDFArray ? hay.asArray() : hay ? [crudo] : [], flujo = t => ctx.register(ctx.stream(t));
+  if (!viejos.length) p.node.set(N("Contents"), ctx.obj([flujo(cont)]));
+  else if (cont) p.node.set(N("Contents"), ctx.obj([flujo("q\n"), ...viejos, flujo("\nQ\n" + cont)]));
+}
+
 /** bytes: PDF de origen; idx: páginas a usar (índices); o: {modo: "2"|"4"|"6"|"9"|"folleto", hoja: "a4"|"carta"}. Devuelve los bytes del PDF nuevo. */
 async function imponerPdf(L, bytes, idx, o, alAvanzar) {
   const src = await L.PDFDocument.load(bytes), out = await L.PDFDocument.create();
@@ -61,6 +97,7 @@ async function imponerPdf(L, bytes, idx, o, alAvanzar) {
     info.push({ vw: giro % 180 ? cb.height : cb.width, vh: giro % 180 ? cb.width : cb.height, giro });
     return { left: cb.x, bottom: cb.y, right: cb.x + cb.width, top: cb.y + cb.height };
   });
+  new Set(pags).forEach(p => prepararParaIncrustar(L, src, p));
   const emb = await out.embedPages(pags, cajas);
   // lista de hojas: cada una es la lista de páginas de sus celdas (null = vacía)
   const hojas = [];

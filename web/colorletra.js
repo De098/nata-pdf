@@ -23,7 +23,7 @@ const ColorLetra = (() => {
     "gs", "BMC", "BDC", "EMC", "MP", "DP", "BX", "EX", "d0", "d1"]);
   // (las de trazar, m l c re…, no están: entre trazar y pintar no puede ir un cambio de color, así que se vuelve antes de empezar)
   const MUESTRA = new Set(["Tj", "TJ", "'", "\""]);
-  const RELLENO_TR = [true, false, true, true, true, false, true, false];   // ¿usa el relleno según Tr (0-7)? 3 y 7 = invisible
+  const RELLENO_TR = [true, false, true, false, true, false, true, false];   // ¿usa el relleno según Tr (0-7)? 3 y 7 = invisible
   const TRAZO_TR = [false, true, true, false, false, true, true, false];
 
   // ---------------------------------------------------------------- espacios de color

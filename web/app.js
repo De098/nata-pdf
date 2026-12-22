@@ -1,7 +1,7 @@
 // Nata PDF: la aplicación (pantallas Inicio, Visor y Ajustes). Todo lo que depende del sistema va en plataforma.js.
 "use strict";
 
-const VERSION = "0.2";
+const VERSION = "0.13";
 const URL_CODIGO = "https://github.com/De098/nata-pdf";
 const URL_AUTOR = "https://github.com/De098";   // perfil con el resto de las apps (tarjeta del inicio de PC)
 const $ = id => document.getElementById(id);

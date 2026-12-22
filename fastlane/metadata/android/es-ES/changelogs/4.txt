@@ -1,0 +1,8 @@
+Arreglado: lo borrado ya no se queda dentro del PDF al guardar.
+Crear formularios: texto, casillas, listas y opciones.
+Comparar con otro PDF.
+Varias páginas por hoja y folleto.
+Ver y sacar archivos adjuntos.
+Abre TIFF y HEIC; dibujar y recortar imágenes.
+Abre PDF con contraseña, solo para leer.
+Arreglado: cambios en la página equivocada tras borrar otra, y datos que se perdían al rellenar formularios.

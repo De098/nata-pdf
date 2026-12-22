@@ -69,6 +69,7 @@ async function compararConOtro() {
     const bytes = await bytesSinClave(await leerRef(elegido), elegido.nombre);   // proteger.js: pide la contraseña si la tiene (en el PC)
     const pdfjs = await import("./vendor/pdfjs/pdf.min.mjs");
     B = await pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false,
+      ...(location.protocol === "tauri:" ? { isOffscreenCanvasSupported: false, CanvasFactory: FabricaLienzos } : {}), // Linux/Mac (WebKit): mismo arreglo de imágenes que el visor
       cMapUrl: new URL("vendor/pdfjs/cmaps/", document.baseURI).href, cMapPacked: true,
       standardFontDataUrl: new URL("vendor/pdfjs/standard_fonts/", document.baseURI).href }).promise;
   } catch (e) { aviso(t("cmpNoAbre")); return; }

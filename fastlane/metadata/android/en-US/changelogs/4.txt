@@ -1,0 +1,8 @@
+Fixed: deleted content no longer stays inside the PDF after saving.
+Create forms: text, checkboxes, lists and options.
+Compare with another PDF.
+Several pages per sheet and booklet.
+View and extract attachments.
+Opens TIFF and HEIC; draw on and crop images.
+Opens password-protected PDFs, read-only.
+Fixed: changes landing on the wrong page after deleting another, and data lost when filling in forms.

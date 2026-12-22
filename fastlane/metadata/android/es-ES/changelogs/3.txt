@@ -1,0 +1,6 @@
+Números de página, marca de agua, encabezado y pie, y sellos.
+Organizar: página en blanco, duplicar, invertir, intercalar otro PDF, partir en dos, recortar márgenes e igualar tamaños.
+Quitar todas las anotaciones o las páginas en blanco.
+Índice y datos del documento editables.
+Hoja en modo oscuro.
+Ajustes en una ventana centrada.

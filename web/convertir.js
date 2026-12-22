@@ -30,6 +30,7 @@ async function abrirParaConvertir() {
   const m = await cargarPdfjsCv();
   return await m.getDocument({
     data: bytesDoc.slice(), isEvalSupported: false,
+    ...(location.protocol === "tauri:" ? { isOffscreenCanvasSupported: false, CanvasFactory: FabricaLienzos } : {}), // Linux/Mac (WebKit): mismo arreglo de imágenes que el visor
     cMapUrl: new URL("vendor/pdfjs/cmaps/", document.baseURI).href, cMapPacked: true,
     standardFontDataUrl: new URL("vendor/pdfjs/standard_fonts/", document.baseURI).href
   }).promise;

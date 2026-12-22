@@ -8,6 +8,25 @@
 // - Zoom: pellizco (móvil), Ctrl+rueda y botones (PC). Nitidez según devicePixelRatio (con tope de píxeles por página).
 // - Capa de texto de pdf.js: se puede seleccionar y copiar. Búsqueda en todo el documento con resalte.
 // - pdf.js se carga con import() dinámico (así este archivo sigue siendo un script normal).
+/** Lienzos auxiliares de pdf.js: como los suyos, pero al reutilizar uno se cambia por otro nuevo (WebKit con la gráfica
+ *  del i3 pintaba la imagen anterior si se reutilizaba el mismo). */
+class FabricaLienzos {
+  constructor({ ownerDocument = globalThis.document } = {}) { this.d = ownerDocument; }
+  create(w, h) {
+    if (w <= 0 || h <= 0) throw new Error("Invalid canvas size");
+    const c = this.d.createElement("canvas"); c.width = w; c.height = h;
+    return { canvas: c, context: c.getContext("2d", { willReadFrequently: true }) };
+  }
+  reset(cc, w, h) {
+    if (cc.canvas) { cc.canvas.width = 0; cc.canvas.height = 0; }
+    const n = this.create(w, h); cc.canvas = n.canvas; cc.context = n.context;
+  }
+  destroy(cc) {
+    if (cc.canvas) { cc.canvas.width = 0; cc.canvas.height = 0; }
+    cc.canvas = null; cc.context = null;
+  }
+}
+
 const Visor = (() => {
   const MARGEN = 12, HUECO = 10;            // px alrededor de las páginas y entre ellas
   const ZOOM_MIN = 0.1, ZOOM_MAX = 5;
@@ -78,6 +97,9 @@ const Visor = (() => {
       try {
         doc = await pdfjs.getDocument({
           data: bytes, isEvalSupported: false, password: ajustes.clave || undefined,
+          // PC de Linux/Mac (WebKit): con la gráfica del i3 (Intel HD 4000) las imágenes salían repetidas, fuera de sitio o
+          // mordidas (10-dic): sin ImageBitmap y con un lienzo auxiliar nuevo para cada imagen (FabricaLienzos)
+          ...(location.protocol === "tauri:" ? { isOffscreenCanvasSupported: false, CanvasFactory: FabricaLienzos } : {}),
           cMapUrl: new URL("vendor/pdfjs/cmaps/", document.baseURI).href, cMapPacked: true,
           standardFontDataUrl: new URL("vendor/pdfjs/standard_fonts/", document.baseURI).href
         }).promise;

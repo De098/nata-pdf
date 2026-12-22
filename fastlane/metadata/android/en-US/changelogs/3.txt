@@ -1,0 +1,6 @@
+Page numbers, watermark, header and footer, and stamps.
+Organise: blank page, duplicate, reverse, interleave another PDF, split in two, crop margins and match page sizes.
+Remove all annotations or blank pages.
+Editable outline and document details.
+Dark page mode.
+Settings in a centred window.
